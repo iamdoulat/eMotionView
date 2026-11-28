@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findMany, findOne, insertOne, updateOne, deleteOne } from '@/lib/mongodb';
 import { getAuthenticatedUser, isAdminRole, requireAdmin } from '@/lib/server-auth';
+import { triggerSitemapRegeneration } from '@/lib/sitemap-generator';
+
+const SITEMAP_COLLECTIONS = new Set(['products', 'categories', 'brands', 'pages']);
 
 const PUBLIC_READ_COLLECTIONS = new Set([
   'products',
@@ -227,6 +230,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ col
     }
 
     const id = await insertOne(collection, body);
+    if (SITEMAP_COLLECTIONS.has(collection)) {
+      triggerSitemapRegeneration();
+    }
     return NextResponse.json({ id }, { status: 201 });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
@@ -259,6 +265,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
     }
 
     await updateOne(collection, { _id: targetId } as any, data, true);
+    if (SITEMAP_COLLECTIONS.has(collection)) {
+      triggerSitemapRegeneration();
+    }
     return NextResponse.json({ success: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
@@ -277,6 +286,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ c
   if (!id) return NextResponse.json({ error: 'id query param required' }, { status: 400 });
   try {
     await deleteOne(collection, { _id: id } as any);
+    if (SITEMAP_COLLECTIONS.has(collection)) {
+      triggerSitemapRegeneration();
+    }
     return NextResponse.json({ success: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

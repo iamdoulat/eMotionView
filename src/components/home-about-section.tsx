@@ -1,0 +1,31 @@
+import { defaultHomepageAboutHtml } from '@/lib/placeholder-data';
+
+interface HomeAboutSectionProps {
+  content?: string | null;
+  enabled?: boolean;
+}
+
+export function HomeAboutSection({ content, enabled = true }: HomeAboutSectionProps) {
+  if (enabled === false) return null;
+  const rawHtml = (content !== undefined && content !== null) ? content : defaultHomepageAboutHtml;
+  if (!rawHtml || !rawHtml.trim()) return null;
+
+  return (
+    <section className="bg-background border-t border-border/50 py-8 md:py-12">
+      <div className="container mx-auto px-3 sm:px-4">
+        <div
+          className="w-full max-w-none space-y-4 text-sm md:text-base leading-relaxed text-muted-foreground
+            [&_.online-store-about]:w-full [&_.online-store-about]:max-w-none [&_.online-store-about]:space-y-4
+            [&_h1]:text-xl [&_h1]:md:text-2xl [&_h1]:font-bold [&_h1]:font-headline [&_h1]:text-foreground [&_h1]:mb-3
+            [&_h2]:text-lg [&_h2]:md:text-xl [&_h2]:font-bold [&_h2]:font-headline [&_h2]:text-foreground [&_h2]:mt-8 [&_h2]:mb-3
+            [&_p]:mb-3.5 [&_p]:leading-relaxed
+            [&_strong]:font-semibold [&_strong]:text-foreground
+            [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline [&_a]:font-medium
+            [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ul]:my-4
+            [&_li]:leading-relaxed [&_li]:text-muted-foreground"
+          dangerouslySetInnerHTML={{ __html: rawHtml }}
+        />
+      </div>
+    </section>
+  );
+}

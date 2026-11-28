@@ -41,7 +41,8 @@ import {
   Unlock,
   X,
   Building2,
-  ShieldCheck
+  ShieldCheck,
+  Package
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { collection, getDocs, addDoc, doc, setDoc, deleteDoc, docToJSON } from "@/lib/db";
@@ -68,6 +69,7 @@ type BrandFormData = z.infer<typeof brandSchema>;
 
 export default function BrandsPage() {
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [brandProductCounts, setBrandProductCounts] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -123,14 +125,27 @@ export default function BrandsPage() {
     }
   }, [brandName, isPermalinkManuallyEdited, setValue]);
 
-  // Fetch brands from DB
+  // Fetch brands and products count from DB
   useEffect(() => {
     const fetchBrands = async () => {
       setIsLoading(true);
       try {
-        const brandsSnapshot = await getDocs(collection(db, "brands"));
+        const [brandsSnapshot, productsSnapshot] = await Promise.all([
+          getDocs(collection(db, "brands")),
+          getDocs(collection(db, "products")),
+        ]);
         const brandList = brandsSnapshot.docs.map((doc) => docToJSON(doc) as Brand);
         setBrands(brandList);
+
+        const counts: Record<string, number> = {};
+        productsSnapshot.docs.forEach((doc) => {
+          const p = docToJSON(doc) as any;
+          if (p.brand) {
+            const key = String(p.brand).trim().toLowerCase();
+            counts[key] = (counts[key] || 0) + 1;
+          }
+        });
+        setBrandProductCounts(counts);
       } catch (error) {
         console.error("Failed to fetch brands:", error);
         toast({
@@ -361,6 +376,23 @@ export default function BrandsPage() {
   });
 
   const featuredCount = brands.filter((b) => b.isFeatured).length;
+  const totalCatalogProducts = Object.values(brandProductCounts).reduce((a, b) => a + b, 0);
+
+  const getProductQty = (brand: Brand) => {
+    if (brand.name) {
+      const byName = brandProductCounts[brand.name.trim().toLowerCase()];
+      if (typeof byName === "number") return byName;
+    }
+    if (brand.id) {
+      const byId = brandProductCounts[brand.id.toLowerCase()];
+      if (typeof byId === "number") return byId;
+    }
+    if (brand.permalink) {
+      const bySlug = brandProductCounts[brand.permalink.toLowerCase()];
+      if (typeof bySlug === "number") return bySlug;
+    }
+    return 0;
+  };
 
   return (
     <div className="space-y-6">
@@ -381,8 +413,13 @@ export default function BrandsPage() {
 
             <div className="flex items-center gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muted text-xs font-medium text-muted-foreground">
-                <span>Total:</span>
+                <span>Total Brands:</span>
                 <strong className="text-foreground">{brands.length}</strong>
+              </div>
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary/10 text-primary text-xs font-medium">
+                <Package className="h-3.5 w-3.5" />
+                <span>Total Products:</span>
+                <strong>{totalCatalogProducts}</strong>
               </div>
               <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-medium">
                 <span>Featured:</span>
@@ -414,11 +451,12 @@ export default function BrandsPage() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead className="w-[280px]">Brand</TableHead>
+                  <TableHead className="w-[260px]">Brand</TableHead>
+                  <TableHead className="text-center w-[130px]">Products Qty</TableHead>
                   <TableHead>Permalink / URL</TableHead>
                   <TableHead>Website</TableHead>
-                  <TableHead className="text-center w-[100px]">Order</TableHead>
-                  <TableHead className="text-center w-[140px]">Status</TableHead>
+                  <TableHead className="text-center w-[90px]">Order</TableHead>
+                  <TableHead className="text-center w-[130px]">Status</TableHead>
                   <TableHead className="text-right w-[80px]">
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -427,7 +465,7 @@ export default function BrandsPage() {
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="h-28 text-center">
+                    <TableCell colSpan={7} className="h-28 text-center">
                       <div className="flex flex-col items-center justify-center gap-2">
                         <Loader2 className="h-6 w-6 animate-spin text-primary" />
                         <span className="text-xs text-muted-foreground">Loading brands...</span>
@@ -469,6 +507,27 @@ export default function BrandsPage() {
                             )}
                           </div>
                         </div>
+                      </TableCell>
+
+                      <TableCell className="text-center">
+                        {(() => {
+                          const qty = getProductQty(brand);
+                          return (
+                            <Link
+                              href={`/admin/products?search=${encodeURIComponent(brand.name)}`}
+                              title={`View ${qty} products for ${brand.name}`}
+                              className={cn(
+                                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold font-mono transition-all",
+                                qty > 0
+                                  ? "bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20"
+                                  : "bg-muted/60 text-muted-foreground hover:bg-muted border border-border/60"
+                              )}
+                            >
+                              <Package className="h-3.5 w-3.5" />
+                              <span>{qty}</span>
+                            </Link>
+                          );
+                        })()}
                       </TableCell>
 
                       <TableCell>
@@ -544,7 +603,7 @@ export default function BrandsPage() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={6} className="h-28 text-center text-muted-foreground text-xs">
+                    <TableCell colSpan={7} className="h-28 text-center text-muted-foreground text-xs">
                       {searchQuery
                         ? `No brands matching "${searchQuery}".`
                         : "No brands found. Click 'Add Brand' to create your first manufacturer."}

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findOne, updateOne, deleteOne } from '@/lib/mongodb';
 import { getAuthenticatedUser, isAdminRole, requireAdmin } from '@/lib/server-auth';
+import { triggerSitemapRegeneration } from '@/lib/sitemap-generator';
+
+const SITEMAP_COLLECTIONS = new Set(['products', 'categories', 'brands', 'pages']);
 
 const PUBLIC_READ_COLLECTIONS = new Set([
   'products',
@@ -156,6 +159,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
     }
 
     await updateOne(collection, { _id: id } as any, data, true);
+    if (SITEMAP_COLLECTIONS.has(collection)) {
+      triggerSitemapRegeneration();
+    }
     return NextResponse.json({ success: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
@@ -169,6 +175,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ c
 
   try {
     await deleteOne(collection, { _id: id } as any);
+    if (SITEMAP_COLLECTIONS.has(collection)) {
+      triggerSitemapRegeneration();
+    }
     return NextResponse.json({ success: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

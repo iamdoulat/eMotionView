@@ -1,7 +1,7 @@
 
 "use client"
 
-import React, { useState, useEffect, useRef } from "react"
+import React, { useState, useEffect, useRef, useMemo } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useRouter, usePathname } from "next/navigation"
@@ -23,6 +23,8 @@ import { auth } from "@/lib/firebase"
 import { signOut } from "firebase/auth"
 import { useCurrency } from "@/hooks/use-currency"
 import { currencies, currencyFlags, currencyNames } from "@/lib/currency"
+import { doc, getDoc } from "@/lib/db"
+import { defaultTopbarSettings, type TopbarSettings, type TopbarAnnouncementItem } from "@/lib/placeholder-data"
 
 const categoryLinks = [
   { name: 'Smart Watches', href: '/products?category=Wearables' },
@@ -38,6 +40,73 @@ const categoryLinks = [
   { name: 'Network Components', href: '/products?category=Accessories' },
 ]
 
+function TopbarAnnouncements({
+  announcements,
+  speed = 3.5,
+  isAnimated = true,
+}: {
+  announcements?: TopbarAnnouncementItem[];
+  speed?: number;
+  isAnimated?: boolean;
+}) {
+  const activeItems = useMemo(() => {
+    const list = (announcements || []).filter((a) => a.enabled !== false && a.text && a.text.trim());
+    return list.length > 0
+      ? list
+      : [{ id: 'default', text: 'Biggest Smart Gadget & SmartPhone Collection', link: '' }];
+  }, [announcements]);
+
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+
+  useEffect(() => {
+    if (!isAnimated || activeItems.length <= 1 || isHovered) return;
+    const intervalMs = Math.max(1500, Math.round((speed || 3.5) * 1000));
+    const timer = setInterval(() => {
+      setCurrentIndex((prev) => (prev + 1) % activeItems.length);
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [isAnimated, activeItems.length, speed, isHovered]);
+
+  return (
+    <div
+      className="relative h-6 overflow-hidden flex items-center min-w-[280px] max-w-lg"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      {activeItems.map((item, idx) => {
+        const isCurrent = idx === currentIndex;
+        const isPrev = idx === (currentIndex - 1 + activeItems.length) % activeItems.length;
+
+        return (
+          <div
+            key={item.id || idx}
+            className={cn(
+              "absolute inset-0 flex items-center transition-all duration-500 ease-in-out font-bold text-sm select-none",
+              isCurrent
+                ? "translate-y-0 opacity-100 pointer-events-auto"
+                : isPrev
+                ? "-translate-y-full opacity-0 pointer-events-none"
+                : "translate-y-full opacity-0 pointer-events-none"
+            )}
+          >
+            {item.link ? (
+              <Link
+                href={item.link}
+                className="hover:underline flex items-center gap-1.5 transition-colors hover:text-primary truncate"
+              >
+                <span className="truncate">{item.text}</span>
+              </Link>
+            ) : (
+              <span className="truncate">{item.text}</span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 interface HeaderProps {
   logoUrl?: string;
   companyName?: string;
@@ -45,6 +114,7 @@ interface HeaderProps {
 
 export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [topbarSettings, setTopbarSettings] = useState<TopbarSettings>(defaultTopbarSettings);
   const { user, role, isLoading: isAuthLoading } = useAuth();
   const isAdmin = Boolean(role && ['admin', 'manager', 'staff'].includes(role.toLowerCase()));
   const router = useRouter();
@@ -75,6 +145,30 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
         }
       })
       .catch(() => {});
+
+    // Fetch topbar settings
+    let isMounted = true;
+    const fetchTopbarSettings = async () => {
+      try {
+        const docRef = doc({} as any, 'settings', 'topbar');
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists() && isMounted) {
+          const data = docSnap.data() as Partial<TopbarSettings>;
+          setTopbarSettings({
+            ...defaultTopbarSettings,
+            ...data,
+            announcements: data.announcements || defaultTopbarSettings.announcements,
+            customLinks: data.customLinks || defaultTopbarSettings.customLinks,
+          });
+        }
+      } catch (err) {
+        console.warn('Could not load topbar settings, using default:', err);
+      }
+    };
+    fetchTopbarSettings();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -355,34 +449,78 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
   return (
     <>
       {/* Top Bar (Desktop only) - scrolls away naturally with the page, zero layout shift */}
-      <div className="hidden md:block bg-secondary/50 border-b border-border">
-        <div className="container mx-auto flex h-10 items-center justify-between px-4 text-sm">
-          <div className="font-bold text-sm">
-            <span>Biggest Smart Gadget & SmartPhone Collection</span>
-          </div>
-          <div className="flex items-center gap-4 text-sm">
-            <a href="tel:09677460460" className="flex items-center gap-1 text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
-              <Phone className="h-4 w-4" />
-              09677460460
-            </a>
-            <span className="text-muted-foreground">|</span>
-            <ClientOnly fallback={<Skeleton className="h-4 w-12" />}>
-              <AccountLinks />
-            </ClientOnly>
-            <span className="text-muted-foreground">|</span>
-            <Link href="/track-order" className="flex items-center gap-1 text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
-              <MapPin className="h-4 w-4" />
-              Order Track
-            </Link>
-            <span className="text-muted-foreground">|</span>
-            <ClientOnly fallback={<div className="w-12 h-4" />}>
-              <CurrencySwitcher />
-            </ClientOnly>
-            <span className="text-muted-foreground">|</span>
-            <ThemeToggle />
+      {topbarSettings.enabled && (
+        <div className="hidden md:block bg-secondary/50 border-b border-border">
+          <div className="container mx-auto flex h-10 items-center justify-between px-4 text-sm">
+            {/* Animated Announcements / Slogans */}
+            <TopbarAnnouncements
+              announcements={topbarSettings.announcements}
+              speed={topbarSettings.animationSpeed}
+              isAnimated={topbarSettings.isAnimationEnabled}
+            />
+
+            {/* Right Controls */}
+            <div className="flex items-center gap-4 text-sm">
+              {topbarSettings.showPhone && topbarSettings.phoneNumber && (
+                <a
+                  href={`tel:${topbarSettings.phoneNumber}`}
+                  className="flex items-center gap-1 text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                >
+                  <Phone className="h-4 w-4" />
+                  <span>{topbarSettings.phoneLabel || topbarSettings.phoneNumber}</span>
+                </a>
+              )}
+
+              {topbarSettings.showAccount && (
+                <>
+                  <span className="text-muted-foreground">|</span>
+                  <ClientOnly fallback={<Skeleton className="h-4 w-12" />}>
+                    <AccountLinks />
+                  </ClientOnly>
+                </>
+              )}
+
+              {topbarSettings.showOrderTrack && (
+                <>
+                  <span className="text-muted-foreground">|</span>
+                  <Link
+                    href={topbarSettings.orderTrackHref || "/track-order"}
+                    className="flex items-center gap-1 text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                  >
+                    <MapPin className="h-4 w-4" />
+                    <span>{topbarSettings.orderTrackLabel || "Order Track"}</span>
+                  </Link>
+                </>
+              )}
+
+              {topbarSettings.showCurrency && (
+                <>
+                  <span className="text-muted-foreground">|</span>
+                  <ClientOnly fallback={<div className="w-12 h-4" />}>
+                    <CurrencySwitcher />
+                  </ClientOnly>
+                </>
+              )}
+
+              {topbarSettings.showThemeToggle && (
+                <>
+                  <span className="text-muted-foreground">|</span>
+                  <ThemeToggle />
+                </>
+              )}
+
+              {topbarSettings.customLinks?.filter((l) => l.enabled !== false).map((l) => (
+                <React.Fragment key={l.id}>
+                  <span className="text-muted-foreground">|</span>
+                  <Link href={l.href} className="text-foreground hover:text-primary transition-colors">
+                    {l.label}
+                  </Link>
+                </React.Fragment>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Main Sticky Header - sticks to top:0 for the entire page */}
       <header

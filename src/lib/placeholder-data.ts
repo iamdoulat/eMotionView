@@ -328,7 +328,48 @@ export interface HeroBanner {
   link?: string;
 }
 
+export interface FeatureItem {
+  id?: string;
+  image: string;
+  title: string;
+  text: string;
+}
+
+export interface TopbarAnnouncementItem {
+  id: string;
+  text: string;
+  link?: string;
+  enabled?: boolean;
+}
+
+export interface TopbarCustomLink {
+  id: string;
+  label: string;
+  href: string;
+  enabled?: boolean;
+}
+
+export interface TopbarSettings {
+  enabled: boolean;
+  announcements: TopbarAnnouncementItem[];
+  animationSpeed: number; // Duration in seconds per slide (e.g., 3.5s)
+  isAnimationEnabled: boolean;
+  showPhone: boolean;
+  phoneNumber: string;
+  phoneLabel?: string;
+  showAccount: boolean;
+  accountLabel?: string;
+  showOrderTrack: boolean;
+  orderTrackLabel?: string;
+  orderTrackHref?: string;
+  showCurrency: boolean;
+  showThemeToggle: boolean;
+  customLinks?: TopbarCustomLink[];
+}
+
 export interface FooterSettings {
+  storeName?: string;
+  showStoreName?: boolean;
   logo: string;
   description: string;
   socialLinks: {
@@ -337,14 +378,18 @@ export interface FooterSettings {
     instagram: string;
     linkedin: string;
     youtube: string;
+    tiktok?: string;
+    whatsapp?: string;
   };
   appStore: {
     link: string;
     image: string;
+    enabled?: boolean;
   };
   googlePlay: {
     link: string;
     image: string;
+    enabled?: boolean;
   };
   companyLinks: {
     label: string;
@@ -788,7 +833,73 @@ export const defaultHeroBanners: HeroBanner[] = [
   },
 ];
 
+export const defaultFeaturesBar: FeatureItem[] = [
+  {
+    id: "feature-1",
+    image: "/images/features/24-7-support.gif",
+    title: "24/7 Support",
+    text: "Always here to help",
+  },
+  {
+    id: "feature-2",
+    image: "/images/features/online-payment.gif",
+    title: "Online Payment",
+    text: "Secure checkout",
+  },
+  {
+    id: "feature-3",
+    image: "/images/features/authentic-product.gif",
+    title: "Authentic Product",
+    text: "100% genuine",
+  },
+  {
+    id: "feature-4",
+    image: "/images/features/fast-delivery.gif",
+    title: "Fast Delivery",
+    text: "Fast shipping",
+  },
+];
+
+export const defaultTopbarSettings: TopbarSettings = {
+  enabled: true,
+  announcements: [
+    {
+      id: "ann-1",
+      text: "Biggest Smart Gadget & SmartPhone Collection",
+      link: "",
+      enabled: true,
+    },
+    {
+      id: "ann-2",
+      text: "100% Genuine Products with Official Brand Warranty",
+      link: "/products",
+      enabled: true,
+    },
+    {
+      id: "ann-3",
+      text: "Nationwide Fast Delivery Across All 64 Districts",
+      link: "/track-order",
+      enabled: true,
+    },
+  ],
+  animationSpeed: 3.5,
+  isAnimationEnabled: true,
+  showPhone: true,
+  phoneNumber: "09677460460",
+  phoneLabel: "09677460460",
+  showAccount: true,
+  accountLabel: "My Account",
+  showOrderTrack: true,
+  orderTrackLabel: "Order Track",
+  orderTrackHref: "/track-order",
+  showCurrency: true,
+  showThemeToggle: true,
+  customLinks: [],
+};
+
 export const defaultFooterSettings: FooterSettings = {
+  storeName: "eMotionView",
+  showStoreName: true,
   logo: "https://placehold.co/50x50/FFFFFF/1e2128.png",
   description: "Motion View is the largest Eco Product importer and Distributor in Bangladesh and now holds the leading position in the ecosystem industry.",
   socialLinks: {
@@ -797,14 +908,18 @@ export const defaultFooterSettings: FooterSettings = {
     instagram: "#",
     linkedin: "#",
     youtube: "#",
+    tiktok: "",
+    whatsapp: "",
   },
   appStore: {
     link: "#",
-    image: "https://placehold.co/135x40.png"
+    image: "https://placehold.co/135x40.png",
+    enabled: true,
   },
   googlePlay: {
     link: "#",
-    image: "https://placehold.co/135x40.png"
+    image: "https://placehold.co/135x40.png",
+    enabled: true,
   },
   companyLinks: [
     { href: "/privacy", label: "Privacy Policy" },
@@ -832,3 +947,115 @@ export const defaultFooterSettings: FooterSettings = {
     { id: 'dmca', name: 'DMCA Protected', image: 'https://placehold.co/121x24.png' },
   ]
 };
+
+export const defaultHomepageAboutHtml = `<section class="online-store-about">
+
+    <h1>Authorized Gadget Distributor in Bangladesh</h1>
+
+    <p>
+        <strong>Online Store</strong> is one of Bangladesh's trusted destinations
+        for smart gadgets, technology accessories, and lifestyle electronics.
+        We offer a premium collection of innovative products designed to make
+        everyday life smarter, easier, and more convenient.
+    </p>
+
+    <p>
+        With a strong commitment to quality, authenticity, and customer
+        satisfaction, Online Store provides a seamless shopping experience
+        combining genuine products, competitive prices, and reliable nationwide
+        delivery.
+    </p>
+
+    <p>
+        As an authorized distributor of globally recognized brands, including
+        <a href="https://motionview.com.bd/brand/Anker">Anker</a>,
+        <a href="https://motionview.com.bd/brand/Amazfit">Amazfit</a>,
+        <a href="https://motionview.com.bd/brand/Oneplus">OnePlus</a>,
+        <a href="https://motionview.com.bd/brand/FONENG">Foneng</a>,
+        <a href="https://motionview.com.bd/brand/Haylou">Haylou</a>,
+        <a href="https://motionview.com.bd/brand/Imiki">Imiki</a>,
+        <a href="https://motionview.com.bd/brand/Kospet">Kospet</a>,
+        <a href="https://motionview.com.bd/brand/Oraimo">Oraimo</a>,
+        <a href="https://motionview.com.bd/brand/Xiaomi">Xiaomi</a>,
+        Kieslect, and Mibro, we bring the latest technology to customers
+        across Bangladesh.
+    </p>
+
+    <p>
+        From smartwatches and wireless earbuds to Bluetooth speakers,
+        neckbands, power banks, charging accessories, and smart home devices,
+        we offer a wide range of products to meet your everyday technology
+        needs. Our goal is to help you discover the right gadgets with
+        confidence and enjoy the latest innovations at competitive prices.
+    </p>
+
+    <h2>Why Choose Online Store?</h2>
+
+    <ul>
+        <li>
+            <strong>Wide Range of Global Brands:</strong>
+            Explore products from internationally recognized brands and
+            discover the latest gadgets, accessories, and smart devices
+            in one place.
+        </li>
+
+        <li>
+            <strong>100% Genuine Products:</strong>
+            We are committed to providing authentic products sourced through
+            authorized distribution channels, so you can shop with confidence.
+        </li>
+
+        <li>
+            <strong>Official Warranty Support:</strong>
+            Enjoy warranty coverage and after-sales support on eligible
+            products, giving you peace of mind with every purchase.
+        </li>
+
+        <li>
+            <strong>Quality and Reliability:</strong>
+            We prioritize quality, product reliability, and customer
+            satisfaction when selecting products for our collection.
+        </li>
+
+        <li>
+            <strong>Competitive Prices:</strong>
+            Shop for your favorite gadgets at competitive prices with
+            regular offers, special deals, and value-for-money options.
+        </li>
+
+        <li>
+            <strong>Dedicated Customer Support:</strong>
+            Our customer support team is ready to help you with product
+            information, recommendations, order inquiries, and after-sales
+            assistance.
+        </li>
+
+        <li>
+            <strong>Convenient Online Shopping:</strong>
+            Enjoy an easy-to-use online shopping experience with secure
+            payment options and a straightforward ordering process.
+        </li>
+
+        <li>
+            <strong>Nationwide Delivery:</strong>
+            We deliver your favorite gadgets across Bangladesh, making it
+            convenient to shop from anywhere in the country.
+        </li>
+    </ul>
+
+    <h2>Your Trusted Destination for Smart Gadgets</h2>
+
+    <p>
+        At Online Store, we believe technology should make life better.
+        Whether you are looking for the latest smartwatch, premium audio
+        accessories, smart home products, or everyday tech essentials,
+        we are here to help you find the products you need.
+    </p>
+
+    <p>
+        Discover the latest innovations, shop genuine products, and experience
+        reliable service with Online Store — your destination for smart gadgets
+        and technology in Bangladesh.
+    </p>
+
+</section>`;

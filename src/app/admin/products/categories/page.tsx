@@ -39,6 +39,8 @@ import {
   Globe,
   Tag,
   Eye,
+  EyeOff,
+  FileCode,
   ArrowUpDown,
   Lock,
   Unlock,
@@ -113,6 +115,33 @@ export default function CategoriesPage() {
   const currentParentId = watch("parentId");
   const isFeaturedValue = watch("isFeatured");
   const showInMenuValue = watch("showInMenu");
+  const [isDescriptionHtmlPreview, setIsDescriptionHtmlPreview] = useState(false);
+
+  const handleInsertDescriptionTag = (tag: string) => {
+    const current = watch("description") || "";
+    let snippet = "";
+    switch (tag) {
+      case "h2":
+        snippet = `\n<h2>${categoryName ? `${categoryName} in Bangladesh` : "Subheading"}</h2>\n`;
+        break;
+      case "p":
+        snippet = `\n<p>Enter detailed paragraph about ${categoryName || "products"}...</p>\n`;
+        break;
+      case "strong":
+        snippet = ` <strong>${categoryName || "Key feature"}</strong> `;
+        break;
+      case "a":
+        snippet = ` <a href="/products">Shop collection</a> `;
+        break;
+      case "ul":
+        snippet = `\n<ul>\n  <li><strong>100% Authentic:</strong> Verified official warranty.</li>\n  <li><strong>Fast Delivery:</strong> Express nationwide shipping.</li>\n</ul>\n`;
+        break;
+      case "template":
+        snippet = `\n<section class="category-about">\n  <h2>Buy Authentic ${categoryName || "Products"} in Bangladesh</h2>\n  <p>Discover our genuine <strong>${categoryName || "products"}</strong> collection at competitive prices with official warranty and reliable customer support.</p>\n  <h3>Why Choose Our ${categoryName || "Collection"}?</h3>\n  <ul>\n    <li><strong>Official Brand Warranty:</strong> Enjoy authentic products with guaranteed service.</li>\n    <li><strong>Best Price:</strong> Value-for-money offers and regular discounts.</li>\n    <li><strong>Fast Delivery:</strong> Reliable home delivery across Bangladesh.</li>\n  </ul>\n</section>\n`;
+        break;
+    }
+    setValue("description", `${current}${snippet}`.trim(), { shouldValidate: true, shouldDirty: true });
+  };
 
   // Auto-generate permalink when name changes
   useEffect(() => {
@@ -259,6 +288,7 @@ export default function CategoriesPage() {
 
   const handleOpenForm = (category?: Category) => {
     setActiveTab("general");
+    setIsDescriptionHtmlPreview(false);
     setIconFile(null);
     setBannerFile(null);
 
@@ -637,7 +667,7 @@ export default function CategoriesPage() {
 
       {/* Modernized Add / Edit Category Dialog */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogContent className="sm:max-w-2xl lg:max-w-3xl w-[95vw] h-[85vh] max-h-[90vh] p-0 flex flex-col overflow-hidden rounded-2xl border border-border/80 shadow-2xl bg-card gap-0">
+        <DialogContent className="sm:max-w-4xl lg:max-w-5xl xl:max-w-6xl w-[96vw] h-[88vh] max-h-[92vh] p-0 flex flex-col overflow-hidden rounded-2xl border border-border/80 shadow-2xl bg-card gap-0">
           {/* Sticky Dialog Header */}
           <DialogHeader className="px-6 py-4 border-b bg-card shrink-0">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -824,16 +854,49 @@ export default function CategoriesPage() {
                     </p>
                   </div>
 
-                  {/* Description */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="category-description" className="text-sm font-semibold flex items-center gap-1.5">
-                        Category Description <span className="text-destructive">*</span>
-                      </Label>
+                  {/* Category Description & About Section (HTML Supported) */}
+                  <div className="p-4 rounded-xl border bg-card space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Label htmlFor="category-description" className="text-sm font-semibold flex items-center gap-1.5">
+                          <FileCode className="h-4 w-4 text-primary" /> Category Description &amp; About Text
+                          <span className="text-destructive">*</span>
+                        </Label>
+                        <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20 font-mono py-0 px-1.5">
+                          HTML Supported
+                        </Badge>
+                      </div>
+
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground font-mono">
                           {(currentDescription || "").length} characters
                         </span>
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setIsDescriptionHtmlPreview(!isDescriptionHtmlPreview)}
+                          className={cn(
+                            "h-7 px-2.5 text-xs font-medium gap-1.5 transition-colors cursor-pointer",
+                            isDescriptionHtmlPreview
+                              ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                              : "bg-background hover:bg-muted text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          {isDescriptionHtmlPreview ? (
+                            <>
+                              <EyeOff className="h-3.5 w-3.5" />
+                              <span>Edit Code</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>Preview HTML</span>
+                            </>
+                          )}
+                        </Button>
+
                         <Button
                           type="button"
                           size="sm"
@@ -851,36 +914,117 @@ export default function CategoriesPage() {
                         </Button>
                       </div>
                     </div>
-                    <Textarea
-                      id="category-description"
-                      {...register("description")}
-                      rows={4}
-                      disabled={isSubmitting}
-                      placeholder="Brief overview of the category displayed in search results and category headers..."
-                      className="text-xs sm:text-sm resize-none"
-                    />
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <div>
-                        {errors.description && (
-                          <p className="text-destructive text-xs font-medium">{errors.description.message}</p>
-                        )}
-                      </div>
+
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Enter category overview and detailed About &amp; SEO text. Plain text and rich HTML tags (<code className="text-primary font-mono text-[11px]">&lt;h2&gt;</code>, <code className="text-primary font-mono text-[11px]">&lt;p&gt;</code>, <code className="text-primary font-mono text-[11px]">&lt;strong&gt;</code>, <code className="text-primary font-mono text-[11px]">&lt;a&gt;</code>, <code className="text-primary font-mono text-[11px]">&lt;ul&gt;</code>, <code className="text-primary font-mono text-[11px]">&lt;li&gt;</code>) are rendered across full section columns before the footer on this category&apos;s storefront page.
+                    </p>
+
+                    {/* Quick HTML Insert Toolbar */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 pb-1 border-y border-border/60 bg-muted/30 -mx-4 px-4">
+                      <span className="text-[11px] font-medium text-muted-foreground mr-1">Insert Tag:</span>
                       <Button
                         type="button"
+                        variant="ghost"
                         size="sm"
-                        variant="outline"
-                        onClick={handleAiGenerateDescription}
-                        disabled={isGeneratingAi || isSubmitting}
-                        className="h-8 px-3 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800 border-purple-300 shadow-2xs gap-1.5 cursor-pointer ml-auto transition-all active:scale-95"
+                        onClick={() => handleInsertDescriptionTag("h2")}
+                        className="h-6 px-2 text-[11px] font-mono hover:bg-muted text-foreground cursor-pointer"
+                        title="Add Heading 2"
                       >
-                        {isGeneratingAi ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-purple-600" />
-                        ) : (
-                          <Sparkles className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
-                        )}
-                        <span>{isGeneratingAi ? "Generating Description..." : "AI Generate Description"}</span>
+                        + &lt;h2&gt;
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleInsertDescriptionTag("p")}
+                        className="h-6 px-2 text-[11px] font-mono hover:bg-muted text-foreground cursor-pointer"
+                        title="Add Paragraph"
+                      >
+                        + &lt;p&gt;
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleInsertDescriptionTag("strong")}
+                        className="h-6 px-2 text-[11px] font-mono hover:bg-muted text-foreground cursor-pointer"
+                        title="Add Bold Text"
+                      >
+                        + &lt;strong&gt;
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleInsertDescriptionTag("a")}
+                        className="h-6 px-2 text-[11px] font-mono hover:bg-muted text-foreground cursor-pointer"
+                        title="Add Link"
+                      >
+                        + &lt;a&gt;
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleInsertDescriptionTag("ul")}
+                        className="h-6 px-2 text-[11px] font-mono hover:bg-muted text-foreground cursor-pointer"
+                        title="Add Unordered List"
+                      >
+                        + &lt;ul&gt;
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleInsertDescriptionTag("template")}
+                        className="h-6 px-2.5 text-[11px] font-medium bg-primary/10 text-primary hover:bg-primary/20 ml-auto cursor-pointer"
+                        title="Insert comprehensive category SEO section template"
+                      >
+                        ⚡ Insert SEO Template
                       </Button>
                     </div>
+
+                    {/* Editor / Live Preview toggle */}
+                    {isDescriptionHtmlPreview ? (
+                      <div className="min-h-[180px] max-h-[340px] overflow-y-auto p-4 rounded-lg border bg-muted/20 text-xs sm:text-sm space-y-3 leading-relaxed">
+                        <div className="flex items-center justify-between pb-2 border-b border-border/50 text-[11px] text-muted-foreground">
+                          <span className="font-semibold text-foreground">Live Storefront HTML Preview</span>
+                          <span className="italic">How it appears on /category/{currentPermalink || 'slug'} before footer</span>
+                        </div>
+                        {currentDescription && currentDescription.trim() ? (
+                          <div
+                            className="space-y-3 text-muted-foreground
+                              [&_.category-about]:space-y-3
+                              [&_h1]:text-base [&_h1]:font-bold [&_h1]:text-foreground
+                              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-3
+                              [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-foreground [&_h3]:mt-2
+                              [&_p]:text-xs [&_p]:leading-relaxed
+                              [&_strong]:font-semibold [&_strong]:text-foreground
+                              [&_a]:text-primary [&_a]:underline
+                              [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1
+                              [&_li]:text-xs"
+                            dangerouslySetInnerHTML={{ __html: currentDescription }}
+                          />
+                        ) : (
+                          <p className="text-xs text-muted-foreground italic py-6 text-center">
+                            No description entered yet. Switch to &ldquo;Edit Code&rdquo; or click &ldquo;Insert SEO Template&rdquo; above.
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <Textarea
+                        id="category-description"
+                        {...register("description")}
+                        rows={7}
+                        disabled={isSubmitting}
+                        placeholder="Enter category overview and HTML markup (e.g., <h2>Smart Watches in Bangladesh</h2>, <p>Detailed description...</p>, <ul>...</ul>)..."
+                        className="font-mono text-xs sm:text-sm resize-y leading-relaxed bg-background"
+                      />
+                    )}
+
+                    {errors.description && (
+                      <p className="text-destructive text-xs font-medium">{errors.description.message}</p>
+                    )}
                   </div>
                 </div>
               )}

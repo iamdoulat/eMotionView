@@ -15,6 +15,8 @@ import { enrichProductsWithReviews } from '@/lib/product-utils';
 import { cn } from '@/lib/utils';
 import { HomepageCarousel } from '@/components/homepage-carousel';
 import { ExploreCategoriesCarousel } from '@/components/explore-categories-carousel';
+import { HomeFeaturesBar } from '@/components/home-features-bar';
+import { HomeAboutSection } from '@/components/home-about-section';
 
 export const dynamic = 'force-dynamic';
 
@@ -258,6 +260,14 @@ export default async function HomePage() {
         }
       })}
 
+      {/* Homepage Trust Features Bar (Animated GIFs) */}
+      <HomeFeaturesBar items={settings?.featuresBar} />
+
+      {/* Homepage SEO / About Content (Home Page Only, right before footer) */}
+      <HomeAboutSection
+        content={settings?.aboutSection?.content ?? settings?.aboutHtml}
+        enabled={settings?.aboutSection?.enabled !== false}
+      />
     </div>
   );
 }

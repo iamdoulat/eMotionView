@@ -1,0 +1,11 @@
+# security.txt for eMotionView
+# Standard security disclosure policy conforming to RFC 9116
+# Reference: https://www.rfc-editor.org/rfc/rfc9116
+
+Contact: mailto:security@emotionview.com.bd
+Contact: mailto:motionview22@gmail.com.bd
+Expires: 2027-11-28T23:59:59.000Z
+Preferred-Languages: en, bn
+Canonical: https://emotionview.com.bd/.well-known/security.txt
+Policy: https://emotionview.com.bd/privacy-policy
+Acknowledgments: https://emotionview.com.bd
