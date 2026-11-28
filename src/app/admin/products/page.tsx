@@ -50,7 +50,26 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { MoreHorizontal, PlusCircle, Edit, Trash2, View, Loader2, Package } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  MoreHorizontal,
+  PlusCircle,
+  Edit,
+  Trash2,
+  View,
+  Loader2,
+  Package,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from "lucide-react";
 import { ProductForm } from "@/components/admin/product-form";
 import { useToast } from "@/hooks/use-toast";
 import { useCurrency } from "@/hooks/use-currency";
@@ -64,6 +83,8 @@ export default function AdminProductsPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const { toast } = useToast();
   const { formatPrice } = useCurrency();
 
@@ -88,6 +109,29 @@ export default function AdminProductsPage() {
     }
     fetchProducts();
   }, []);
+
+  const totalProducts = products.length;
+  const totalPages = Math.max(1, Math.ceil(totalProducts / pageSize));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const startIndex = totalProducts === 0 ? 0 : (safePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + pageSize, totalProducts);
+
+  const paginatedProducts = useMemo(() => {
+    return products.slice(startIndex, endIndex);
+  }, [products, startIndex, endIndex]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  const handlePageSizeChange = (val: string) => {
+    const newSize = Number(val) || 20;
+    setPageSize(newSize);
+    setCurrentPage(1);
+  };
 
   const stats = useMemo(() => {
     const totalProducts = products.length;
@@ -258,17 +302,18 @@ export default function AdminProductsPage() {
                         <Loader2 className="h-6 w-6 animate-spin mx-auto" />
                     </TableCell>
                 </TableRow>
-              ) : products.length > 0 ? products.map((product, index) => {
+              ) : paginatedProducts.length > 0 ? paginatedProducts.map((product, index) => {
                 const isStockManaged = product.manageStock ?? true;
                 const isInStock = !isStockManaged || product.stock > 0;
+                const itemIndex = startIndex + index;
                 const safeKey =
                   product.id && product.id !== '[object Object]'
                     ? product.id
                     : (product as any)._id && String((product as any)._id) !== '[object Object]'
                     ? String((product as any)._id)
                     : product.permalink
-                    ? `${product.permalink}-${index}`
-                    : `product-${index}`;
+                    ? `${product.permalink}-${itemIndex}`
+                    : `product-${itemIndex}`;
                 
                 return (
                   <TableRow key={safeKey}>
@@ -340,9 +385,115 @@ export default function AdminProductsPage() {
             </TableBody>
           </Table>
         </CardContent>
-        <CardFooter>
-          <div className="text-xs text-muted-foreground">
-            Showing <strong>1-{products.length}</strong> of <strong>{products.length}</strong> products
+        <CardFooter className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+            <span>
+              Showing{" "}
+              <strong className="text-foreground">
+                {totalProducts === 0 ? 0 : startIndex + 1}
+              </strong>
+              –
+              <strong className="text-foreground">
+                {endIndex}
+              </strong>{" "}
+              of <strong className="text-foreground">{totalProducts}</strong> products
+            </span>
+
+            <div className="flex items-center gap-1.5 pl-3 border-l border-border/60">
+              <span className="text-[11px]">Rows per page:</span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={handlePageSizeChange}
+              >
+                <SelectTrigger className="h-7 w-[72px] text-xs">
+                  <SelectValue placeholder="20" />
+                </SelectTrigger>
+                <SelectContent side="top">
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="20">20</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8 rounded-lg cursor-pointer disabled:opacity-40"
+              onClick={() => setCurrentPage(1)}
+              disabled={safePage === 1}
+              title="First Page"
+            >
+              <ChevronsLeft className="h-4 w-4" />
+              <span className="sr-only">First Page</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5 text-xs rounded-lg cursor-pointer gap-1 disabled:opacity-40"
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={safePage === 1}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              <span>Previous</span>
+            </Button>
+
+            {/* Page number buttons */}
+            <div className="flex items-center gap-1 px-1">
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => {
+                  if (totalPages <= 5) return true;
+                  return p === 1 || p === totalPages || Math.abs(p - safePage) <= 1;
+                })
+                .map((pageNum, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  const showEllipsis = prev && pageNum - prev > 1;
+
+                  return (
+                    <div key={pageNum} className="flex items-center">
+                      {showEllipsis && (
+                        <span className="px-1 text-xs text-muted-foreground select-none">…</span>
+                      )}
+                      <Button
+                        variant={safePage === pageNum ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setCurrentPage(pageNum)}
+                        className={cn(
+                          "h-8 w-8 p-0 text-xs rounded-lg font-medium cursor-pointer",
+                          safePage === pageNum ? "shadow-2xs" : "hover:border-primary/50"
+                        )}
+                      >
+                        {pageNum}
+                      </Button>
+                    </div>
+                  );
+                })}
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5 text-xs rounded-lg cursor-pointer gap-1 disabled:opacity-40"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage === totalPages}
+            >
+              <span>Next</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8 rounded-lg cursor-pointer disabled:opacity-40"
+              onClick={() => setCurrentPage(totalPages)}
+              disabled={safePage === totalPages}
+              title="Last Page"
+            >
+              <ChevronsRight className="h-4 w-4" />
+              <span className="sr-only">Last Page</span>
+            </Button>
           </div>
         </CardFooter>
       </Card>
