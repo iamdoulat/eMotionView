@@ -8,10 +8,6 @@ import {
   Instagram, 
   Youtube, 
   Linkedin,
-  Headset,
-  CreditCard,
-  ShieldCheck,
-  Truck,
   Phone,
   Mail,
   MapPin
@@ -21,10 +17,30 @@ import { defaultFooterSettings, type FooterSettings } from '@/lib/placeholder-da
 
 
 const infoItems = [
-    { icon: Headset, title: '24/7 Support', text: 'Always here to help' },
-    { icon: CreditCard, title: 'Online Payment', text: 'Secure checkout' },
-    { icon: ShieldCheck, title: 'Authentic Product', text: '100% genuine' },
-    { icon: Truck, title: 'Fast Delivery', text: 'Fast shipping' },
+  {
+    image: "/images/features/24-7-support.png",
+    title: "24/7 Support",
+    text: "Always here to help",
+    alt: "24/7 Support Icon",
+  },
+  {
+    image: "/images/features/online-payment.png",
+    title: "Online Payment",
+    text: "Secure checkout",
+    alt: "Online Payment Icon",
+  },
+  {
+    image: "/images/features/authentic-product.png",
+    title: "Authentic Product",
+    text: "100% genuine",
+    alt: "Authentic Product Icon",
+  },
+  {
+    image: "/images/features/fast-delivery.png",
+    title: "Fast Delivery",
+    text: "Fast shipping",
+    alt: "Fast Delivery Icon",
+  },
 ];
 
 export async function Footer() {
@@ -51,14 +67,25 @@ export async function Footer() {
             {infoItems.map((item, index) => (
               <div
                 key={index}
-                className="flex items-center justify-center gap-2.5 sm:gap-3 rounded-lg border border-border/60 bg-secondary/20 px-3 py-2.5 sm:px-4 sm:py-3 transition-all duration-200 hover:border-primary/30 hover:bg-secondary/40 hover:shadow-sm"
+                className="group flex items-center justify-start gap-2.5 sm:gap-3.5 rounded-xl border border-border/70 bg-card/60 backdrop-blur-xs px-3 py-2.5 sm:px-4 sm:py-3 transition-all duration-300 hover:border-primary/40 hover:bg-card hover:shadow-md cursor-default"
               >
-                <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <item.icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+                <div className="relative h-10 w-10 sm:h-12 sm:w-12 shrink-0 flex items-center justify-center rounded-xl bg-primary/5 dark:bg-primary/10 border border-primary/10 transition-all duration-300 group-hover:bg-primary/15 group-hover:border-primary/25 group-hover:scale-110 group-hover:shadow-xs">
+                  <Image
+                    src={item.image}
+                    alt={item.alt}
+                    width={48}
+                    height={48}
+                    className="h-8 w-8 sm:h-10 sm:w-10 object-contain drop-shadow-xs transition-transform duration-300 animate-feature-float"
+                    style={{ animationDelay: `${index * 0.35}s` }}
+                  />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-xs sm:text-sm leading-tight">{item.title}</h3>
-                  <p className="text-[11px] sm:text-xs text-muted-foreground leading-tight mt-0.5">{item.text}</p>
+                  <h3 className="font-semibold text-xs sm:text-sm text-foreground leading-tight group-hover:text-primary transition-colors">
+                    {item.title}
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-muted-foreground leading-tight mt-0.5">
+                    {item.text}
+                  </p>
                 </div>
               </div>
             ))}

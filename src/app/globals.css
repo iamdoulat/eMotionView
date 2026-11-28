@@ -104,3 +104,22 @@
 .dark .modal-scrollbar::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--primary) / 0.85);
 }
+
+/* Animated feature icons floating animation */
+@keyframes feature-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3.5px);
+  }
+}
+
+.animate-feature-float {
+  animation: feature-float 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.group:hover .animate-feature-float {
+  animation-play-state: paused;
+}
