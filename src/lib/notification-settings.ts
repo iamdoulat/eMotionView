@@ -1,5 +1,5 @@
-export type WhatsAppProvider = 'whatsapp_cloud_api' | 'twilio' | 'ultramsg' | 'generic_webhook';
-export type SMSProvider = 'bulksmsbd' | 'greenweb' | 'twilio' | 'ssl_wireless';
+export type WhatsAppProvider = 'bipsms' | 'whatsapp_cloud_api' | 'twilio';
+export type SMSProvider = 'bipsms' | 'bulksmsbd' | 'greenweb' | 'twilio' | 'ssl_wireless';
 
 export interface SMTPSettings {
   enabled: boolean;
@@ -75,15 +75,15 @@ export const defaultNotificationSettings: NotificationSettings = {
   },
   whatsapp: {
     enabled: true,
-    provider: 'whatsapp_cloud_api',
-    apiUrl: 'https://graph.facebook.com/v21.0',
+    provider: 'bipsms',
+    apiUrl: 'https://my.bipsms.com/api/v1/messages/whatsapp',
     apiKey: '',
     phoneNumberId: '',
   },
   sms: {
     enabled: true,
-    provider: 'bulksmsbd',
-    apiUrl: 'http://bulksmsbd.net/api/smsapi',
+    provider: 'bipsms',
+    apiUrl: 'https://my.bipsms.com/api/v1/messages/sms',
     apiKey: '',
     senderId: 'eMotionView',
   },

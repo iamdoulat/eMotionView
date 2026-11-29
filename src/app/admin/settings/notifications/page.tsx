@@ -19,7 +19,10 @@ import {
   HelpCircle,
   ExternalLink,
   Clock,
-  History
+  History,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,7 +37,7 @@ import {
   type SMSProvider, 
   defaultNotificationSettings 
 } from '@/lib/notification-settings';
-import { doc, getDoc, setDoc, getDocs, collection, db } from '@/lib/db';
+import { doc, getDoc, setDoc, getDocs, deleteDoc, collection, db } from '@/lib/db';
 import { useToast } from '@/hooks/use-toast';
 
 export default function AdminNotificationSettingsPage() {
@@ -52,9 +55,12 @@ export default function AdminNotificationSettingsPage() {
   const [testSMS, setTestSMS] = useState('');
   const [isSendingSMSTest, setIsSendingSMSTest] = useState(false);
 
-  // Recent logs
+  // Dispatch logs & Pagination (50 logs per page)
   const [logs, setLogs] = useState<any[]>([]);
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
+  const [isClearingLogs, setIsClearingLogs] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const logsPerPage = 50;
 
   const { toast } = useToast();
 
@@ -92,11 +98,38 @@ export default function AdminNotificationSettingsPage() {
       const list: any[] = [];
       snap.forEach(d => list.push({ id: d.id, ...d.data() }));
       list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-      setLogs(list.slice(0, 15));
+      setLogs(list);
     } catch (err) {
       console.error('Error loading notification logs:', err);
     } finally {
       setIsLoadingLogs(false);
+    }
+  };
+
+  const handleClearLogs = async () => {
+    if (!confirm('Are you sure you want to clear all dispatch logs? This action cannot be undone.')) {
+      return;
+    }
+    setIsClearingLogs(true);
+    try {
+      const snap = await getDocs(collection(db, 'notification_logs'));
+      const deletes = snap.docs.map(d => deleteDoc(doc(db, 'notification_logs', d.id)));
+      await Promise.all(deletes);
+      setLogs([]);
+      setCurrentPage(1);
+      toast({
+        title: 'Dispatch Logs Cleared',
+        description: 'All recorded notification history has been purged successfully.',
+      });
+    } catch (err) {
+      console.error('Error clearing logs:', err);
+      toast({
+        title: 'Failed to clear logs',
+        description: 'Could not purge notification logs from database.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsClearingLogs(false);
     }
   };
 
@@ -250,36 +283,51 @@ export default function AdminNotificationSettingsPage() {
 
       {/* Main Tabs */}
       <Tabs defaultValue="events" className="space-y-6">
-        <TabsList className="bg-slate-100 dark:bg-slate-900 p-1 rounded-xl h-11 border">
-          <TabsTrigger value="events" className="rounded-lg text-xs font-bold gap-2">
+        <TabsList className="bg-slate-100/90 dark:bg-slate-900/90 p-1.5 rounded-2xl h-auto border border-slate-200/80 shadow-xs flex flex-wrap gap-1.5">
+          <TabsTrigger
+            value="events"
+            className="rounded-xl px-4 py-2 text-xs font-bold gap-2 transition-all duration-200 data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-purple-500/25 data-[state=inactive]:text-slate-600 dark:data-[state=inactive]:text-slate-400 hover:data-[state=inactive]:bg-slate-200/70 dark:hover:data-[state=inactive]:bg-slate-800 hover:data-[state=inactive]:text-slate-900 dark:hover:data-[state=inactive]:text-white [&[data-state=active]>svg]:text-white"
+          >
             <Sliders className="h-3.5 w-3.5 text-purple-600" />
-            Event Trigger Matrix (Admin Control)
+            Event Trigger
           </TabsTrigger>
-          <TabsTrigger value="smtp" className="rounded-lg text-xs font-bold gap-2">
+          <TabsTrigger
+            value="smtp"
+            className="rounded-xl px-4 py-2 text-xs font-bold gap-2 transition-all duration-200 data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-purple-500/25 data-[state=inactive]:text-slate-600 dark:data-[state=inactive]:text-slate-400 hover:data-[state=inactive]:bg-slate-200/70 dark:hover:data-[state=inactive]:bg-slate-800 hover:data-[state=inactive]:text-slate-900 dark:hover:data-[state=inactive]:text-white [&[data-state=active]>svg]:text-white"
+          >
             <Mail className="h-3.5 w-3.5 text-blue-600" />
             SMTP Email Provider
           </TabsTrigger>
-          <TabsTrigger value="whatsapp" className="rounded-lg text-xs font-bold gap-2">
+          <TabsTrigger
+            value="whatsapp"
+            className="rounded-xl px-4 py-2 text-xs font-bold gap-2 transition-all duration-200 data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-purple-500/25 data-[state=inactive]:text-slate-600 dark:data-[state=inactive]:text-slate-400 hover:data-[state=inactive]:bg-slate-200/70 dark:hover:data-[state=inactive]:bg-slate-800 hover:data-[state=inactive]:text-slate-900 dark:hover:data-[state=inactive]:text-white [&[data-state=active]>svg]:text-white"
+          >
             <MessageSquare className="h-3.5 w-3.5 text-emerald-600" />
-            WhatsApp Notification Service
+            WhatsApp Gateway
           </TabsTrigger>
-          <TabsTrigger value="sms" className="rounded-lg text-xs font-bold gap-2">
+          <TabsTrigger
+            value="sms"
+            className="rounded-xl px-4 py-2 text-xs font-bold gap-2 transition-all duration-200 data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-purple-500/25 data-[state=inactive]:text-slate-600 dark:data-[state=inactive]:text-slate-400 hover:data-[state=inactive]:bg-slate-200/70 dark:hover:data-[state=inactive]:bg-slate-800 hover:data-[state=inactive]:text-slate-900 dark:hover:data-[state=inactive]:text-white [&[data-state=active]>svg]:text-white"
+          >
             <Smartphone className="h-3.5 w-3.5 text-amber-600" />
             SMS Gateway
           </TabsTrigger>
-          <TabsTrigger value="logs" className="rounded-lg text-xs font-bold gap-2">
+          <TabsTrigger
+            value="logs"
+            className="rounded-xl px-4 py-2 text-xs font-bold gap-2 transition-all duration-200 data-[state=active]:bg-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-purple-500/25 data-[state=inactive]:text-slate-600 dark:data-[state=inactive]:text-slate-400 hover:data-[state=inactive]:bg-slate-200/70 dark:hover:data-[state=inactive]:bg-slate-800 hover:data-[state=inactive]:text-slate-900 dark:hover:data-[state=inactive]:text-white [&[data-state=active]>svg]:text-white"
+          >
             <History className="h-3.5 w-3.5 text-slate-500" />
             Dispatch Logs
           </TabsTrigger>
         </TabsList>
 
-        {/* TAB 1: Event Trigger Matrix */}
+        {/* TAB 1: Event Trigger */}
         <TabsContent value="events" className="space-y-6">
           <Card className="rounded-2xl border-slate-200/80 shadow-sm overflow-hidden">
             <CardHeader className="bg-slate-50/70 border-b pb-4">
               <CardTitle className="text-base font-bold text-slate-900 flex items-center justify-between">
                 <span>Automated Event Notification Methods</span>
-                <Badge className="bg-purple-100 text-purple-800 border-purple-200 text-xs font-bold">
+                <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-200 hover:text-purple-900 border-purple-200 text-xs font-bold transition-colors cursor-default select-none shadow-none">
                   Admin Configured
                 </Badge>
               </CardTitle>
@@ -685,7 +733,7 @@ export default function AdminNotificationSettingsPage() {
           </div>
         </TabsContent>
 
-        {/* TAB 3: WhatsApp Notification Service */}
+        {/* TAB 3: WhatsApp Gateway */}
         <TabsContent value="whatsapp" className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
@@ -694,7 +742,7 @@ export default function AdminNotificationSettingsPage() {
                   <div className="space-y-1">
                     <CardTitle className="text-sm font-bold flex items-center gap-2">
                       <MessageSquare className="h-4 w-4 text-emerald-600" />
-                      WhatsApp Provider Settings
+                      WhatsApp Gateway Provider
                     </CardTitle>
                     <CardDescription className="text-xs">
                       Send instant WhatsApp receipts and order status messages to customers and store admins.
@@ -716,30 +764,79 @@ export default function AdminNotificationSettingsPage() {
                 <CardContent className="space-y-4 text-xs">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-bold">WhatsApp Provider Engine</Label>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {[
-                        { id: 'whatsapp_cloud_api', name: 'Meta Cloud API (Official)' },
-                        { id: 'ultramsg', name: 'UltraMsg Gateway' },
-                        { id: 'generic_webhook', name: 'Generic Webhook / Bot' },
+                        { 
+                          id: 'bipsms', 
+                          name: 'BipSMS WhatsApp Gateway (Recommended)', 
+                          defaultUrl: 'https://my.bipsms.com/api/v1/messages/whatsapp',
+                          refUrl: 'https://my.bipsms.com/api?section=send-wa-message'
+                        },
+                        { 
+                          id: 'whatsapp_cloud_api', 
+                          name: 'Meta Cloud API (Official)', 
+                          defaultUrl: 'https://graph.facebook.com/v21.0',
+                          refUrl: 'https://developers.facebook.com/docs/whatsapp/cloud-api'
+                        },
+                        { 
+                          id: 'twilio', 
+                          name: 'Twilio WhatsApp', 
+                          defaultUrl: 'https://api.twilio.com',
+                          refUrl: 'https://www.twilio.com/docs/whatsapp'
+                        },
                       ].map((prov) => (
                         <button
                           key={prov.id}
                           type="button"
                           onClick={() => setSettings({
                             ...settings,
-                            whatsapp: { ...settings.whatsapp, provider: prov.id as WhatsAppProvider }
+                            whatsapp: { 
+                              ...settings.whatsapp, 
+                              provider: prov.id as WhatsAppProvider,
+                              apiUrl: prov.defaultUrl
+                            }
                           })}
-                          className={`p-2.5 rounded-xl border text-left font-bold text-xs transition-colors ${
+                          className={`p-3 rounded-xl border text-left font-bold text-xs transition-all ${
                             settings.whatsapp.provider === prov.id
-                              ? 'border-emerald-600 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-600/20'
-                              : 'border-slate-200 hover:bg-slate-50'
+                              ? 'border-emerald-600 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-600/20 shadow-xs'
+                              : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                           }`}
                         >
-                          {prov.name}
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="leading-tight">{prov.name}</span>
+                            {settings.whatsapp.provider === prov.id && (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                            )}
+                          </div>
+                          <span className="text-[10px] font-normal text-muted-foreground block truncate">
+                            {prov.defaultUrl}
+                          </span>
                         </button>
                       ))}
                     </div>
                   </div>
+
+                  {settings.whatsapp.provider === 'bipsms' && (
+                    <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-emerald-900 flex items-center gap-1.5">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                          BipSMS Android &amp; Cloud WhatsApp Gateway
+                        </span>
+                        <a 
+                          href="https://my.bipsms.com/api?section=send-wa-message" 
+                          target="_blank" 
+                          rel="noreferrer"
+                          className="text-[11px] font-semibold text-emerald-800 hover:underline flex items-center gap-1"
+                        >
+                          API Ref: send-wa-message <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                      <p className="text-[11px] text-emerald-800 leading-relaxed">
+                        Uses your BipSMS API key via <code>POST https://my.bipsms.com/api/v1/messages/whatsapp</code>. Turns connected Android devices into real WhatsApp notification senders.
+                      </p>
+                    </div>
+                  )}
 
                   <div className="space-y-1">
                     <Label className="text-xs font-bold">API Base Endpoint</Label>
@@ -750,7 +847,7 @@ export default function AdminNotificationSettingsPage() {
                         whatsapp: { ...settings.whatsapp, apiUrl: e.target.value }
                       })}
                       className="h-9 text-xs rounded-xl"
-                      placeholder="https://graph.facebook.com/v21.0"
+                      placeholder="https://my.bipsms.com/api/v1/messages/whatsapp"
                     />
                   </div>
 
@@ -765,11 +862,11 @@ export default function AdminNotificationSettingsPage() {
                           whatsapp: { ...settings.whatsapp, apiKey: e.target.value }
                         })}
                         className="h-9 text-xs rounded-xl"
-                        placeholder="Bearer token or secret key"
+                        placeholder="Bearer token from BipSMS dashboard"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label className="text-xs font-bold">Phone Number ID / Sender ID</Label>
+                      <Label className="text-xs font-bold">WhatsApp Account ID / Sender ID (Optional)</Label>
                       <Input
                         value={settings.whatsapp.phoneNumberId}
                         onChange={(e) => setSettings({
@@ -777,7 +874,7 @@ export default function AdminNotificationSettingsPage() {
                           whatsapp: { ...settings.whatsapp, phoneNumberId: e.target.value }
                         })}
                         className="h-9 text-xs rounded-xl"
-                        placeholder="e.g. 10482910482910"
+                        placeholder="e.g. wa_account_id or phone ID"
                       />
                     </div>
                   </div>
@@ -849,28 +946,91 @@ export default function AdminNotificationSettingsPage() {
                 <CardContent className="space-y-4 text-xs">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-bold">SMS Provider</Label>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {[
-                        { id: 'bulksmsbd', name: 'BulkSMS BD (Dedicated)' },
-                        { id: 'greenweb', name: 'Greenweb SMS' },
+                        { 
+                          id: 'bipsms', 
+                          name: 'BipSMS Gateway (Recommended)', 
+                          defaultUrl: 'https://my.bipsms.com/api/v1/messages/sms',
+                          refUrl: 'https://my.bipsms.com/api?section=send-sms'
+                        },
+                        { 
+                          id: 'bulksmsbd', 
+                          name: 'BulkSMS BD (Dedicated)', 
+                          defaultUrl: 'http://bulksmsbd.net/api/smsapi',
+                          refUrl: 'https://bulksmsbd.com'
+                        },
+                        { 
+                          id: 'greenweb', 
+                          name: 'Greenweb SMS', 
+                          defaultUrl: 'http://api.greenweb.com.bd/api.php',
+                          refUrl: 'https://greenweb.com.bd'
+                        },
                       ].map((prov) => (
                         <button
                           key={prov.id}
                           type="button"
                           onClick={() => setSettings({
                             ...settings,
-                            sms: { ...settings.sms, provider: prov.id as SMSProvider }
+                            sms: { 
+                              ...settings.sms, 
+                              provider: prov.id as SMSProvider,
+                              apiUrl: prov.defaultUrl
+                            }
                           })}
-                          className={`p-2.5 rounded-xl border text-left font-bold text-xs transition-colors ${
+                          className={`p-3 rounded-xl border text-left font-bold text-xs transition-all ${
                             settings.sms.provider === prov.id
-                              ? 'border-amber-600 bg-amber-50 text-amber-950 ring-2 ring-amber-600/20'
-                              : 'border-slate-200 hover:bg-slate-50'
+                              ? 'border-amber-600 bg-amber-50 text-amber-950 ring-2 ring-amber-600/20 shadow-xs'
+                              : 'border-slate-200 hover:bg-slate-50 text-slate-700'
                           }`}
                         >
-                          {prov.name}
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="leading-tight">{prov.name}</span>
+                            {settings.sms.provider === prov.id && (
+                              <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
+                            )}
+                          </div>
+                          <span className="text-[10px] font-normal text-muted-foreground block truncate">
+                            {prov.defaultUrl}
+                          </span>
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  {settings.sms.provider === 'bipsms' && (
+                    <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 text-xs space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-amber-900 flex items-center gap-1.5">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-amber-700" />
+                          BipSMS Nationwide SMS Gateway
+                        </span>
+                        <a 
+                          href="https://my.bipsms.com/api?section=send-sms" 
+                          target="_blank" 
+                          rel="noreferrer"
+                          className="text-[11px] font-semibold text-amber-800 hover:underline flex items-center gap-1"
+                        >
+                          API Ref: send-sms <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                      <p className="text-[11px] text-amber-800 leading-relaxed">
+                        Delivers fast transactional SMS across all Bangladeshi mobile operators using your BipSMS account via <code>POST https://my.bipsms.com/api/v1/messages/sms</code>.
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <Label className="text-xs font-bold">API Base Endpoint</Label>
+                    <Input
+                      value={settings.sms.apiUrl}
+                      onChange={(e) => setSettings({
+                        ...settings,
+                        sms: { ...settings.sms, apiUrl: e.target.value }
+                      })}
+                      className="h-9 text-xs rounded-xl"
+                      placeholder="https://my.bipsms.com/api/v1/messages/sms"
+                    />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -940,19 +1100,46 @@ export default function AdminNotificationSettingsPage() {
         {/* TAB 5: Dispatch Logs */}
         <TabsContent value="logs" className="space-y-4">
           <Card className="rounded-2xl border-slate-200/80 shadow-2xs overflow-hidden">
-            <CardHeader className="pb-3 flex flex-row items-center justify-between">
+            <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <CardTitle className="text-sm font-bold">Recent Notification Dispatches</CardTitle>
-                <CardDescription className="text-xs">Audit log of emails, WhatsApp messages, and SMS alerts sent by the system.</CardDescription>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-sm font-bold">Recent Notification Dispatches</CardTitle>
+                  <Badge variant="secondary" className="text-xs font-mono">
+                    {logs.length} Total
+                  </Badge>
+                </div>
+                <CardDescription className="text-xs mt-0.5">
+                  Audit log of automated emails, WhatsApp messages, and SMS alerts sent by the system (50 per page).
+                </CardDescription>
               </div>
-              <Button type="button" variant="outline" size="sm" onClick={fetchLogs} className="h-8 text-xs gap-1 rounded-xl">
-                <RefreshCw className={`h-3 w-3 ${isLoadingLogs ? 'animate-spin' : ''}`} /> Refresh
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={fetchLogs} 
+                  disabled={isLoadingLogs}
+                  className="h-8 text-xs gap-1.5 rounded-xl border-slate-200"
+                >
+                  <RefreshCw className={`h-3 w-3 ${isLoadingLogs ? 'animate-spin' : ''}`} /> Refresh
+                </Button>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={handleClearLogs} 
+                  disabled={logs.length === 0 || isClearingLogs}
+                  className="h-8 text-xs gap-1.5 rounded-xl border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 hover:border-red-300"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {isClearingLogs ? 'Purging...' : 'Clear Logs'}
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px]">
+                  <thead className="bg-slate-50 text-slate-500 font-bold uppercase text-[10px] border-b">
                     <tr>
                       <th className="py-2.5 px-4">Timestamp</th>
                       <th className="py-2.5 px-4">Event</th>
@@ -964,10 +1151,13 @@ export default function AdminNotificationSettingsPage() {
                   <tbody className="divide-y divide-slate-100">
                     {logs.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-slate-400">No dispatched notifications recorded yet.</td>
+                        <td colSpan={5} className="py-10 text-center text-slate-400">
+                          <History className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+                          No dispatched notifications recorded yet.
+                        </td>
                       </tr>
                     ) : (
-                      logs.map((log) => (
+                      logs.slice((currentPage - 1) * logsPerPage, currentPage * logsPerPage).map((log) => (
                         <tr key={log.id} className="hover:bg-slate-50/50">
                           <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
                             {new Date(log.timestamp).toLocaleString()}
@@ -1004,6 +1194,40 @@ export default function AdminNotificationSettingsPage() {
                   </tbody>
                 </table>
               </div>
+
+              {/* Pagination Controls (50 logs per page) */}
+              {logs.length > 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-4 py-3 border-t border-slate-100 bg-slate-50/40 gap-3 text-xs">
+                  <div className="text-slate-500">
+                    Showing <strong>{((currentPage - 1) * logsPerPage) + 1}</strong> to <strong>{Math.min(currentPage * logsPerPage, logs.length)}</strong> of <strong>{logs.length}</strong> logs (50 per page)
+                  </div>
+                  <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={currentPage === 1}
+                      className="h-7 px-2.5 text-xs rounded-lg border-slate-200"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5 mr-1" /> Prev
+                    </Button>
+                    <span className="px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg text-slate-700">
+                      Page {currentPage} of {Math.max(1, Math.ceil(logs.length / logsPerPage))}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCurrentPage((p) => Math.min(Math.ceil(logs.length / logsPerPage), p + 1))}
+                      disabled={currentPage >= Math.ceil(logs.length / logsPerPage)}
+                      className="h-7 px-2.5 text-xs rounded-lg border-slate-200"
+                    >
+                      Next <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

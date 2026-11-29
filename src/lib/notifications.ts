@@ -96,7 +96,35 @@ export async function sendWhatsAppMessage(
   const cleanPhone = toPhone.replace(/[^0-9]/g, '');
 
   try {
-    if (whatsapp.provider === 'whatsapp_cloud_api') {
+    const formattedPhone = cleanPhone.startsWith('+') ? cleanPhone : (cleanPhone.startsWith('880') ? `+${cleanPhone}` : `+88${cleanPhone}`);
+
+    if (whatsapp.provider === 'bipsms') {
+      if (!whatsapp.apiKey) {
+        return { success: false, message: 'Missing BipSMS API key' };
+      }
+      const endpoint = whatsapp.apiUrl || 'https://my.bipsms.com/api/v1/messages/whatsapp';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${whatsapp.apiKey.trim()}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          to: formattedPhone,
+          body: messageText,
+          type: 'text',
+          ...(whatsapp.phoneNumberId ? { wa_account_id: whatsapp.phoneNumberId } : {}),
+        }),
+      });
+
+      const resData = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { success: false, message: resData?.message || resData?.error || `BipSMS Error (${res.status})` };
+      }
+      return { success: true };
+
+    } else if (whatsapp.provider === 'whatsapp_cloud_api') {
       if (!whatsapp.apiUrl || !whatsapp.apiKey || !whatsapp.phoneNumberId) {
         return { success: false, message: 'Missing WhatsApp Cloud API credentials' };
       }
@@ -122,27 +150,23 @@ export async function sendWhatsAppMessage(
       }
       return { success: true };
 
-    } else if (whatsapp.provider === 'ultramsg') {
-      const url = `${whatsapp.apiUrl || 'https://api.ultramsg.com'}/messages/chat`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          token: whatsapp.apiKey,
-          to: cleanPhone,
-          body: messageText,
-        }),
-      });
-      return { success: res.ok };
+    } else if (whatsapp.provider === 'twilio') {
+      if (!whatsapp.apiKey || !whatsapp.accountSid || !whatsapp.phoneNumberId) {
+        return { success: false, message: 'Missing Twilio WhatsApp credentials' };
+      }
+      const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${whatsapp.accountSid}/Messages.json`;
+      const params = new URLSearchParams();
+      params.append('From', `whatsapp:${whatsapp.phoneNumberId}`);
+      params.append('To', `whatsapp:${formattedPhone}`);
+      params.append('Body', messageText);
 
-    } else if (whatsapp.provider === 'generic_webhook') {
-      const res = await fetch(whatsapp.apiUrl, {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          ...(whatsapp.apiKey ? { 'Authorization': `Bearer ${whatsapp.apiKey}` } : {}),
+          'Authorization': `Basic ${Buffer.from(`${whatsapp.accountSid}:${whatsapp.apiKey}`).toString('base64')}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
         },
-        body: JSON.stringify({ to: cleanPhone, message: messageText }),
+        body: params.toString(),
       });
       return { success: res.ok };
     }
@@ -165,9 +189,36 @@ export async function sendSMSNotification(
   }
 
   const cleanPhone = toPhone.replace(/[^0-9]/g, '');
+  const formattedPhone = cleanPhone.startsWith('+') ? cleanPhone : (cleanPhone.startsWith('880') ? `+${cleanPhone}` : `+88${cleanPhone}`);
 
   try {
-    if (sms.provider === 'bulksmsbd') {
+    if (sms.provider === 'bipsms') {
+      if (!sms.apiKey) {
+        return { success: false, message: 'Missing BipSMS API key' };
+      }
+      const endpoint = sms.apiUrl || 'https://my.bipsms.com/api/v1/messages/sms';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${sms.apiKey.trim()}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          channel: 'sms',
+          to: formattedPhone,
+          body: messageText,
+          ...(sms.senderId ? { sender_id: sms.senderId } : {}),
+        }),
+      });
+
+      const resData = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { success: false, message: resData?.message || resData?.error || `BipSMS SMS Error (${res.status})` };
+      }
+      return { success: true };
+
+    } else if (sms.provider === 'bulksmsbd') {
       const endpoint = sms.apiUrl || 'http://bulksmsbd.net/api/smsapi';
       const url = `${endpoint}?api_key=${encodeURIComponent(sms.apiKey)}&type=text&number=${encodeURIComponent(cleanPhone)}&senderid=${encodeURIComponent(sms.senderId)}&message=${encodeURIComponent(messageText)}`;
       const res = await fetch(url);
