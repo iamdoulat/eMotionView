@@ -20,6 +20,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { format } from 'date-fns';
 import { collection, getDocs, doc, setDoc, docToJSON } from '@/lib/db';
 import { db } from '@/lib/db';
+import { getOrderTransactionId, generateTransactionId } from '@/lib/trx-id';
 
 type StatusFilter = "all" | Order['status'];
 
@@ -51,32 +52,44 @@ export default function AdminOrdersPage() {
       .filter(order => filter === 'all' || order.status === filter)
       .filter(order =>
         order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        order.customerName.toLowerCase().includes(searchTerm.toLowerCase())
+        order.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        getOrderTransactionId(order).toLowerCase().includes(searchTerm.toLowerCase())
       )
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [orders, filter, searchTerm]);
 
   const handleSaveChanges = async () => {
     if (!orderToEdit) return;
+
+    const trxId = getOrderTransactionId(orderToEdit) || generateTransactionId(orderToEdit.paymentMethod);
+    const finalOrderToSave: Order = {
+      ...orderToEdit,
+      paymentDetails: {
+        ...(orderToEdit.paymentDetails || { method: orderToEdit.paymentMethod || 'cod', status: orderToEdit.paymentStatus || 'pending' }),
+        status: orderToEdit.paymentStatus || 'pending',
+        transactionId: trxId,
+        trxID: trxId,
+      },
+    };
     
-    const docRef = doc(db, 'orders', orderToEdit.id);
-    await setDoc(docRef, orderToEdit, { merge: true });
+    const docRef = doc(db, 'orders', finalOrderToSave.id);
+    await setDoc(docRef, finalOrderToSave, { merge: true });
 
     // Trigger status change notification based on admin matrix settings
     let eventName: string | null = null;
-    if (orderToEdit.status === 'Cancelled') eventName = 'order_cancelled';
-    else if (orderToEdit.status === 'Shipped') eventName = 'order_shipped';
-    else if (orderToEdit.status === 'Delivered') eventName = 'order_delivered';
+    if (finalOrderToSave.status === 'Cancelled') eventName = 'order_cancelled';
+    else if (finalOrderToSave.status === 'Shipped') eventName = 'order_shipped';
+    else if (finalOrderToSave.status === 'Delivered') eventName = 'order_delivered';
 
     if (eventName) {
       fetch('/api/notifications/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event: eventName, order: orderToEdit }),
+        body: JSON.stringify({ event: eventName, order: finalOrderToSave }),
       }).catch(console.error);
     }
 
-    setOrders(orders.map(o => o.id === orderToEdit.id ? orderToEdit : o));
+    setOrders(orders.map(o => o.id === finalOrderToSave.id ? finalOrderToSave : o));
     setOrderToEdit(null);
   };
   
@@ -142,7 +155,19 @@ export default function AdminOrdersPage() {
                     </TableRow>
                 ) : filteredOrders.length > 0 ? filteredOrders.map((order) => (
                   <TableRow key={order.id}>
-                    <TableCell className="font-medium">{order.orderNumber}</TableCell>
+                    <TableCell className="font-medium">
+                      <div className="space-y-0.5">
+                        <span className="font-bold text-xs">{order.orderNumber}</span>
+                        {(() => {
+                          const trxId = getOrderTransactionId(order);
+                          return trxId ? (
+                            <span className="block font-mono text-[10px] text-muted-foreground">
+                              Trx: {trxId}
+                            </span>
+                          ) : null;
+                        })()}
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <Avatar className="h-9 w-9">
@@ -200,7 +225,11 @@ export default function AdminOrdersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Update Order Status</DialogTitle>
-            <p className="text-sm text-muted-foreground">Order #{orderToEdit?.orderNumber}</p>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
+              <span>Order #{orderToEdit?.orderNumber}</span>
+              <span>•</span>
+              <span className="font-mono">Trx: {getOrderTransactionId(orderToEdit)}</span>
+            </div>
           </DialogHeader>
           {orderToEdit && (
             <div className="space-y-4 py-4">

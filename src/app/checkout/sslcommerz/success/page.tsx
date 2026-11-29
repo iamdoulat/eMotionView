@@ -7,6 +7,7 @@ import { db } from '@/lib/db';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2 } from 'lucide-react';
 import type { Order } from '@/lib/placeholder-data';
+import { generateTransactionId } from '@/lib/trx-id';
 
 function SSLCommerzSuccessContent() {
     const router = useRouter();
@@ -60,6 +61,7 @@ function SSLCommerzSuccessContent() {
 
                 // Create the order with payment details
                 const orderRef = doc(db, 'orders', pendingOrder.orderId);
+                const uniqueTrxId = validatedPayment?.bank_tran_id || validatedPayment?.tran_id || generateTransactionId('sslcommerz');
 
                 const newOrder: Order = {
                     id: pendingOrder.orderId,
@@ -76,6 +78,11 @@ function SSLCommerzSuccessContent() {
                     paymentDetails: {
                         method: 'sslcommerz',
                         status: 'completed',
+                        transactionId: uniqueTrxId,
+                        trxID: uniqueTrxId,
+                        amount: validatedPayment?.amount || pendingOrder.total,
+                        currency: validatedPayment?.currency || 'BDT',
+                        paidAt: validatedPayment?.tran_date || new Date().toISOString(),
                         sslcommerz: validatedPayment,
                     },
                     shippingAddress: {

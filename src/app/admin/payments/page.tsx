@@ -79,7 +79,9 @@ import {
   Smartphone,
   Building,
   RefreshCw,
+  Banknote,
 } from "lucide-react";
+import { getOrderTransactionId, generateTransactionId } from "@/lib/trx-id";
 
 // Realistic sample payment records for fallback if DB is empty
 const SAMPLE_ORDERS: Order[] = [
@@ -199,6 +201,8 @@ const SAMPLE_ORDERS: Order[] = [
     paymentDetails: {
       method: "cod",
       status: "pending",
+      transactionId: "COD-9043-TX81",
+      trxID: "COD-9043-TX81",
     },
     items: [
       {
@@ -372,15 +376,16 @@ export default function PaymentsPage() {
     return orders.filter((order) => {
       // 1. Search Query
       const q = searchQuery.toLowerCase().trim();
+      const trxId = getOrderTransactionId(order).toLowerCase();
       const matchesSearch =
         !q ||
         order.orderNumber.toLowerCase().includes(q) ||
         order.customerName.toLowerCase().includes(q) ||
         order.customerEmail.toLowerCase().includes(q) ||
         (order.shippingAddress?.phone && order.shippingAddress.phone.includes(q)) ||
-        (order.paymentDetails?.bkash?.trxID && order.paymentDetails.bkash.trxID.toLowerCase().includes(q)) ||
+        trxId.includes(q) ||
         (order.paymentDetails?.bkash?.paymentID && order.paymentDetails.bkash.paymentID.toLowerCase().includes(q)) ||
-        (order.paymentDetails?.sslcommerz?.tran_id && order.paymentDetails.sslcommerz.tran_id.toLowerCase().includes(q));
+        (order.paymentDetails?.sslcommerz?.val_id && order.paymentDetails.sslcommerz.val_id.toLowerCase().includes(q));
 
       // 2. Gateway Filter
       const matchesGateway =
@@ -480,12 +485,18 @@ export default function PaymentsPage() {
     if (!selectedOrder) return;
     setIsUpdatingStatus(true);
     try {
+      const existingTrxId = getOrderTransactionId(selectedOrder);
+      const guaranteedTrxId = existingTrxId || generateTransactionId(selectedOrder.paymentMethod);
+
       const updatedOrder: Order = {
         ...selectedOrder,
         paymentStatus: newStatus,
         paymentDetails: {
           ...(selectedOrder.paymentDetails || { method: selectedOrder.paymentMethod || "cod", status: newStatus }),
           status: newStatus,
+          transactionId: guaranteedTrxId,
+          trxID: guaranteedTrxId,
+          paidAt: newStatus === "completed" ? new Date().toISOString() : selectedOrder.paymentDetails?.paidAt,
         },
       };
 
@@ -536,10 +547,7 @@ export default function PaymentsPage() {
       (o.paymentMethod || "N/A").toUpperCase(),
       o.total.toFixed(2),
       o.paymentStatus || "pending",
-      o.paymentDetails?.bkash?.trxID ||
-      o.paymentDetails?.sslcommerz?.tran_id ||
-      o.paymentDetails?.bkash?.transactionID ||
-      "N/A",
+      getOrderTransactionId(o),
       o.paymentDetails?.bkash?.paymentID || o.paymentDetails?.sslcommerz?.val_id || "N/A",
     ]);
 
@@ -855,12 +863,7 @@ export default function PaymentsPage() {
                   </TableRow>
                 ) : (
                   filteredOrders.map((order) => {
-                    const trxId =
-                      order.paymentDetails?.bkash?.trxID ||
-                      order.paymentDetails?.sslcommerz?.tran_id ||
-                      order.paymentDetails?.bkash?.transactionID ||
-                      order.paymentDetails?.bkash?.paymentID ||
-                      (order.paymentMethod === "cod" ? "COD-VERIFY" : "N/A");
+                    const trxId = getOrderTransactionId(order);
 
                     return (
                       <TableRow
@@ -1269,8 +1272,32 @@ export default function PaymentsPage() {
                   {selectedOrder.paymentMethod === "cod" && (
                     <div className="p-4 rounded-xl border bg-emerald-50/30 dark:bg-emerald-950/10 border-emerald-500/30 space-y-3">
                       <div className="flex items-center gap-2 pb-2 border-b border-emerald-500/20">
-                        <Package className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                        <Banknote className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
                         <h4 className="text-xs font-bold text-foreground">Cash on Delivery Settlement</h4>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
+                        <div className="p-2.5 rounded-lg bg-background border">
+                          <span className="text-[10px] text-muted-foreground uppercase block font-sans">Payment Trx ID</span>
+                          <span className="text-xs font-bold text-foreground flex items-center justify-between">
+                            {getOrderTransactionId(selectedOrder)}
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(getOrderTransactionId(selectedOrder), "cod-trx")}
+                              className="text-muted-foreground hover:text-foreground ml-2"
+                              title="Copy Trx ID"
+                            >
+                              <Copy className="h-3 w-3" />
+                            </button>
+                          </span>
+                        </div>
+
+                        <div className="p-2.5 rounded-lg bg-background border">
+                          <span className="text-[10px] text-muted-foreground uppercase block font-sans">Cash to Collect</span>
+                          <span className="text-xs font-bold text-foreground">
+                            ৳{selectedOrder.total.toFixed(2)} {selectedOrder.currency || "BDT"}
+                          </span>
+                        </div>
                       </div>
 
                       <p className="text-xs text-muted-foreground leading-relaxed">

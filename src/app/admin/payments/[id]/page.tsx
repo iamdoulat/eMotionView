@@ -30,10 +30,12 @@ import {
   User,
   MapPin,
   Building,
+  Banknote,
 } from "lucide-react";
 import Link from "next/link";
 import type { Order } from "@/lib/placeholder-data";
 import { useToast } from "@/hooks/use-toast";
+import { getOrderTransactionId } from "@/lib/trx-id";
 
 export default function PaymentDetailPage() {
   const params = useParams<{ id: string }>();
@@ -167,12 +169,7 @@ export default function PaymentDetailPage() {
     );
   }
 
-  const trxId =
-    order.paymentDetails?.bkash?.trxID ||
-    order.paymentDetails?.sslcommerz?.tran_id ||
-    order.paymentDetails?.bkash?.transactionID ||
-    order.paymentDetails?.bkash?.paymentID ||
-    "N/A";
+  const trxId = getOrderTransactionId(order);
 
   return (
     <div className="space-y-6">
@@ -306,6 +303,43 @@ export default function PaymentDetailPage() {
                     <span className="text-[10px] text-muted-foreground uppercase block font-sans">Bank Reference</span>
                     <span className="text-xs font-bold text-foreground">
                       {order.paymentDetails.sslcommerz.bank_tran_id || "N/A"}
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Cash on Delivery Settlement Details */}
+          {order.paymentMethod === "cod" && (
+            <Card className="border border-emerald-500/30 bg-emerald-50/10 dark:bg-emerald-950/5 shadow-xs">
+              <CardHeader className="pb-3 border-b border-emerald-500/20">
+                <div className="flex items-center gap-2">
+                  <Banknote className="h-4 w-4 text-emerald-600" />
+                  <CardTitle className="text-sm font-bold">Cash on Delivery Settlement</CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
+                  <div className="p-2.5 rounded-lg bg-background border">
+                    <span className="text-[10px] text-muted-foreground uppercase block font-sans">Payment Trx ID</span>
+                    <span className="text-xs font-bold text-foreground flex items-center justify-between">
+                      {trxId}
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(trxId, "cod-trx")}
+                        className="text-muted-foreground hover:text-foreground ml-2"
+                        title="Copy Trx ID"
+                      >
+                        <Copy className="h-3 w-3" />
+                      </button>
+                    </span>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-background border">
+                    <span className="text-[10px] text-muted-foreground uppercase block font-sans">Amount to Collect</span>
+                    <span className="text-xs font-bold text-foreground">
+                      ৳{order.total.toFixed(2)} {order.currency || "BDT"}
                     </span>
                   </div>
                 </div>

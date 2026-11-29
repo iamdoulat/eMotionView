@@ -115,6 +115,11 @@ export type PaymentDetails = {
   method: PaymentMethod;
   status: PaymentStatus;
   transactionId?: string;
+  trxID?: string;
+  amount?: number;
+  currency?: string;
+  paidAt?: string;
+  createdAt?: string;
   bkash?: BkashPaymentDetails;
   sslcommerz?: SSLCommerzPaymentDetails;
 }

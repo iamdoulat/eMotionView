@@ -8,7 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import Image from "next/image";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Download, RefreshCw } from "lucide-react";
+import { Download, RefreshCw, Copy, CheckCheck } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
@@ -19,6 +19,7 @@ import { doc, getDoc, docToJSON } from "@/lib/db";
 import { db } from '@/lib/db';
 import { useAuth } from "@/hooks/use-auth";
 import QRCode from 'qrcode';
+import { getOrderTransactionId } from "@/lib/trx-id";
 
 export default function OrderDetailPage() {
     const params = useParams<{ id: string }>();
@@ -31,6 +32,7 @@ export default function OrderDetailPage() {
     const [formattedDate, setFormattedDate] = useState('');
     const [formattedInvoiceDate, setFormattedInvoiceDate] = useState('');
     const [qrCodeUrl, setQrCodeUrl] = useState('');
+    const [copiedTrx, setCopiedTrx] = useState(false);
 
     const pdfRef = useRef<HTMLDivElement>(null);
     const id = params.id;
@@ -456,12 +458,31 @@ export default function OrderDetailPage() {
                                             <span className="font-medium text-foreground capitalize">{order.paymentStatus}</span>
                                         </div>
                                     )}
-                                    {order.paymentDetails?.bkash?.trxID && (
-                                        <div className="flex justify-between">
-                                            <span>Transaction ID:</span>
-                                            <span className="font-mono text-xs">{order.paymentDetails.bkash.trxID}</span>
-                                        </div>
-                                    )}
+                                    {(() => {
+                                        const trxId = getOrderTransactionId(order);
+                                        if (!trxId) return null;
+                                        return (
+                                            <div className="flex justify-between items-center">
+                                                <span>Transaction ID (Trx ID):</span>
+                                                <span className="font-mono text-xs font-semibold text-foreground flex items-center gap-1.5 bg-muted/60 px-2 py-0.5 rounded border">
+                                                    {trxId}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            navigator.clipboard.writeText(trxId);
+                                                            setCopiedTrx(true);
+                                                            toast({ title: "Copied!", description: `Trx ID: ${trxId}` });
+                                                            setTimeout(() => setCopiedTrx(false), 2000);
+                                                        }}
+                                                        className="text-muted-foreground hover:text-purple-600 transition-colors p-0.5"
+                                                        title="Copy Transaction ID"
+                                                    >
+                                                        {copiedTrx ? <CheckCheck className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                                                    </button>
+                                                </span>
+                                            </div>
+                                        );
+                                    })()}
                                     <div className="flex justify-between">
                                         <span>Shipping Method:</span>
                                         <span className="font-medium text-foreground">

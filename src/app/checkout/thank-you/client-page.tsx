@@ -34,6 +34,7 @@ import { useEffect, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { doc, getDoc, db } from '@/lib/db';
 import { useCurrency } from '@/hooks/use-currency';
+import { getOrderTransactionId } from '@/lib/trx-id';
 
 export function ThankYouClientPage() {
     const searchParams = useSearchParams();
@@ -41,6 +42,7 @@ export function ThankYouClientPage() {
     const [order, setOrder] = useState<Order | null | undefined>(undefined);
     const [isLoading, setIsLoading] = useState(true);
     const [copied, setCopied] = useState(false);
+    const [copiedTrx, setCopiedTrx] = useState(false);
     const { formatPrice } = useCurrency();
 
     useEffect(() => {
@@ -80,6 +82,17 @@ export function ThankYouClientPage() {
             // Fallback
             setCopied(true);
             setTimeout(() => setCopied(false), 2500);
+        });
+    };
+
+    const handleCopyTrxId = (trx: string) => {
+        if (!trx) return;
+        navigator.clipboard.writeText(trx).then(() => {
+            setCopiedTrx(true);
+            setTimeout(() => setCopiedTrx(false), 2500);
+        }).catch(() => {
+            setCopiedTrx(true);
+            setTimeout(() => setCopiedTrx(false), 2500);
         });
     };
 
@@ -345,14 +358,29 @@ export function ThankYouClientPage() {
                                         </Badge>
                                     </div>
 
-                                    {(order.paymentDetails?.transactionId || order.paymentDetails?.bkash?.trxID || order.paymentDetails?.sslcommerz?.tran_id) && (
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-slate-500 font-medium">Transaction ID:</span>
-                                            <span className="font-mono text-xs font-bold text-slate-800">
-                                                {order.paymentDetails?.transactionId || order.paymentDetails?.bkash?.trxID || order.paymentDetails?.sslcommerz?.tran_id}
-                                            </span>
-                                        </div>
-                                    )}
+                                    {(() => {
+                                        const trxId = getOrderTransactionId(order);
+                                        return trxId ? (
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-slate-500 font-medium">Trx ID:</span>
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="font-mono text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                                                        {trxId}
+                                                    </span>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        onClick={() => handleCopyTrxId(trxId)}
+                                                        className="h-6 w-6 p-0 text-slate-500 hover:text-purple-700"
+                                                        title="Copy Trx ID"
+                                                    >
+                                                        {copiedTrx ? <CheckCheck className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                        ) : null;
+                                    })()}
 
                                     <div className="mt-3 pt-2 border-t border-dashed border-slate-200">
                                         <p className="text-[11px] text-slate-500 leading-relaxed">

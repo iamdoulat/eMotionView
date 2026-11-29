@@ -9,6 +9,7 @@ import QRCode from 'qrcode';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Printer, Download, MapPin, Phone, Mail, Globe, ShieldCheck } from 'lucide-react';
+import { getOrderTransactionId } from '@/lib/trx-id';
 
 interface StoreInvoiceProps {
   order: Order;
@@ -26,6 +27,7 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
     : order.total;
   const shipping = order.shippingMethod?.cost ?? Math.max(0, order.total - subtotal);
   const couponDiscount = (order as any).couponDiscount || 0;
+  const trxId = getOrderTransactionId(order);
 
   // Generate QR code pointing to live tracking URL
   useEffect(() => {
@@ -124,6 +126,11 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                 <p className="text-xs text-slate-500 font-medium">
                   Payment: <span className="font-bold text-slate-800 uppercase">{order.paymentMethod || 'COD'}</span> ({order.paymentStatus || 'Pending'})
                 </p>
+                {trxId && (
+                  <p className="text-[11px] font-mono text-slate-600">
+                    Trx ID: <strong className="text-slate-900 font-bold">{trxId}</strong>
+                  </p>
+                )}
               </div>
             </div>
 
@@ -277,6 +284,7 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                 <span className="text-[10px] font-bold uppercase text-slate-400">Payment:</span>
                 <p className="font-bold">{order.paymentMethod?.toUpperCase()}</p>
                 <p>Status: {order.paymentStatus}</p>
+                {trxId && <p className="font-mono text-[10px] text-slate-600">Trx: {trxId}</p>}
               </div>
             </div>
 
@@ -348,6 +356,7 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
               <div className="text-right">
                 <p className="text-xs font-bold">ORDER STATUS: {order.status?.toUpperCase()}</p>
                 <p className="text-xs text-slate-600">PAYMENT: {order.paymentMethod?.toUpperCase()}</p>
+                {trxId && <p className="text-xs font-mono text-slate-700">TRX ID: {trxId}</p>}
               </div>
             </div>
 
@@ -412,6 +421,11 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
             <p className="text-[10px] border-y border-dashed py-1">
               {displayInvoiceNumber} • {formattedDate}
             </p>
+            {trxId && (
+              <p className="text-[10px] font-mono text-slate-700">
+                TRX: {trxId}
+              </p>
+            )}
             <div className="text-left text-[11px]">
               <p>Cust: {order.customerName}</p>
               <p>Phone: {order.shippingAddress?.phone}</p>

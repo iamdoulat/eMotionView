@@ -7,6 +7,7 @@ import { db } from '@/lib/db';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Loader2 } from 'lucide-react';
 import type { Order } from '@/lib/placeholder-data';
+import { generateTransactionId } from '@/lib/trx-id';
 
 function BkashCallbackContent() {
     const router = useRouter();
@@ -68,6 +69,7 @@ function BkashCallbackContent() {
 
                 // Create the order with payment details
                 const orderRef = doc(db, 'orders', pendingOrder.orderId);
+                const uniqueTrxId = executedPayment.trxID || executedPayment.transactionID || generateTransactionId('bkash');
 
                 const newOrder: Order = {
                     id: pendingOrder.orderId,
@@ -84,10 +86,15 @@ function BkashCallbackContent() {
                     paymentDetails: {
                         method: 'bkash',
                         status: 'completed',
+                        transactionId: uniqueTrxId,
+                        trxID: uniqueTrxId,
+                        amount: parseFloat(executedPayment.amount),
+                        currency: executedPayment.currency,
+                        paidAt: new Date().toISOString(),
                         bkash: {
                             paymentID: executedPayment.paymentID,
-                            transactionID: executedPayment.transactionID,
-                            trxID: executedPayment.trxID,
+                            transactionID: executedPayment.transactionID || uniqueTrxId,
+                            trxID: executedPayment.trxID || uniqueTrxId,
                             payerReference: executedPayment.payerReference,
                             customerMsisdn: executedPayment.customerMsisdn,
                             amount: parseFloat(executedPayment.amount),

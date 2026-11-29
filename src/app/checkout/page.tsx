@@ -38,6 +38,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { generateTransactionId } from '@/lib/trx-id';
 import { db } from '@/lib/db';
 import { useToast } from '@/hooks/use-toast';
 import { doc, setDoc, collection, getDoc, onSnapshot } from '@/lib/db';
@@ -710,6 +711,7 @@ export default function CheckoutPage() {
 
       const newOrderRef = doc(collection(db, 'orders'));
       const orderId = newOrderRef.id;
+      const uniqueTrxId = generateTransactionId('cod');
 
       const newOrder: Order = {
         id: orderId,
@@ -735,6 +737,15 @@ export default function CheckoutPage() {
         },
         paymentMethod: 'cod',
         paymentStatus: 'pending',
+        paymentDetails: {
+          method: 'cod',
+          status: 'pending',
+          transactionId: uniqueTrxId,
+          trxID: uniqueTrxId,
+          amount: total,
+          currency: (typeof currency === 'string' ? currency : 'BDT'),
+          createdAt: new Date().toISOString(),
+        },
         shippingAddress: {
           street: shippingAddress.address,
           city: shippingAddress.city,
