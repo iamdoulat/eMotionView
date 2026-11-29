@@ -147,8 +147,8 @@ export default async function CatchAllPage({
 
         <div
           className="space-y-4 text-sm md:text-base leading-relaxed text-muted-foreground
-            [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:font-headline
-            [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-foreground [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-headline
+            [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-8 [&_h2]:pb-2 [&_h2]:border-b [&_h2]:border-border/80 [&_h2]:mb-3.5 [&_h2]:font-headline
+            [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-foreground [&_h3]:mt-6 [&_h3]:pb-1.5 [&_h3]:border-b [&_h3]:border-border/70 [&_h3]:mb-2.5 [&_h3]:font-headline
             [&_p]:leading-relaxed [&_p]:mb-3
             [&_strong]:font-semibold [&_strong]:text-foreground
             [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline

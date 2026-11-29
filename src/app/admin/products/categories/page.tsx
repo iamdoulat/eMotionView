@@ -995,9 +995,9 @@ export default function CategoriesPage() {
                           <div
                             className="space-y-3 text-muted-foreground
                               [&_.category-about]:space-y-3
-                              [&_h1]:text-base [&_h1]:font-bold [&_h1]:text-foreground
-                              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-3
-                              [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-foreground [&_h3]:mt-2
+                              [&_h1]:text-base [&_h1]:font-bold [&_h1]:text-foreground [&_h1]:pb-1.5 [&_h1]:border-b [&_h1]:border-border [&_h1]:mb-2
+                              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-4 [&_h2]:pb-1 [&_h2]:border-b [&_h2]:border-border/80 [&_h2]:mb-2
+                              [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-foreground [&_h3]:mt-3 [&_h3]:pb-1 [&_h3]:border-b [&_h3]:border-border/70 [&_h3]:mb-1.5
                               [&_p]:text-xs [&_p]:leading-relaxed
                               [&_strong]:font-semibold [&_strong]:text-foreground
                               [&_a]:text-primary [&_a]:underline
