@@ -50,14 +50,6 @@ export default async function HomePage() {
   let allProducts = allProductsSnapshot.docs.map(docToJSON) as Product[];
   
   allProducts = await enrichProductsWithReviews(allProducts);
-  
-  const mainNavLinks = [
-    { href: "/products", label: "Campaign" },
-    { href: "/products", label: "Trending" },
-    { href: "/products", label: "Brands" },
-    { href: "/recommendations", label: "AI Finder" },
-    { href: "/track-order", label: "Support" },
-  ];
 
   // Fetch homepage settings from Firestore, with a fallback for public users
   let settings: { [key: string]: any } | null = null;
@@ -78,6 +70,17 @@ export default async function HomePage() {
   
   const heroBanners = settings?.heroBanners || defaultHeroBanners;
   const sections = settings?.sections || defaultHomepageSections;
+
+  // Primary Menu displayed right before Hero poster
+  const primaryMenu = (settings?.primaryMenu && Array.isArray(settings.primaryMenu) && settings.primaryMenu.length > 0)
+    ? settings.primaryMenu.filter((m: any) => m.isEnabled !== false)
+    : [
+        { id: "pm-1", href: "/products", label: "Campaign" },
+        { id: "pm-2", href: "/products", label: "Trending" },
+        { id: "pm-3", href: "/products", label: "Brands" },
+        { id: "pm-4", href: "/recommendations", label: "AI Finder" },
+        { id: "pm-5", href: "/track-order", label: "Support" },
+      ];
 
 
   const getProductsForGrid = (categoryName: string) => {
@@ -104,10 +107,11 @@ export default async function HomePage() {
                 </div>
                 <div className="lg:col-span-3 flex flex-col">
                   <nav className="hidden md:flex items-center gap-2.5 -mt-[1px] mb-[15px] flex-wrap">
-                    {mainNavLinks.map(link => (
+                    {primaryMenu.map((link: any) => (
                       <Link
-                        key={link.label}
+                        key={link.id || link.label}
                         href={link.href}
+                        target={link.target || '_self'}
                         className="inline-flex items-center px-3 py-1 rounded-lg border border-blue-500/50 dark:border-blue-400/50 bg-background/80 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 hover:border-blue-600 text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-all duration-200 shadow-2xs text-xs sm:text-sm font-medium"
                       >
                         {link.label}

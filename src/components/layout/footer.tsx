@@ -51,9 +51,16 @@ export async function Footer() {
     const docSnap = await getDoc(docRef);
     const data = docSnap.exists() ? docToJSON(docSnap) : null;
     if (data?.footer) {
-        footerSettings = { ...defaultFooterSettings, ...data.footer };
+        footerSettings = { 
+          ...defaultFooterSettings, 
+          ...data.footer,
+          secondaryMenu: data.secondaryMenu || data.footer.secondaryMenu 
+        };
     } else {
-        footerSettings = defaultFooterSettings;
+        footerSettings = { 
+          ...defaultFooterSettings,
+          secondaryMenu: data?.secondaryMenu 
+        };
     }
   } catch (error) {
     console.warn("Could not load footer settings, falling back to default.", error);
@@ -69,6 +76,13 @@ export async function Footer() {
   if (!displayCopyright.endsWith('.')) {
     displayCopyright += '.';
   }
+
+  // Secondary Menu (Footer Company Column)
+  const secondaryMenu = (footerSettings as any).secondaryMenu;
+  const companyLinks: Array<{ label: string; href: string; target?: string; id?: string }> = 
+    (secondaryMenu && Array.isArray(secondaryMenu) && secondaryMenu.length > 0)
+      ? secondaryMenu.filter((m: any) => m.isEnabled !== false)
+      : (footerSettings.companyLinks || defaultFooterSettings.companyLinks);
 
   return (
     <footer className="border-t">
@@ -119,8 +133,12 @@ export async function Footer() {
             <div className="space-y-4">
               <h4 className="font-headline font-semibold text-lg text-white">COMPANY</h4>
               <ul className="space-y-2 text-sm">
-                {footerSettings.companyLinks.map(link => (
-                    <li key={link.label}><Link href={link.href} className="text-gray-400 hover:text-white">{link.label}</Link></li>
+                {companyLinks.map(link => (
+                    <li key={link.id || link.label}>
+                      <Link href={link.href} target={link.target || '_self'} className="text-gray-400 hover:text-white transition-colors">
+                        {link.label}
+                      </Link>
+                    </li>
                 ))}
               </ul>
             </div>

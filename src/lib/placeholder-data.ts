@@ -395,6 +395,14 @@ export interface FooterSettings {
     label: string;
     href: string;
   }[];
+  secondaryMenu?: {
+    id?: string;
+    label: string;
+    href: string;
+    target?: string;
+    isEnabled?: boolean;
+    order?: number;
+  }[];
   contact: {
     address: string;
     phone: string;

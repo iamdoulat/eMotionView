@@ -75,7 +75,7 @@ const settingsNavItems = [
   { href: "/admin/settings/payment", label: "Payment Gateway", icon: Tag },
   { href: "/admin/settings/shipping", label: "Shipping Methods", icon: Truck },
   { href: "/admin/settings/tracking", label: "Tracking & Analytics", icon: Activity },
-  { href: "/admin/settings/pages", label: "Pages", icon: FileText },
+  { href: "/admin/settings/pages", label: "Menu and Pages", icon: Menu },
   { href: "/admin/settings/homepage-layout", label: "Homepage Layout", icon: GalleryVertical },
   { href: "/admin/settings/homepage-hero", label: "Homepage Hero", icon: Image },
   { href: "/admin/settings/homepage", label: "Featured Categories", icon: LayoutTemplate },
