@@ -993,16 +993,16 @@ export default function CategoriesPage() {
                         </div>
                         {currentDescription && currentDescription.trim() ? (
                           <div
-                            className="space-y-3 text-muted-foreground
+                            className="space-y-3 text-black dark:text-neutral-100
                               [&_.category-about]:space-y-3
-                              [&_h1]:text-base [&_h1]:font-bold [&_h1]:text-foreground [&_h1]:pb-1.5 [&_h1]:border-b [&_h1]:border-border [&_h1]:mb-2
-                              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-4 [&_h2]:pb-1 [&_h2]:border-b [&_h2]:border-border/80 [&_h2]:mb-2
-                              [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-foreground [&_h3]:mt-3 [&_h3]:pb-1 [&_h3]:border-b [&_h3]:border-border/70 [&_h3]:mb-1.5
-                              [&_p]:text-xs [&_p]:leading-relaxed
-                              [&_strong]:font-semibold [&_strong]:text-foreground
+                              [&_h1]:text-base [&_h1]:font-bold [&_h1]:text-black dark:[&_h1]:text-white [&_h1]:pb-1.5 [&_h1]:border-b [&_h1]:border-border [&_h1]:mb-2
+                              [&_h2]:text-sm [&_h2]:font-bold [&_h2]:text-black dark:[&_h2]:text-white [&_h2]:mt-4 [&_h2]:pb-1 [&_h2]:border-b [&_h2]:border-border/80 [&_h2]:mb-2
+                              [&_h3]:text-xs [&_h3]:font-bold [&_h3]:text-black dark:[&_h3]:text-white [&_h3]:mt-3 [&_h3]:pb-1 [&_h3]:border-b [&_h3]:border-border/70 [&_h3]:mb-1.5
+                              [&_p]:text-xs [&_p]:leading-relaxed [&_p]:text-black dark:[&_p]:text-neutral-100
+                              [&_strong]:font-semibold [&_strong]:text-black dark:[&_strong]:text-white
                               [&_a]:text-primary [&_a]:underline
                               [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1
-                              [&_li]:text-xs"
+                              [&_li]:text-xs [&_li]:text-black dark:[&_li]:text-neutral-100"
                             dangerouslySetInnerHTML={{ __html: currentDescription }}
                           />
                         ) : (

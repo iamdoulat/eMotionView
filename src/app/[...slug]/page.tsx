@@ -146,15 +146,15 @@ export default async function CatchAllPage({
         </h1>
 
         <div
-          className="space-y-4 text-sm md:text-base leading-relaxed text-muted-foreground
-            [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-8 [&_h2]:pb-2 [&_h2]:border-b [&_h2]:border-border/80 [&_h2]:mb-3.5 [&_h2]:font-headline
-            [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-foreground [&_h3]:mt-6 [&_h3]:pb-1.5 [&_h3]:border-b [&_h3]:border-border/70 [&_h3]:mb-2.5 [&_h3]:font-headline
-            [&_p]:leading-relaxed [&_p]:mb-3
-            [&_strong]:font-semibold [&_strong]:text-foreground
+          className="space-y-4 text-sm md:text-base leading-relaxed text-black dark:text-neutral-100
+            [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-black dark:[&_h2]:text-white [&_h2]:mt-8 [&_h2]:pb-2 [&_h2]:border-b [&_h2]:border-border/80 [&_h2]:mb-3.5 [&_h2]:font-headline
+            [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-black dark:[&_h3]:text-white [&_h3]:mt-6 [&_h3]:pb-1.5 [&_h3]:border-b [&_h3]:border-border/70 [&_h3]:mb-2.5 [&_h3]:font-headline
+            [&_p]:leading-relaxed [&_p]:mb-3 [&_p]:text-black dark:[&_p]:text-neutral-100
+            [&_strong]:font-semibold [&_strong]:text-black dark:[&_strong]:text-white
             [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline
             [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ul]:my-3
             [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-2 [&_ol]:my-3
-            [&_li]:leading-relaxed"
+            [&_li]:leading-relaxed [&_li]:text-black dark:[&_li]:text-neutral-100"
           dangerouslySetInnerHTML={{ __html: page.content }}
         />
       </article>
