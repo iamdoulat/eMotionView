@@ -85,7 +85,7 @@ export function ThankYouClientPage() {
 
     const handlePrint = () => {
         if (typeof window !== 'undefined') {
-            window.print();
+            window.open(`/invoice/${order?.id || displayOrderNumber}`, '_blank');
         }
     };
 

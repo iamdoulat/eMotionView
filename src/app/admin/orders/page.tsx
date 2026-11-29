@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MoreHorizontal, Search, FileText, Loader2 } from "lucide-react";
+import { MoreHorizontal, Search, FileText, Loader2, Printer } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { format } from 'date-fns';
 import { collection, getDocs, doc, setDoc, docToJSON } from '@/lib/db';
@@ -61,6 +61,20 @@ export default function AdminOrdersPage() {
     
     const docRef = doc(db, 'orders', orderToEdit.id);
     await setDoc(docRef, orderToEdit, { merge: true });
+
+    // Trigger status change notification based on admin matrix settings
+    let eventName: string | null = null;
+    if (orderToEdit.status === 'Cancelled') eventName = 'order_cancelled';
+    else if (orderToEdit.status === 'Shipped') eventName = 'order_shipped';
+    else if (orderToEdit.status === 'Delivered') eventName = 'order_delivered';
+
+    if (eventName) {
+      fetch('/api/notifications/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: eventName, order: orderToEdit }),
+      }).catch(console.error);
+    }
 
     setOrders(orders.map(o => o.id === orderToEdit.id ? orderToEdit : o));
     setOrderToEdit(null);
@@ -153,6 +167,12 @@ export default function AdminOrdersPage() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
+                          <DropdownMenuItem asChild>
+                            <Link href={`/invoice/${order.id}`} target="_blank">
+                              <Printer className="mr-2 h-4 w-4 text-purple-600" />
+                              Store Invoice
+                            </Link>
+                          </DropdownMenuItem>
                           <DropdownMenuItem asChild>
                             <Link href={`/account/orders/${order.id}`}><FileText className="mr-2 h-4 w-4" />View Details</Link>
                           </DropdownMenuItem>

@@ -1,0 +1,87 @@
+"use client";
+
+import { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { type Order } from '@/lib/placeholder-data';
+import { type InvoiceTemplateSettings, defaultInvoiceSettings } from '@/lib/invoice-settings';
+import { StoreInvoice } from '@/components/invoice/store-invoice';
+import { doc, getDoc, db } from '@/lib/db';
+import { Loader2, ArrowLeft, Home } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import Link from 'next/link';
+
+export default function StandaloneInvoicePage() {
+  const params = useParams<{ orderId: string }>();
+  const orderId = params.orderId;
+  const [order, setOrder] = useState<Order | null>(null);
+  const [settings, setSettings] = useState<InvoiceTemplateSettings>(defaultInvoiceSettings);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (!orderId) {
+      setIsLoading(false);
+      return;
+    }
+
+    const loadData = async () => {
+      setIsLoading(true);
+      try {
+        // 1. Fetch Order
+        const orderSnap = await getDoc(doc(db, 'orders', orderId));
+        if (orderSnap.exists()) {
+          setOrder({ id: orderSnap.id, ...orderSnap.data() } as Order);
+        } else {
+          setOrder(null);
+        }
+
+        // 2. Fetch Invoice Settings
+        const settingsSnap = await getDoc(doc(db, 'admin_settings', 'invoice'));
+        if (settingsSnap.exists()) {
+          setSettings({ ...defaultInvoiceSettings, ...settingsSnap.data() } as InvoiceTemplateSettings);
+        }
+      } catch (err) {
+        console.error("Error loading invoice:", err);
+        setOrder(null);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadData();
+  }, [orderId]);
+
+  if (isLoading) {
+    return (
+      <div className="container mx-auto px-4 py-20 flex flex-col items-center justify-center min-h-[60vh] gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-purple-600" />
+        <p className="text-sm font-semibold text-slate-600">Generating invoice receipt...</p>
+      </div>
+    );
+  }
+
+  if (!order) {
+    return (
+      <div className="container mx-auto px-4 py-20 text-center max-w-md">
+        <h1 className="text-2xl font-black text-slate-900">Invoice Not Found</h1>
+        <p className="text-xs text-slate-500 mt-2">
+          We could not locate this order or invoice document.
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Button asChild variant="outline" className="rounded-xl font-bold">
+            <Link href="/">
+              <Home className="mr-2 h-4 w-4" /> Go to Store
+            </Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-100/60 dark:bg-slate-950/40 py-6 sm:py-10 print:bg-white print:p-0">
+      <div className="container mx-auto px-4">
+        <StoreInvoice order={order} settings={settings} showActions={true} />
+      </div>
+    </div>
+  );
+}

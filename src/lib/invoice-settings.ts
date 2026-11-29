@@ -1,0 +1,42 @@
+export type InvoiceTemplateStyle = 'modern' | 'classic' | 'minimal' | 'thermal';
+
+export interface InvoiceTemplateSettings {
+  templateStyle: InvoiceTemplateStyle;
+  storeName: string;
+  storeLogoUrl: string;
+  companyAddress: string;
+  companyPhone: string;
+  companyEmail: string;
+  companyWebsite: string;
+  taxOrBinNumber: string;
+  invoicePrefix: string;
+  accentColor: string;
+  showQrCode: boolean;
+  showCustomerPhone: boolean;
+  showProductThumbnails: boolean;
+  showAuthorizedSignature: boolean;
+  authorizedSignatureTitle: string;
+  footerNotes: string;
+  termsAndConditions: string;
+  updatedAt?: string;
+}
+
+export const defaultInvoiceSettings: InvoiceTemplateSettings = {
+  templateStyle: 'modern',
+  storeName: 'eMotionView',
+  storeLogoUrl: '/logo.png',
+  companyAddress: '10/25 (9th Commercial Floor), Eastern Plaza, 70 Bir Uttam C.R Datta Road, Hatirpool, Dhaka-1205',
+  companyPhone: '09677460460',
+  companyEmail: 'info@motionview.com.bd',
+  companyWebsite: 'https://motionview.com.bd',
+  taxOrBinNumber: 'BIN: 001928374-0102',
+  invoicePrefix: 'INV-',
+  accentColor: '#7c3aed',
+  showQrCode: true,
+  showCustomerPhone: true,
+  showProductThumbnails: true,
+  showAuthorizedSignature: true,
+  authorizedSignatureTitle: 'Authorized Signatory',
+  footerNotes: 'Thank you for shopping with eMotionView! For official warranty claims, please preserve this invoice receipt.',
+  termsAndConditions: '1. Warranty coverage applies as per official manufacturer terms.\n2. Replacement claims accepted within 7 days with intact packaging.\n3. Goods once sold cannot be returned without valid reason.',
+};

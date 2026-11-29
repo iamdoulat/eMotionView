@@ -759,6 +759,14 @@ export default function CheckoutPage() {
       };
 
       await setDoc(newOrderRef, newOrder);
+
+      // Trigger Order Placed notifications (Email, WhatsApp, SMS based on Admin event matrix)
+      fetch('/api/notifications/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event: 'order_placed', order: newOrder }),
+      }).catch(console.error);
+
       if (appliedCoupon?.code) {
         fetch('/api/coupons/validate', {
           method: 'POST',

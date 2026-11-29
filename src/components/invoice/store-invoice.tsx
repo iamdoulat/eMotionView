@@ -1,0 +1,442 @@
+"use client";
+
+import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
+import { type Order } from '@/lib/placeholder-data';
+import { type InvoiceTemplateSettings, defaultInvoiceSettings } from '@/lib/invoice-settings';
+import { useCurrency } from '@/hooks/use-currency';
+import QRCode from 'qrcode';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Printer, Download, MapPin, Phone, Mail, Globe, ShieldCheck } from 'lucide-react';
+
+interface StoreInvoiceProps {
+  order: Order;
+  settings?: InvoiceTemplateSettings;
+  showActions?: boolean;
+}
+
+export function StoreInvoice({ order, settings = defaultInvoiceSettings, showActions = true }: StoreInvoiceProps) {
+  const { formatPrice } = useCurrency();
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
+
+  const displayInvoiceNumber = `${settings.invoicePrefix || 'INV-'}${order.orderNumber || order.id}`;
+  const subtotal = order.items && order.items.length > 0
+    ? order.items.reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0)
+    : order.total;
+  const shipping = order.shippingMethod?.cost ?? Math.max(0, order.total - subtotal);
+  const couponDiscount = (order as any).couponDiscount || 0;
+
+  // Generate QR code pointing to live tracking URL
+  useEffect(() => {
+    if (settings.showQrCode && typeof window !== 'undefined') {
+      const trackingUrl = `${window.location.origin}/track-order?orderId=${encodeURIComponent(order.orderNumber || order.id)}`;
+      QRCode.toDataURL(trackingUrl, { width: 120, margin: 1 })
+        .then(setQrCodeDataUrl)
+        .catch(console.error);
+    }
+  }, [settings.showQrCode, order.orderNumber, order.id]);
+
+  const handlePrint = () => {
+    if (typeof window !== 'undefined') {
+      window.print();
+    }
+  };
+
+  const formattedDate = order.date
+    ? new Date(order.date).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
+    : new Date().toLocaleDateString();
+
+  return (
+    <div className="w-full max-w-4xl mx-auto print:max-w-full print:m-0">
+      {/* Top action bar (hidden on print) */}
+      {showActions && (
+        <div className="mb-4 flex items-center justify-between print:hidden bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 rounded-xl">
+          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-medium">
+            <span className="font-bold text-slate-900 dark:text-white">Store Invoice</span>
+            <span>•</span>
+            <span>{displayInvoiceNumber}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              onClick={handlePrint}
+              className="rounded-lg h-8 text-xs font-bold gap-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white shadow-xs"
+            >
+              <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Invoice Container */}
+      <div 
+        id="store-invoice-paper"
+        className={`bg-white text-slate-900 p-6 sm:p-10 rounded-2xl border border-slate-200 shadow-sm print:p-4 print:border-none print:shadow-none print:rounded-none ${
+          settings.templateStyle === 'thermal' ? 'max-w-md mx-auto text-xs font-mono' : ''
+        }`}
+        style={{
+          fontFamily: settings.templateStyle === 'thermal' ? 'monospace' : 'inherit',
+        }}
+      >
+        {/* Style Variant 1: Modern (Default) */}
+        {settings.templateStyle === 'modern' && (
+          <div className="space-y-8">
+            {/* Header: Company & Invoice Identity */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 pb-6 border-b-2" style={{ borderColor: settings.accentColor }}>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-3">
+                  {settings.storeLogoUrl ? (
+                    <img 
+                      src={settings.storeLogoUrl} 
+                      alt={settings.storeName} 
+                      className="h-10 w-auto object-contain"
+                    />
+                  ) : null}
+                  <h1 className="text-2xl font-black tracking-tight" style={{ color: settings.accentColor }}>
+                    {settings.storeName}
+                  </h1>
+                </div>
+                {settings.taxOrBinNumber && (
+                  <p className="text-xs font-semibold text-slate-500">{settings.taxOrBinNumber}</p>
+                )}
+                <p className="text-xs text-slate-600 max-w-sm leading-relaxed">{settings.companyAddress}</p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 font-medium pt-1">
+                  <span>Tel: {settings.companyPhone}</span>
+                  <span>Email: {settings.companyEmail}</span>
+                  <span>Web: {settings.companyWebsite}</span>
+                </div>
+              </div>
+
+              {/* Right: Invoice Tag, Number & Date */}
+              <div className="text-left sm:text-right space-y-1.5 shrink-0">
+                <span 
+                  className="inline-block px-3 py-1 rounded-md text-xs font-black uppercase tracking-widest text-white shadow-xs"
+                  style={{ backgroundColor: settings.accentColor }}
+                >
+                  Commercial Invoice
+                </span>
+                <p className="font-mono text-base font-extrabold text-slate-900 pt-1">
+                  {displayInvoiceNumber}
+                </p>
+                <p className="text-xs text-slate-500 font-medium">Issue Date: {formattedDate}</p>
+                <p className="text-xs text-slate-500 font-medium">
+                  Payment: <span className="font-bold text-slate-800 uppercase">{order.paymentMethod || 'COD'}</span> ({order.paymentStatus || 'Pending'})
+                </p>
+              </div>
+            </div>
+
+            {/* Bill To & QR Code Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 p-4 rounded-xl bg-slate-50/80 border border-slate-100">
+              <div className="sm:col-span-2 space-y-1 text-xs">
+                <span className="font-bold uppercase tracking-wider text-slate-400 text-[10px]">Billed &amp; Shipped To:</span>
+                <h3 className="font-extrabold text-sm text-slate-900">
+                  {order.shippingAddress?.firstName || order.shippingAddress?.lastName
+                    ? `${order.shippingAddress.firstName || ''} ${order.shippingAddress.lastName || ''}`.trim()
+                    : (order.customerName || 'Customer')}
+                </h3>
+                {settings.showCustomerPhone && order.shippingAddress?.phone && (
+                  <p className="text-slate-700 font-semibold">Phone: {order.shippingAddress.phone}</p>
+                )}
+                <p className="text-slate-600 leading-relaxed">
+                  {order.shippingAddress?.street && `${order.shippingAddress.street}, `}
+                  {order.shippingAddress?.city && `${order.shippingAddress.city}, `}
+                  {order.shippingAddress?.state && `${order.shippingAddress.state} `}
+                  {order.shippingAddress?.zipCode && `- ${order.shippingAddress.zipCode}, `}
+                  {order.shippingAddress?.country || 'Bangladesh'}
+                </p>
+                <p className="text-[11px] text-slate-500 pt-1">
+                  Courier: <strong>{order.shippingMethod?.title || 'Standard Delivery'}</strong>
+                </p>
+              </div>
+
+              {settings.showQrCode && qrCodeDataUrl && (
+                <div className="flex flex-col items-center justify-center text-center p-2 border-l border-slate-200">
+                  <img src={qrCodeDataUrl} alt="Order Tracking QR" className="w-20 h-20" />
+                  <span className="text-[10px] text-slate-500 font-mono mt-1">Scan to Verify</span>
+                </div>
+              )}
+            </div>
+
+            {/* Line Items Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b-2 border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
+                    <th className="py-2.5 px-2">#</th>
+                    <th className="py-2.5 px-2">Description</th>
+                    <th className="py-2.5 px-2 text-center">Qty</th>
+                    <th className="py-2.5 px-2 text-right">Unit Price</th>
+                    <th className="py-2.5 px-2 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {order.items && order.items.length > 0 ? (
+                    order.items.map((item, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/50">
+                        <td className="py-3 px-2 font-mono text-slate-400">{idx + 1}</td>
+                        <td className="py-3 px-2">
+                          <div className="flex items-center gap-3">
+                            {settings.showProductThumbnails && item.image && (
+                              <img src={item.image} alt={item.name} className="w-9 h-9 object-cover rounded border border-slate-200 shrink-0" />
+                            )}
+                            <div>
+                              <p className="font-bold text-slate-900">{item.name}</p>
+                              {item.sku && <p className="text-[10px] font-mono text-slate-400">SKU: {item.sku}</p>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-2 text-center font-bold text-slate-800">{item.quantity}</td>
+                        <td className="py-3 px-2 text-right font-medium text-slate-700">{formatPrice(item.price)}</td>
+                        <td className="py-3 px-2 text-right font-bold text-slate-900">{formatPrice(item.price * item.quantity)}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="py-4 text-center text-slate-400">No line items available</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Financial Calculations Grid */}
+            <div className="flex justify-end pt-2">
+              <div className="w-full sm:w-72 space-y-2 text-xs">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal</span>
+                  <span className="font-bold text-slate-900">{formatPrice(subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Shipping &amp; Delivery</span>
+                  <span className="font-bold text-slate-900">{shipping === 0 ? 'FREE' : formatPrice(shipping)}</span>
+                </div>
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-bold">
+                    <span>Coupon Discount</span>
+                    <span>-{formatPrice(couponDiscount)}</span>
+                  </div>
+                )}
+                <div className="border-t-2 border-slate-900 pt-2 flex justify-between text-sm font-black text-slate-900">
+                  <span>Total Payable:</span>
+                  <span style={{ color: settings.accentColor }}>{formatPrice(order.total)}</span>
+                </div>
+                <p className="text-[10px] text-slate-400 text-right">All taxes and VAT included</p>
+              </div>
+            </div>
+
+            {/* Terms, Notes & Signature */}
+            <div className="pt-6 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
+              <div className="space-y-2 text-[11px] text-slate-500 leading-relaxed">
+                <p className="font-bold text-slate-700 uppercase tracking-wider text-[10px]">Notice &amp; Warranty Policy:</p>
+                <p className="whitespace-pre-line">{settings.footerNotes}</p>
+                {settings.termsAndConditions && (
+                  <p className="text-[10px] text-slate-400 whitespace-pre-line pt-1">{settings.termsAndConditions}</p>
+                )}
+              </div>
+
+              {settings.showAuthorizedSignature && (
+                <div className="flex flex-col items-center sm:items-end justify-end text-center sm:text-right pt-4 sm:pt-0">
+                  <div className="w-40 border-b border-slate-400 pb-1 mb-1">
+                    <span className="font-serif italic text-sm text-slate-600">eMotionView</span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-800">{settings.authorizedSignatureTitle}</p>
+                  <p className="text-[10px] text-slate-400">{settings.storeName}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Style Variant 2: Minimalist / Clean */}
+        {settings.templateStyle === 'minimal' && (
+          <div className="space-y-6 text-slate-800">
+            <div className="flex justify-between items-start pb-4 border-b border-slate-300">
+              <div>
+                <h1 className="text-xl font-bold tracking-tight">{settings.storeName}</h1>
+                <p className="text-xs text-slate-500">{settings.companyAddress}</p>
+                <p className="text-xs text-slate-500">{settings.companyPhone} • {settings.companyEmail}</p>
+              </div>
+              <div className="text-right">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-400">Invoice</h2>
+                <p className="text-sm font-mono font-bold">{displayInvoiceNumber}</p>
+                <p className="text-xs text-slate-500">{formattedDate}</p>
+              </div>
+            </div>
+
+            <div className="text-xs grid grid-cols-2 gap-4 pb-4 border-b border-slate-200">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400">Customer:</span>
+                <p className="font-bold">{order.customerName}</p>
+                <p>{order.shippingAddress?.street}</p>
+                <p>{order.shippingAddress?.city}, {order.shippingAddress?.country}</p>
+                <p>{order.shippingAddress?.phone}</p>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] font-bold uppercase text-slate-400">Payment:</span>
+                <p className="font-bold">{order.paymentMethod?.toUpperCase()}</p>
+                <p>Status: {order.paymentStatus}</p>
+              </div>
+            </div>
+
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 text-left">Item</th>
+                  <th className="py-2 text-center">Qty</th>
+                  <th className="py-2 text-right">Price</th>
+                  <th className="py-2 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {order.items?.map((item, i) => (
+                  <tr key={i}>
+                    <td className="py-2 font-medium">{item.name}</td>
+                    <td className="py-2 text-center">{item.quantity}</td>
+                    <td className="py-2 text-right">{formatPrice(item.price)}</td>
+                    <td className="py-2 text-right font-bold">{formatPrice(item.price * item.quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="flex justify-end pt-2">
+              <div className="w-60 space-y-1.5 text-xs text-right">
+                <div className="flex justify-between">
+                  <span>Subtotal:</span>
+                  <span>{formatPrice(subtotal)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Shipping:</span>
+                  <span>{formatPrice(shipping)}</span>
+                </div>
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-bold">
+                    <span>Discount:</span>
+                    <span>-{formatPrice(couponDiscount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-sm border-t border-slate-300 pt-1">
+                  <span>Total:</span>
+                  <span>{formatPrice(order.total)}</span>
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[10px] text-slate-400 pt-4 border-t border-slate-200 text-center">
+              {settings.footerNotes}
+            </p>
+          </div>
+        )}
+
+        {/* Style Variant 3: Classic Formal */}
+        {settings.templateStyle === 'classic' && (
+          <div className="space-y-6 border-4 border-double border-slate-300 p-6">
+            <div className="text-center space-y-1 border-b pb-4">
+              <h1 className="text-2xl font-serif font-black tracking-wide uppercase">{settings.storeName}</h1>
+              <p className="text-xs text-slate-600">{settings.companyAddress}</p>
+              <p className="text-xs text-slate-500">Phone: {settings.companyPhone} | Email: {settings.companyEmail}</p>
+              {settings.taxOrBinNumber && <p className="text-xs font-mono">{settings.taxOrBinNumber}</p>}
+            </div>
+
+            <div className="flex justify-between items-center bg-slate-100 p-3 rounded">
+              <div>
+                <p className="text-xs font-bold">INVOICE NO: {displayInvoiceNumber}</p>
+                <p className="text-xs text-slate-600">DATE: {formattedDate}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs font-bold">ORDER STATUS: {order.status?.toUpperCase()}</p>
+                <p className="text-xs text-slate-600">PAYMENT: {order.paymentMethod?.toUpperCase()}</p>
+              </div>
+            </div>
+
+            <div className="p-3 border rounded text-xs space-y-1">
+              <p className="font-bold">CUSTOMER DETAILS:</p>
+              <p>{order.customerName}</p>
+              <p>{order.shippingAddress?.street}, {order.shippingAddress?.city}</p>
+              <p>Mobile: {order.shippingAddress?.phone}</p>
+            </div>
+
+            <table className="w-full text-xs border">
+              <thead className="bg-slate-100">
+                <tr className="border-b">
+                  <th className="p-2 text-left">SL</th>
+                  <th className="p-2 text-left">Product Name</th>
+                  <th className="p-2 text-center">Quantity</th>
+                  <th className="p-2 text-right">Price</th>
+                  <th className="p-2 text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {order.items?.map((item, idx) => (
+                  <tr key={idx}>
+                    <td className="p-2">{idx + 1}</td>
+                    <td className="p-2 font-medium">{item.name}</td>
+                    <td className="p-2 text-center">{item.quantity}</td>
+                    <td className="p-2 text-right">{formatPrice(item.price)}</td>
+                    <td className="p-2 text-right font-bold">{formatPrice(item.price * item.quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="flex justify-end">
+              <div className="w-64 space-y-1 text-xs border p-3 bg-slate-50">
+                <div className="flex justify-between"><span>Subtotal:</span><span>{formatPrice(subtotal)}</span></div>
+                <div className="flex justify-between"><span>Shipping:</span><span>{formatPrice(shipping)}</span></div>
+                {couponDiscount > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>Discount:</span><span>-{formatPrice(couponDiscount)}</span></div>}
+                <div className="flex justify-between font-bold border-t pt-1"><span>Net Amount:</span><span>{formatPrice(order.total)}</span></div>
+              </div>
+            </div>
+
+            <div className="flex justify-between items-end pt-6 text-xs">
+              <div className="max-w-md text-[11px] text-slate-500">
+                <p className="font-bold">Terms:</p>
+                <p>{settings.footerNotes}</p>
+              </div>
+              <div className="text-center">
+                <div className="w-32 border-b border-black mb-1"></div>
+                <span>{settings.authorizedSignatureTitle}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Style Variant 4: Thermal Slip */}
+        {settings.templateStyle === 'thermal' && (
+          <div className="space-y-4 text-center">
+            <h1 className="text-base font-black uppercase">{settings.storeName}</h1>
+            <p className="text-[11px]">{settings.companyAddress}</p>
+            <p className="text-[11px]">Tel: {settings.companyPhone}</p>
+            <p className="text-[10px] border-y border-dashed py-1">
+              {displayInvoiceNumber} • {formattedDate}
+            </p>
+            <div className="text-left text-[11px]">
+              <p>Cust: {order.customerName}</p>
+              <p>Phone: {order.shippingAddress?.phone}</p>
+            </div>
+            <div className="border-y border-dashed py-2 space-y-1 text-left text-[11px]">
+              {order.items?.map((item, idx) => (
+                <div key={idx} className="flex justify-between">
+                  <span className="truncate max-w-[180px]">{item.quantity}x {item.name}</span>
+                  <span className="font-bold">{formatPrice(item.price * item.quantity)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="space-y-1 text-right text-[11px]">
+              <p>Subtotal: {formatPrice(subtotal)}</p>
+              <p>Delivery: {formatPrice(shipping)}</p>
+              {couponDiscount > 0 && <p className="font-bold">Discount: -{formatPrice(couponDiscount)}</p>}
+              <p className="font-black text-sm border-t border-dashed pt-1">TOTAL: {formatPrice(order.total)}</p>
+            </div>
+            <p className="text-[10px] pt-2 border-t border-dashed">
+              {settings.footerNotes}
+            </p>
+            <p className="text-[9px] text-slate-400">Thank you for your business!</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
