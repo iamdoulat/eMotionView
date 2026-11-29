@@ -743,7 +743,7 @@ export default function HomepageLayoutPage() {
 
           {/* Edit Mode vs Preview Mode */}
           {previewAbout ? (
-            <div className="p-6 rounded-xl border bg-card space-y-4">
+            <div className="w-full rounded-2xl border border-border/80 bg-card p-6 sm:p-8 shadow-md hover:shadow-lg transition-shadow space-y-4">
               <div className="flex items-center justify-between border-b pb-2 mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Rendered HTML Preview (As it will appear on Home Page)
