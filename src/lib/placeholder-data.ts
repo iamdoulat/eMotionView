@@ -200,6 +200,7 @@ export type Order = {
     digitalProductNote?: string;
     permalink?: string;
   }[];
+  notes?: string;
 };
 
 export type User = {
