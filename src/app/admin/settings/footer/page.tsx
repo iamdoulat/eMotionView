@@ -626,18 +626,55 @@ export default function FooterSettingsPage() {
                   </div>
 
                   {/* Social icons */}
-                  <div className="flex items-center gap-3 pt-2 text-gray-400">
-                    {watchedValues.socialLinks?.facebook && <Facebook className="h-4 w-4 hover:text-white transition-colors" />}
-                    {watchedValues.socialLinks?.twitter && <Twitter className="h-4 w-4 hover:text-white transition-colors" />}
-                    {watchedValues.socialLinks?.instagram && <Instagram className="h-4 w-4 hover:text-white transition-colors" />}
-                    {watchedValues.socialLinks?.linkedin && <Linkedin className="h-4 w-4 hover:text-white transition-colors" />}
-                    {watchedValues.socialLinks?.youtube && <Youtube className="h-4 w-4 hover:text-white transition-colors" />}
+                  <div className="flex flex-wrap items-center gap-2 pt-2 text-gray-300">
+                    {watchedValues.socialLinks?.facebook && (
+                      <span className="w-7 h-7 rounded-full border border-gray-600/80 bg-neutral-900/40 flex items-center justify-center text-gray-300">
+                        <Facebook className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    {watchedValues.socialLinks?.twitter && (
+                      <span className="w-7 h-7 rounded-full border border-gray-600/80 bg-neutral-900/40 flex items-center justify-center text-gray-300">
+                        <Twitter className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    {watchedValues.socialLinks?.instagram && (
+                      <span className="w-7 h-7 rounded-full border border-gray-600/80 bg-neutral-900/40 flex items-center justify-center text-gray-300">
+                        <Instagram className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    {watchedValues.socialLinks?.linkedin && (
+                      <span className="w-7 h-7 rounded-full border border-gray-600/80 bg-neutral-900/40 flex items-center justify-center text-gray-300">
+                        <Linkedin className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    {watchedValues.socialLinks?.youtube && (
+                      <span className="w-7 h-7 rounded-full border border-gray-600/80 bg-neutral-900/40 flex items-center justify-center text-gray-300">
+                        <Youtube className="h-3.5 w-3.5" />
+                      </span>
+                    )}
                   </div>
+
+                  {/* Member of */}
+                  {(watchedValues.memberships?.length || 0) > 0 && (
+                    <div className="pt-2">
+                      <h5 className="font-semibold text-[10px] tracking-widest uppercase text-white mb-1.5">MEMBER OF</h5>
+                      <div className="flex flex-wrap gap-2">
+                        {(watchedValues.memberships || []).map((m, i) => {
+                          const img = previewUrls.memberships?.[i] || m.imageUrl || currentSettings.memberships?.[i]?.image;
+                          return img ? (
+                            <div key={i} className="h-7 w-16 bg-white/10 rounded border border-white/10 overflow-hidden flex items-center justify-center p-0.5">
+                              <img src={img} alt={m.name || "Member"} className="max-h-full max-w-full object-contain" />
+                            </div>
+                          ) : null;
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Company Links Column */}
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-xs tracking-wider uppercase text-white">Company</h4>
+                  <h4 className="font-bold text-xs tracking-wider uppercase text-amber-500">Company</h4>
                   <ul className="space-y-1.5 text-xs text-gray-400">
                     {(watchedValues.companyLinks || []).slice(0, 6).map((link, idx) => (
                       <li key={idx} className="hover:text-white transition-colors truncate">
@@ -650,34 +687,25 @@ export default function FooterSettingsPage() {
                   </ul>
                 </div>
 
-                {/* Contact & Memberships Column */}
+                {/* Reach Us Column */}
                 <div className="space-y-2">
-                  <h4 className="font-semibold text-xs tracking-wider uppercase text-white">Address</h4>
-                  <div className="space-y-1.5 text-xs text-gray-400">
-                    <p className="flex items-start gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 mt-0.5 shrink-0 text-gray-400" />
-                      <span className="line-clamp-2">{watchedValues.contact?.address || "Address"}</span>
+                  <h4 className="font-bold text-xs tracking-wider uppercase text-amber-500">Reach Us</h4>
+                  <div className="space-y-2 text-xs text-gray-400">
+                    <div>
+                      <p className="flex items-start gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-500" />
+                        <span className="font-semibold text-white">Head Office:</span>
+                      </p>
+                      <span className="line-clamp-2 pl-5 text-[11px] text-gray-400">{watchedValues.contact?.address || "Address"}</span>
+                    </div>
+                    <p className="flex items-center gap-1.5">
+                      <Phone className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                      <span className="text-gray-300 font-semibold">{watchedValues.contact?.phone || "Phone"}</span>
                     </p>
                     <p className="flex items-center gap-1.5">
-                      <Phone className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-                      <span>{watchedValues.contact?.phone || "Phone"}</span>
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                      <span className="text-gray-300">{watchedValues.contact?.email || "Email"}</span>
                     </p>
-                    <p className="flex items-center gap-1.5">
-                      <Mail className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-                      <span>{watchedValues.contact?.email || "Email"}</span>
-                    </p>
-                  </div>
-
-                  <h4 className="font-semibold text-xs tracking-wider uppercase text-white pt-2">Member of:</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {(watchedValues.memberships || []).map((m, i) => {
-                      const img = previewUrls.memberships?.[i] || m.imageUrl || currentSettings.memberships?.[i]?.image;
-                      return img ? (
-                        <div key={i} className="h-7 w-16 bg-white/10 rounded border border-white/10 overflow-hidden flex items-center justify-center p-0.5">
-                          <img src={img} alt={m.name || "Member"} className="max-h-full max-w-full object-contain" />
-                        </div>
-                      ) : null;
-                    })}
                   </div>
                 </div>
               </div>
