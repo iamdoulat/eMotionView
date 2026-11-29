@@ -47,6 +47,8 @@ export type Review = {
 };
 
 export type ShippingAddress = {
+  firstName?: string;
+  lastName?: string;
   street: string;
   city: string;
   state: string;
@@ -112,6 +114,7 @@ export type SSLCommerzPaymentDetails = {
 export type PaymentDetails = {
   method: PaymentMethod;
   status: PaymentStatus;
+  transactionId?: string;
   bkash?: BkashPaymentDetails;
   sslcommerz?: SSLCommerzPaymentDetails;
 }
@@ -409,6 +412,7 @@ export interface FooterSettings {
     phone: string;
     email: string;
   };
+  membershipsEnabled?: boolean;
   memberships: {
     id: string;
     name: string;
@@ -945,6 +949,7 @@ export const defaultFooterSettings: FooterSettings = {
     phone: "09677460460",
     email: "motionview22@gmail.com.bd",
   },
+  membershipsEnabled: false,
   memberships: [
     { id: "basis", name: "BASIS Member", image: "/images/badges/basis.svg", link: "https://basis.org.bd" },
     { id: "ecab", name: "e-Cab Member", image: "/images/badges/ecab.svg", link: "https://e-cab.net" },

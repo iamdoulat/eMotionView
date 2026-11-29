@@ -125,14 +125,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ coll
 
   if (!PUBLIC_READ_COLLECTIONS.has(collection)) {
     if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    if (collection === 'analytics' && !isAdmin) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-    if ((collection === 'users' || collection === 'customers' || collection === 'wishlists') && !isAdmin) {
-      if (!id || id !== user.uid) {
+      // Allow guest order receipt lookup by exact document id (for checkout thank-you confirmation)
+      const isGuestOrderLookup = collection === 'orders' && Boolean(id);
+      if (!isGuestOrderLookup) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    } else {
+      if (collection === 'analytics' && !isAdmin) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+      if ((collection === 'users' || collection === 'customers' || collection === 'wishlists') && !isAdmin) {
+        if (!id || id !== user.uid) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
       }
     }
   }

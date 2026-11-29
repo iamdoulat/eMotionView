@@ -115,6 +115,7 @@ const footerSettingsSchema = z.object({
     email: z.string().email('Valid email is required').or(z.literal('')),
   }),
   memberships: z.array(membershipSchema),
+  membershipsEnabled: z.boolean().default(false),
   paymentMethodsImageUrl: z.string().optional().default(''),
   paymentMethodsImage: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
   copyrightText: z.string().min(1, 'Copyright text is required'),
@@ -184,6 +185,7 @@ export default function FooterSettingsPage() {
         ...m,
         imageUrl: m.image || "",
       })),
+      membershipsEnabled: defaultFooterSettings.membershipsEnabled === true,
       paymentMethodsImageUrl: defaultFooterSettings.paymentMethodsImage || "",
       securityBadges: defaultFooterSettings.securityBadges.map(b => ({
         ...b,
@@ -229,6 +231,7 @@ export default function FooterSettingsPage() {
             ...raw,
             storeName: raw.storeName || defaultFooterSettings.storeName || "eMotionView",
             showStoreName: raw.showStoreName !== false,
+            membershipsEnabled: raw.membershipsEnabled === true,
           };
           setCurrentSettings(settings);
           reset({
@@ -250,6 +253,7 @@ export default function FooterSettingsPage() {
               ...m,
               imageUrl: m.image || "",
             })),
+            membershipsEnabled: settings.membershipsEnabled === true,
             paymentMethodsImageUrl: settings.paymentMethodsImage || "",
             securityBadges: (settings.securityBadges || []).map(b => ({
               ...b,
@@ -359,6 +363,7 @@ export default function FooterSettingsPage() {
           email: data.contact.email,
         },
         memberships: [],
+        membershipsEnabled: data.membershipsEnabled === true,
         paymentMethodsImage: data.paymentMethodsImageUrl || currentSettings.paymentMethodsImage,
         copyrightText: data.copyrightText,
         securityBadges: [],
@@ -655,7 +660,7 @@ export default function FooterSettingsPage() {
                   </div>
 
                   {/* Member of */}
-                  {(watchedValues.memberships?.length || 0) > 0 && (
+                  {watchedValues.membershipsEnabled && (watchedValues.memberships?.length || 0) > 0 && (
                     <div className="pt-2">
                       <h5 className="font-semibold text-[10px] tracking-widest uppercase text-white mb-1.5">MEMBER OF</h5>
                       <div className="flex flex-wrap gap-2">
@@ -1271,21 +1276,47 @@ export default function FooterSettingsPage() {
                   </CardDescription>
                 </div>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => appendMembership({
-                    id: `mem-${Date.now()}`,
-                    name: 'New Association',
-                    link: '#',
-                    imageUrl: 'https://placehold.co/100x40.png',
-                    image: undefined
-                  })}
-                  className="shrink-0"
-                >
-                  <PlusCircle className="mr-1.5 h-4 w-4" /> Add Membership
-                </Button>
+                <div className="flex items-center gap-3 shrink-0">
+                  <Controller
+                    name="membershipsEnabled"
+                    control={control}
+                    render={({ field }) => (
+                      <div className="flex items-center gap-2 bg-muted/60 hover:bg-muted/90 px-3 py-1.5 rounded-lg border border-border/70 transition-colors">
+                        <Switch
+                          id="memberships-enabled-switch"
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                        <Label
+                          htmlFor="memberships-enabled-switch"
+                          className="text-xs font-medium cursor-pointer select-none"
+                        >
+                          {field.value ? (
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Enabled</span>
+                          ) : (
+                            <span className="text-muted-foreground">Disabled</span>
+                          )}
+                        </Label>
+                      </div>
+                    )}
+                  />
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => appendMembership({
+                      id: `mem-${Date.now()}`,
+                      name: 'New Association',
+                      link: '#',
+                      imageUrl: 'https://placehold.co/100x40.png',
+                      image: undefined
+                    })}
+                    className="shrink-0"
+                  >
+                    <PlusCircle className="mr-1.5 h-4 w-4" /> Add Membership
+                  </Button>
+                </div>
               </CardHeader>
 
               <CardContent className="space-y-4">

@@ -223,8 +223,8 @@ export async function Footer() {
                 )}
               </div>
 
-              {/* Member Of (Located in Left Column matching Image 1) */}
-              {footerSettings.memberships && footerSettings.memberships.length > 0 && (
+              {/* Member Of (Only displayed when membershipsEnabled is true - by default Disabled) */}
+              {footerSettings.membershipsEnabled && footerSettings.memberships && footerSettings.memberships.length > 0 && (
                 <div className="pt-4 space-y-2.5">
                   <h5 className="font-headline font-bold text-xs text-white tracking-widest uppercase">
                     MEMBER OF
