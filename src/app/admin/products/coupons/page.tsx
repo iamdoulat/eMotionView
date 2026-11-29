@@ -72,8 +72,101 @@ import {
   DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarUI } from "@/components/ui/calendar";
+import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useCurrency } from "@/hooks/use-currency";
+
+function DatePickerInput({
+  id,
+  value,
+  onChange,
+  placeholder = "dd/mm/yyyy",
+}: {
+  id: string;
+  value: string;
+  onChange: (val: string) => void;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+
+  const selectedDate = useMemo(() => {
+    if (!value) return undefined;
+    const [y, m, d] = value.split("-").map(Number);
+    if (!y || !m || !d) return undefined;
+    return new Date(y, m - 1, d);
+  }, [value]);
+
+  const displayString = selectedDate ? format(selectedDate, "dd/MM/yyyy") : "";
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          id={id}
+          type="button"
+          className={cn(
+            "w-full h-9 px-3 flex items-center justify-between text-xs rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-600 text-left font-mono",
+            !displayString && "text-slate-400 font-normal",
+            displayString && "text-slate-900 font-bold"
+          )}
+        >
+          <span>{displayString || placeholder}</span>
+          <div className="flex items-center gap-1.5">
+            {displayString && (
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onChange("");
+                }}
+                className="text-slate-400 hover:text-red-600 p-0.5 rounded cursor-pointer text-xs"
+                title="Clear date"
+              >
+                ✕
+              </span>
+            )}
+            <Calendar className="h-3.5 w-3.5 text-purple-600 shrink-0" />
+          </div>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0 rounded-2xl shadow-xl border border-slate-200 bg-white z-[9999]" align="start">
+        <div className="p-2">
+          <CalendarUI
+            mode="single"
+            selected={selectedDate}
+            onSelect={(date) => {
+              if (date) {
+                onChange(format(date, "yyyy-MM-dd"));
+              } else {
+                onChange("");
+              }
+              setOpen(false);
+            }}
+            initialFocus
+          />
+          {selectedDate && (
+            <div className="pt-2 px-1 border-t flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  onChange("");
+                  setOpen(false);
+                }}
+                className="h-7 text-xs text-destructive hover:text-destructive font-semibold"
+              >
+                Clear Date
+              </Button>
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 const PRESET_COUPONS: Array<Partial<Coupon>> = [
   {
@@ -839,7 +932,7 @@ export default function AdminCouponsPage() {
                             ) : coupon.endDate ? (
                               <span className="text-slate-700 font-medium flex items-center gap-1">
                                 <Clock className="h-3 w-3 text-purple-600 shrink-0" />
-                                Ends {new Date(coupon.endDate).toLocaleDateString()}
+                                Ends {format(new Date(coupon.endDate), "dd/MM/yyyy")}
                               </span>
                             ) : (
                               <span className="text-slate-500 font-medium flex items-center gap-1">
@@ -850,7 +943,7 @@ export default function AdminCouponsPage() {
 
                             {coupon.startDate && !isExpired && (
                               <p className="text-[10px] text-muted-foreground">
-                                From {new Date(coupon.startDate).toLocaleDateString()}
+                                From {format(new Date(coupon.startDate), "dd/MM/yyyy")}
                               </p>
                             )}
                           </div>
@@ -1149,26 +1242,26 @@ export default function AdminCouponsPage() {
                   <Label htmlFor="start-date" className="text-xs font-bold flex items-center gap-1">
                     <Calendar className="h-3 w-3 text-purple-600" /> Start Date
                   </Label>
-                  <Input
+                  <DatePickerInput
                     id="start-date"
-                    type="date"
                     value={formData.startDate}
-                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                    className="h-9 text-xs rounded-xl"
+                    onChange={(val) => setFormData({ ...formData, startDate: val })}
+                    placeholder="dd/mm/yyyy"
                   />
+                  <p className="text-[10px] text-muted-foreground">Format: dd/mm/yyyy</p>
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="end-date" className="text-xs font-bold flex items-center gap-1">
                     <Clock className="h-3 w-3 text-purple-600" /> Expiry Date
                   </Label>
-                  <Input
+                  <DatePickerInput
                     id="end-date"
-                    type="date"
                     value={formData.endDate}
-                    onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                    className="h-9 text-xs rounded-xl"
+                    onChange={(val) => setFormData({ ...formData, endDate: val })}
+                    placeholder="dd/mm/yyyy"
                   />
+                  <p className="text-[10px] text-muted-foreground">Format: dd/mm/yyyy</p>
                 </div>
               </div>
 
