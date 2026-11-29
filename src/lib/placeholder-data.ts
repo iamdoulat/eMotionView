@@ -170,6 +170,25 @@ export type CurrencySettings = {
   updatedBy?: string;
 }
 
+export type CouponDiscountType = 'percentage' | 'fixed';
+
+export interface Coupon {
+  id: string;
+  code: string; // Stored uppercase e.g. "WELCOME10"
+  title?: string;
+  description?: string;
+  discountType: CouponDiscountType; // 'percentage' | 'fixed'
+  discountAmount: number; // e.g. 10 (%) or 200 (BDT)
+  minSpend?: number; // Minimum cart subtotal required to apply
+  maxDiscount?: number; // Capped discount for percentage vouchers (e.g. max 500 BDT)
+  startDate?: string; // ISO date string
+  endDate?: string; // ISO date string for expiry
+  usageLimit?: number; // Maximum times this coupon can be redeemed
+  usedCount: number; // Current redemption count
+  isActive: boolean; // Enable/Disable status
+  createdAt: string;
+  updatedAt?: string;
+}
 
 export type Order = {
   id: string;
@@ -182,6 +201,8 @@ export type Order = {
   status: 'Pending' | 'Delivered' | 'Processing' | 'Shipped' | 'Cancelled';
   total: number;
   currency?: Currency; // Currency used for this order
+  couponCode?: string;
+  couponDiscount?: number;
   shippingAddress?: ShippingAddress;
   shippingMethod?: {
     id: string;

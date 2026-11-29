@@ -19,7 +19,10 @@ import {
   FileText,
   Building,
   RotateCcw,
-  Sparkles
+  Sparkles,
+  TicketPercent,
+  X,
+  Tag
 } from 'lucide-react';
 import { useCart } from '@/hooks/use-cart';
 import { useCurrency } from '@/hooks/use-currency';
@@ -142,6 +145,12 @@ export default function CheckoutPage() {
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [couponCode, setCouponCode] = useState("");
   const [couponDiscount, setCouponDiscount] = useState(0);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discount: number;
+    discountSummary?: string;
+  } | null>(null);
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
 
   const shipping = shippingCost;
   const total = Math.max(0, subtotal + shipping - couponDiscount);
@@ -390,18 +399,63 @@ export default function CheckoutPage() {
     }));
   };
 
-  const handleApplyCoupon = () => {
-    if (!couponCode.trim()) {
+  const handleApplyCoupon = async () => {
+    const clean = couponCode.trim().toUpperCase();
+    if (!clean) {
       toast({
         title: "Coupon code required",
         description: "Please enter a valid coupon or promo code.",
+        variant: "destructive",
       });
       return;
     }
+
+    setIsApplyingCoupon(true);
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: clean, subtotal }),
+      });
+      const data = await res.json();
+
+      if (data.valid && data.coupon) {
+        setCouponDiscount(data.coupon.calculatedDiscount);
+        setAppliedCoupon({
+          code: data.coupon.code,
+          discount: data.coupon.calculatedDiscount,
+          discountSummary: data.discountSummary,
+        });
+        toast({
+          title: "Promo Code Applied!",
+          description: data.message,
+        });
+      } else {
+        toast({
+          title: "Invalid Promo Code",
+          description: data.message || "Could not apply this promo code.",
+          variant: "destructive",
+        });
+      }
+    } catch (err) {
+      console.error("Error validating coupon:", err);
+      toast({
+        title: "Error",
+        description: "Failed to validate coupon code. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsApplyingCoupon(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setCouponCode("");
+    setCouponDiscount(0);
+    setAppliedCoupon(null);
     toast({
-      title: "Coupon not found",
-      description: `Promo code "${couponCode.trim().toUpperCase()}" is currently invalid or expired.`,
-      variant: "destructive",
+      title: "Coupon Removed",
+      description: "Promo code has been removed from your order.",
     });
   };
 
@@ -668,6 +722,8 @@ export default function CheckoutPage() {
         status: 'Pending',
         total: total,
         currency: currency,
+        couponCode: appliedCoupon?.code || undefined,
+        couponDiscount: couponDiscount > 0 ? couponDiscount : undefined,
         shippingMethod: selectedMethod ? {
           id: selectedMethod.id,
           title: selectedMethod.title,
@@ -703,6 +759,13 @@ export default function CheckoutPage() {
       };
 
       await setDoc(newOrderRef, newOrder);
+      if (appliedCoupon?.code) {
+        fetch('/api/coupons/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: appliedCoupon.code, subtotal, apply: true }),
+        }).catch(console.error);
+      }
       clearCart();
 
       setTimeout(() => {
@@ -1365,23 +1428,69 @@ export default function CheckoutPage() {
 
               <Separator className="bg-slate-100" />
 
-              {/* Promo Code Input */}
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Promo or Voucher Code"
-                  value={couponCode}
-                  onChange={(e) => setCouponCode(e.target.value)}
-                  className="text-xs h-9 text-slate-900 font-semibold border-slate-200 focus-visible:border-purple-600 focus-visible:ring-purple-500/20 rounded-lg placeholder:text-slate-400"
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-9 px-3.5 text-xs shrink-0 font-bold text-purple-700 border-purple-200 bg-purple-50/50 hover:bg-purple-100 hover:text-purple-800 rounded-lg transition-colors"
-                  onClick={handleApplyCoupon}
-                >
-                  Apply
-                </Button>
-              </div>
+              {/* Promo Code Input or Applied Badge */}
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70">
+                  <div className="flex items-center gap-2">
+                    <span className="flex items-center justify-center w-6 h-6 rounded-full bg-emerald-600 text-white shrink-0">
+                      <TicketPercent className="h-3.5 w-3.5" />
+                    </span>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono font-black text-xs text-emerald-900 tracking-wider">
+                          {appliedCoupon.code}
+                        </span>
+                        <Badge className="bg-emerald-200 text-emerald-900 text-[10px] px-1.5 py-0 font-bold border-none">
+                          Applied
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] font-semibold text-emerald-700">
+                        {appliedCoupon.discountSummary || `Discount: -${formatPrice(couponDiscount)}`}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleRemoveCoupon}
+                    className="h-7 w-7 p-0 text-emerald-700 hover:text-red-600 hover:bg-emerald-100/60 rounded-lg"
+                    title="Remove coupon"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Promo or Voucher Code"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleApplyCoupon();
+                      }
+                    }}
+                    disabled={isApplyingCoupon}
+                    className="text-xs h-9 uppercase font-mono text-slate-900 font-bold border-slate-200 focus-visible:border-purple-600 focus-visible:ring-purple-500/20 rounded-lg placeholder:normal-case placeholder:font-medium placeholder:text-slate-400"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isApplyingCoupon || !couponCode.trim()}
+                    className="h-9 px-3.5 text-xs shrink-0 font-bold text-purple-700 border-purple-200 bg-purple-50/50 hover:bg-purple-100 hover:text-purple-800 rounded-lg transition-colors"
+                    onClick={handleApplyCoupon}
+                  >
+                    {isApplyingCoupon ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      "Apply"
+                    )}
+                  </Button>
+                </div>
+              )}
 
               <Separator className="bg-slate-100" />
 

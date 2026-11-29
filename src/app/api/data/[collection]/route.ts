@@ -16,6 +16,7 @@ const PUBLIC_READ_COLLECTIONS = new Set([
   'reviews',
   'settings',
   'admin_settings',
+  'coupons',
 ]);
 
 const SECRET_PAYMENT_FIELDS = new Set([

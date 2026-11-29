@@ -35,6 +35,7 @@ import {
   HardDrive,
   Menu,
   PanelTop,
+  TicketPercent,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -52,6 +53,7 @@ const topNavItems = [
 
 const productNavItems = [
   { href: "/admin/products", label: "All Products", icon: Package },
+  { href: "/admin/products/coupons", label: "Promo & Vouchers", icon: TicketPercent },
   { href: "/admin/products/digital", label: "Digital Products", icon: Fingerprint },
   { href: "/admin/products/categories", label: "Categories", icon: Boxes },
   { href: "/admin/products/brands", label: "Brands", icon: Tag },
