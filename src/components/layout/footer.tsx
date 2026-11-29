@@ -16,6 +16,34 @@ import { doc, getDoc, docToJSON } from '@/lib/db';
 import { defaultFooterSettings, type FooterSettings } from '@/lib/placeholder-data';
 
 
+function getMembershipBadgeImage(member: { id: string; image?: string; name?: string }): string | null {
+  if (member.image && !member.image.includes('placehold.co')) {
+    return member.image;
+  }
+  const idOrName = (member.id + ' ' + (member.name || '')).toLowerCase();
+  if (idOrName.includes('basis')) {
+    return '/images/badges/basis.svg';
+  }
+  if (idOrName.includes('ecab') || idOrName.includes('e-cab')) {
+    return '/images/badges/ecab.svg';
+  }
+  return null;
+}
+
+function getSecurityBadgeImage(badge: { id: string; image?: string; name?: string }): string | null {
+  if (badge.image && !badge.image.includes('placehold.co')) {
+    return badge.image;
+  }
+  const idOrName = (badge.id + ' ' + (badge.name || '')).toLowerCase();
+  if (idOrName.includes('ssl')) {
+    return '/images/badges/ssl-secure.svg';
+  }
+  if (idOrName.includes('dmca')) {
+    return '/images/badges/dmca-protected.svg';
+  }
+  return null;
+}
+
 export async function Footer() {
   let footerSettings: FooterSettings;
   try {
@@ -34,6 +62,13 @@ export async function Footer() {
 
   const storeName = footerSettings.storeName || defaultFooterSettings.storeName || "eMotionView";
   const showStoreName = footerSettings.showStoreName !== false;
+
+  const currentYear = new Date().getFullYear();
+  let displayCopyright = footerSettings.copyrightText || `© ${currentYear} ${storeName}. All Rights Reserved.`;
+  displayCopyright = displayCopyright.replace(/All Rights Reserved by .*$/i, 'All Rights Reserved.');
+  if (!displayCopyright.endsWith('.')) {
+    displayCopyright += '.';
+  }
 
   return (
     <footer className="border-t">
@@ -106,42 +141,76 @@ export async function Footer() {
                     <span>{footerSettings.contact.email}</span>
                 </li>
               </ul>
-              <h4 className="font-headline font-semibold text-lg text-white pt-4">Member of:</h4>
-              <div className="flex gap-4">
-                {footerSettings.memberships?.filter(m => m.image).map(member => (
-                    <Link key={member.id} href={member.link || '#'} target="_blank" rel="noopener noreferrer">
-                        <Image src={member.image} alt={member.name} width={100} height={40} data-ai-hint="membership badge" />
-                    </Link>
-                ))}
+
+              {/* Member of */}
+              {footerSettings.memberships && footerSettings.memberships.length > 0 && (
+                <div className="pt-2">
+                  <h4 className="font-headline font-semibold text-lg text-white mb-3">Member of:</h4>
+                  <div className="flex flex-wrap gap-3 items-center">
+                    {footerSettings.memberships
+                      .map(member => ({ ...member, resolvedImage: getMembershipBadgeImage(member) }))
+                      .filter(m => m.resolvedImage)
+                      .map(member => (
+                        <Link 
+                          key={member.id} 
+                          href={member.link && member.link !== '#' ? member.link : '#'} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="hover:opacity-90 transition-opacity"
+                        >
+                          <Image 
+                            src={member.resolvedImage!} 
+                            alt={member.name} 
+                            width={100} 
+                            height={40} 
+                            className="h-10 w-auto object-contain rounded-md border border-gray-700/60" 
+                            data-ai-hint="membership badge" 
+                          />
+                        </Link>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+          </div>
+
+          {/* Payment Methods Banner */}
+          <div className="border-t border-gray-700/80 pt-6">
+            <div className="w-full flex justify-center">
+              <div className="w-full max-w-5xl">
+                <Image 
+                  src={footerSettings.paymentMethodsImage || defaultFooterSettings.paymentMethodsImage} 
+                  alt="Payment Methods" 
+                  width={1180} 
+                  height={139} 
+                  className="w-full h-auto object-contain"
+                  data-ai-hint="payment methods" 
+                />
               </div>
             </div>
-
           </div>
 
-          <div className="border-t border-gray-700 pt-8">
-            <div className="flex flex-col md:flex-row gap-4 items-center">
-                <span className="text-sm font-semibold shrink-0">Pay With</span>
-                <div className="flex-1">
-                  <Image 
-                    src={footerSettings.paymentMethodsImage || defaultFooterSettings.paymentMethodsImage} 
-                    alt="Payment Methods" 
-                    width={1180} 
-                    height={139} 
-                    className="w-full h-auto"
-                    data-ai-hint="payment methods" 
-                  />
-                </div>
-            </div>
-          </div>
-
-          <div className="border-t border-gray-700 mt-8 pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-center">
+          {/* Copyright & Security Badges */}
+          <div className="border-t border-gray-700/80 mt-6 pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-center">
             <p className="text-sm text-gray-400">
-              {footerSettings.copyrightText}
+              {displayCopyright}
             </p>
-            <div className="flex gap-4 items-center">
-              {footerSettings.securityBadges?.filter(b => b.image).map(badge => (
-                <Image key={badge.id} src={badge.image} alt={badge.name} width={121} height={24} data-ai-hint="security badge" />
-              ))}
+            <div className="flex gap-3 items-center flex-wrap justify-center">
+              {footerSettings.securityBadges
+                ?.map(badge => ({ ...badge, resolvedImage: getSecurityBadgeImage(badge) }))
+                .filter(b => b.resolvedImage)
+                .map(badge => (
+                  <Image 
+                    key={badge.id} 
+                    src={badge.resolvedImage!} 
+                    alt={badge.name} 
+                    width={121} 
+                    height={24} 
+                    className="h-6 w-auto object-contain rounded" 
+                    data-ai-hint="security badge" 
+                  />
+                ))}
             </div>
           </div>
         </div>

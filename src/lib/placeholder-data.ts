@@ -937,14 +937,14 @@ export const defaultFooterSettings: FooterSettings = {
     email: "motionview22@gmail.com.bd",
   },
   memberships: [
-    { id: "basis", name: "BASIS Member", image: "https://placehold.co/100x40.png", link: "#" },
-    { id: "ecab", name: "e-Cab Member", image: "https://placehold.co/100x40.png", link: "#" },
+    { id: "basis", name: "BASIS Member", image: "/images/badges/basis.svg", link: "https://basis.org.bd" },
+    { id: "ecab", name: "e-Cab Member", image: "/images/badges/ecab.svg", link: "https://e-cab.net" },
   ],
   paymentMethodsImage: "https://placehold.co/1180x139.png",
-  copyrightText: `© ${new Date().getFullYear()} eMotionView. All Rights Reserved by Motion View`,
+  copyrightText: `© ${new Date().getFullYear()} eMotionView. All Rights Reserved.`,
   securityBadges: [
-    { id: 'ssl', name: 'SSL Commerz', image: 'https://placehold.co/121x24.png' },
-    { id: 'dmca', name: 'DMCA Protected', image: 'https://placehold.co/121x24.png' },
+    { id: 'ssl', name: 'SSL Commerz', image: '/images/badges/ssl-secure.svg' },
+    { id: 'dmca', name: 'DMCA Protected', image: '/images/badges/dmca-protected.svg' },
   ]
 };
 

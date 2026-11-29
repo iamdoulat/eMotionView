@@ -136,15 +136,15 @@ const PRESET_COMPANY_LINKS = [
 ];
 
 const PRESET_MEMBERSHIPS = [
-  { id: 'basis', name: 'BASIS Member', link: 'https://basis.org.bd', imageUrl: 'https://placehold.co/100x40.png' },
-  { id: 'ecab', name: 'e-Cab Member', link: 'https://e-cab.net', imageUrl: 'https://placehold.co/100x40.png' },
-  { id: 'iso', name: 'ISO 9001 Certified', link: '#', imageUrl: 'https://placehold.co/100x40.png' },
+  { id: 'basis', name: 'BASIS Member', link: 'https://basis.org.bd', imageUrl: '/images/badges/basis.svg' },
+  { id: 'ecab', name: 'e-Cab Member', link: 'https://e-cab.net', imageUrl: '/images/badges/ecab.svg' },
+  { id: 'iso', name: 'ISO 9001 Certified', link: '#', imageUrl: '' },
 ];
 
 const PRESET_SECURITY_BADGES = [
-  { id: 'ssl', name: 'SSL Commerz', imageUrl: 'https://placehold.co/121x24.png' },
-  { id: 'dmca', name: 'DMCA Protected', imageUrl: 'https://placehold.co/121x24.png' },
-  { id: 'visa', name: 'Verified by VISA', imageUrl: 'https://placehold.co/121x24.png' },
+  { id: 'ssl', name: 'SSL Commerz', imageUrl: '/images/badges/ssl-secure.svg' },
+  { id: 'dmca', name: 'DMCA Protected', imageUrl: '/images/badges/dmca-protected.svg' },
+  { id: 'visa', name: 'Verified by VISA', imageUrl: '' },
 ];
 
 export default function FooterSettingsPage() {
@@ -683,11 +683,10 @@ export default function FooterSettingsPage() {
               </div>
 
               {/* Payment Methods Row */}
-              <div className="border-t border-gray-700/80 pt-4 mb-4 flex flex-col sm:flex-row items-center gap-3">
-                <span className="text-xs font-semibold text-gray-400 shrink-0">Pay With</span>
-                <div className="flex-1 max-w-3xl overflow-hidden rounded">
+              <div className="border-t border-gray-700/80 pt-4 mb-4 flex justify-center">
+                <div className="w-full max-w-4xl overflow-hidden rounded flex justify-center">
                   {livePaymentImage && (
-                    <img src={livePaymentImage} alt="Payment Methods" className="w-full max-h-12 object-contain" />
+                    <img src={livePaymentImage} alt="Payment Methods" className="w-full max-h-14 object-contain" />
                   )}
                 </div>
               </div>
