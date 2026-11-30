@@ -8,10 +8,13 @@ import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { collection, query, where, getDocs, limit, doc, getDoc, type DocumentSnapshot, docToJSON } from '@/lib/db';
 import { db } from '@/lib/db';
+import { stripPublicProductSecrets } from '@/lib/security';
+import { sanitizeServerHtml } from '@/lib/security-server';
 import type { Product, Review, Category, Brand } from '@/lib/placeholder-data';
 import { Reviews } from '@/components/reviews';
 import { ProductDetailsClient } from '@/components/product-details-client';
 import { ProductNavTabs } from '@/components/product-nav-tabs';
+import { formatVideoEmbedUrl } from '@/lib/video-utils';
 import {
   Truck,
   ShieldCheck,
@@ -66,12 +69,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
     ? approvedReviews.reduce((acc, review) => acc + review.rating, 0) / reviewCount
     : 0;
 
-  // Pass the calculated rating to the client component
-  const productWithCalculatedRating = {
+  // Pass the calculated rating to the client component without exposing paid digital fulfillment secrets
+  const productWithCalculatedRating = stripPublicProductSecrets({
     ...product,
     rating: averageRating,
     reviewCount,
-  };
+  }) as Product;
 
   const categoriesSnapshot = await getDocs(collection(db, 'categories'));
   const allCategories = categoriesSnapshot.docs.map(docToJSON) as Category[];
@@ -102,7 +105,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           <div className="lg:col-span-3 hidden lg:block space-y-4">
             {/* Delivery & Assurance Card */}
             <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs space-y-4">
-              <h3 className="font-headline font-bold text-sm text-foreground flex items-center gap-2">
+              <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
                 <Truck className="h-4 w-4 text-primary" />
                 Delivery & Services
               </h3>
@@ -166,7 +169,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 </span>
                 <a
                   href="tel:09677460460"
-                  className="font-bold text-primary hover:underline font-mono"
+                  className="font-bold text-primary hover:underline"
                 >
                   09677460460
                 </a>
@@ -188,95 +191,112 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
         <div className="mt-10">
           <div className="flex flex-col gap-10">
-            <ProductNavTabs />
+            {(() => {
+              const videoEmbedUrl = formatVideoEmbedUrl(product.videoUrl);
+              const navTabs = [
+                { id: "specification", label: "Specification" },
+                { id: "description", label: "Description" },
+                { id: "questions", label: "Questions" },
+                ...(videoEmbedUrl ? [{ id: "video", label: "Video" }] : []),
+                { id: "reviews", label: "Reviews" },
+              ];
 
-            <section id="specification" className="scroll-mt-32 md:scroll-mt-36">
-              <div className="flex items-center gap-2 mb-4">
-                <Sliders className="h-5 w-5 text-primary" />
-                <h2 className="text-xl sm:text-2xl font-bold font-headline tracking-tight">Specification</h2>
-              </div>
-              <Card className="rounded-2xl border-border/80 shadow-xs overflow-hidden">
-                <CardHeader className="bg-muted/40 py-3.5 px-6 border-b">
-                  <CardTitle className="text-sm font-semibold">General Information & Technical Specs</CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <Table>
-                    <TableBody>
-                      {Object.entries(product.specifications || {}).map(([key, value], idx) => (
-                        <TableRow key={key} className={idx % 2 === 0 ? "bg-background" : "bg-muted/20"}>
-                          <TableCell className="font-semibold text-xs sm:text-sm text-foreground w-1/3 py-3 px-6 border-r border-border/40">
-                            {key}
-                          </TableCell>
-                          <TableCell className="text-xs sm:text-sm text-muted-foreground py-3 px-6" dangerouslySetInnerHTML={{ __html: value }} />
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-            </section>
+              return (
+                <>
+                  <ProductNavTabs tabs={navTabs} />
 
-            <section id="description" className="scroll-mt-32 md:scroll-mt-36">
-              <div className="flex items-center gap-2 mb-4">
-                <FileText className="h-5 w-5 text-primary" />
-                <h2 className="text-xl sm:text-2xl font-bold font-headline tracking-tight">Product Overview & Features</h2>
-              </div>
-              <Card className="rounded-2xl border-border/80 shadow-xs">
-                <CardContent className="p-6 sm:p-8">
-                  <div
-                    className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-foreground/90 leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: product.description }}
-                  />
-                </CardContent>
-              </Card>
-            </section>
+                  <section id="specification" className="scroll-mt-32 md:scroll-mt-36">
+                    <div className="flex items-center gap-2 mb-4">
+                      <Sliders className="h-5 w-5 text-primary" />
+                      <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Specification</h2>
+                    </div>
+                    <Card className="rounded-2xl border-border/80 shadow-xs overflow-hidden">
+                      <CardHeader className="bg-muted/40 py-3.5 px-6 border-b">
+                        <CardTitle className="text-sm font-semibold">General Information & Technical Specs</CardTitle>
+                      </CardHeader>
+                      <CardContent className="p-0">
+                        <Table>
+                          <TableBody>
+                            {Object.entries(product.specifications || {}).map(([key, value], idx) => (
+                              <TableRow key={key} className={idx % 2 === 0 ? "bg-background" : "bg-muted/20"}>
+                                <TableCell className="font-semibold text-xs sm:text-sm text-foreground w-1/3 py-3 px-6 border-r border-border/40">
+                                  {key}
+                                </TableCell>
+                                <TableCell className="text-xs sm:text-sm text-muted-foreground py-3 px-6" dangerouslySetInnerHTML={{ __html: sanitizeServerHtml(String(value ?? '')) }} />
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </CardContent>
+                    </Card>
+                  </section>
 
-            <section id="questions" className="scroll-mt-32 md:scroll-mt-36">
-              <div className="flex items-center gap-2 mb-4">
-                <HelpCircle className="h-5 w-5 text-primary" />
-                <h2 className="text-xl sm:text-2xl font-bold font-headline tracking-tight">Questions & Answers</h2>
-              </div>
-              <Card className="rounded-2xl border-border/80 shadow-xs">
-                <CardHeader className="py-4 px-6 border-b bg-muted/20">
-                  <CardTitle className="text-sm font-semibold">Community Questions</CardTitle>
-                </CardHeader>
-                <CardContent className="p-6">
-                  <p className="text-xs sm:text-sm text-muted-foreground">Have a question about this product? Contact our support hotline or submit an inquiry to get an expert answer.</p>
-                </CardContent>
-              </Card>
-            </section>
+                  <section id="description" className="scroll-mt-32 md:scroll-mt-36">
+                    <div className="flex items-center gap-2 mb-4">
+                      <FileText className="h-5 w-5 text-primary" />
+                      <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Product Overview & Features</h2>
+                    </div>
+                    <Card className="rounded-2xl border-border/80 shadow-xs">
+                      <CardContent className="p-6 sm:p-8">
+                        <div
+                          className="prose prose-sm sm:prose-base dark:prose-invert max-w-none text-foreground/90 leading-relaxed"
+                          dangerouslySetInnerHTML={{ __html: sanitizeServerHtml(product.description) }}
+                        />
+                      </CardContent>
+                    </Card>
+                  </section>
 
-            <section id="video" className="scroll-mt-32 md:scroll-mt-36">
-              <div className="flex items-center gap-2 mb-4">
-                <VideoIcon className="h-5 w-5 text-primary" />
-                <h2 className="text-xl sm:text-2xl font-bold font-headline tracking-tight">Product Video Showcase</h2>
-              </div>
-              <Card className="rounded-2xl border-border/80 shadow-xs overflow-hidden">
-                <CardHeader className="py-4 px-6 border-b bg-muted/20">
-                  <CardTitle className="text-sm font-semibold">Official Product Video</CardTitle>
-                </CardHeader>
-                <CardContent className="p-6">
-                  <div className="aspect-video max-w-3xl mx-auto rounded-xl overflow-hidden shadow-xs border">
-                    <iframe
-                      className="w-full h-full"
-                      src="https://www.youtube.com/embed/dQw4w9WgXcQ"
-                      title="Product Video"
-                      frameBorder="0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    ></iframe>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
+                  <section id="questions" className="scroll-mt-32 md:scroll-mt-36">
+                    <div className="flex items-center gap-2 mb-4">
+                      <HelpCircle className="h-5 w-5 text-primary" />
+                      <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Questions & Answers</h2>
+                    </div>
+                    <Card className="rounded-2xl border-border/80 shadow-xs">
+                      <CardHeader className="py-4 px-6 border-b bg-muted/20">
+                        <CardTitle className="text-sm font-semibold">Community Questions</CardTitle>
+                      </CardHeader>
+                      <CardContent className="p-6">
+                        <p className="text-xs sm:text-sm text-muted-foreground">Have a question about this product? Contact our support hotline or submit an inquiry to get an expert answer.</p>
+                      </CardContent>
+                    </Card>
+                  </section>
 
-            <section id="reviews" className="scroll-mt-32 md:scroll-mt-36">
-              <div className="flex items-center gap-2 mb-4">
-                <MessageSquare className="h-5 w-5 text-primary" />
-                <h2 className="text-xl sm:text-2xl font-bold font-headline tracking-tight">Customer Reviews</h2>
-              </div>
-              <Reviews productId={product.id} reviews={approvedReviews} averageRating={averageRating} />
-            </section>
+                  {videoEmbedUrl && (
+                    <section id="video" className="scroll-mt-32 md:scroll-mt-36">
+                      <div className="flex items-center gap-2 mb-4">
+                        <VideoIcon className="h-5 w-5 text-primary" />
+                        <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Product Video Showcase</h2>
+                      </div>
+                      <Card className="rounded-2xl border-border/80 shadow-xs overflow-hidden">
+                        <CardHeader className="py-4 px-6 border-b bg-muted/20">
+                          <CardTitle className="text-sm font-semibold">Official Product Video</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-6">
+                          <div className="aspect-video max-w-3xl mx-auto rounded-xl overflow-hidden shadow-xs border bg-black">
+                            <iframe
+                              className="w-full h-full"
+                              src={videoEmbedUrl}
+                              title={`${product.name} Video Showcase`}
+                              frameBorder="0"
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                            ></iframe>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </section>
+                  )}
+
+                  <section id="reviews" className="scroll-mt-32 md:scroll-mt-36">
+                    <div className="flex items-center gap-2 mb-4">
+                      <MessageSquare className="h-5 w-5 text-primary" />
+                      <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Customer Reviews</h2>
+                    </div>
+                    <Reviews productId={product.id} reviews={approvedReviews} averageRating={averageRating} />
+                  </section>
+                </>
+              );
+            })()}
           </div>
         </div>
       </div>

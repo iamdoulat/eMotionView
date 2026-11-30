@@ -1,17 +1,19 @@
 import Script from 'next/script';
+import { isValidGaId } from '@/lib/security';
 
 interface GoogleAnalyticsProps {
     gaId: string;
 }
 
 export function GoogleAnalytics({ gaId }: GoogleAnalyticsProps) {
-    if (!gaId) return null;
+    if (!gaId || !isValidGaId(gaId)) return null;
+    const safeGaId = gaId.trim();
 
     return (
         <>
             {/* Google Analytics Script */}
             <Script
-                src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
+                src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(safeGaId)}`}
                 strategy="afterInteractive"
             />
             <Script
@@ -22,7 +24,7 @@ export function GoogleAnalytics({ gaId }: GoogleAnalyticsProps) {
             window.dataLayer = window.dataLayer || [];
             function gtag(){dataLayer.push(arguments);}
             gtag('js', new Date());
-            gtag('config', '${gaId}', {
+            gtag('config', '${safeGaId}', {
               page_path: window.location.pathname,
             });
           `,

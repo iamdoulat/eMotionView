@@ -1,3 +1,11 @@
+import {
+  type NotificationTemplates,
+  defaultNotificationTemplates,
+} from '@/lib/notification-templates';
+
+export type { NotificationTemplates };
+export { defaultNotificationTemplates };
+
 export type WhatsAppProvider = 'bipsms' | 'whatsapp_cloud_api' | 'twilio';
 export type SMSProvider = 'bipsms' | 'bulksmsbd' | 'greenweb' | 'twilio' | 'ssl_wireless';
 
@@ -41,9 +49,14 @@ export interface EventNotificationChannel {
 
 export interface EventMatrixSettings {
   orderPlaced: EventNotificationChannel;
+  orderPending: EventNotificationChannel;
+  orderProcessing: EventNotificationChannel;
   orderShipped: EventNotificationChannel;
   orderDelivered: EventNotificationChannel;
   orderCancelled: EventNotificationChannel;
+  newAccount: EventNotificationChannel;
+  passwordReset: EventNotificationChannel;
+  lowStock: EventNotificationChannel;
   stockAlert: {
     adminEmail: boolean;
     adminWhatsApp: boolean;
@@ -58,6 +71,7 @@ export interface NotificationSettings {
   whatsapp: WhatsAppSettings;
   sms: SMSSettings;
   events: EventMatrixSettings;
+  templates: NotificationTemplates;
   updatedAt?: string;
 }
 
@@ -96,6 +110,22 @@ export const defaultNotificationSettings: NotificationSettings = {
       adminWhatsApp: true,
       adminSMS: false,
     },
+    orderPending: {
+      customerEmail: true,
+      customerWhatsApp: true,
+      customerSMS: true,
+      adminEmail: false,
+      adminWhatsApp: false,
+      adminSMS: false,
+    },
+    orderProcessing: {
+      customerEmail: true,
+      customerWhatsApp: true,
+      customerSMS: true,
+      adminEmail: false,
+      adminWhatsApp: false,
+      adminSMS: false,
+    },
     orderShipped: {
       customerEmail: true,
       customerWhatsApp: true,
@@ -120,6 +150,30 @@ export const defaultNotificationSettings: NotificationSettings = {
       adminWhatsApp: true,
       adminSMS: false,
     },
+    newAccount: {
+      customerEmail: true,
+      customerWhatsApp: true,
+      customerSMS: true,
+      adminEmail: true,
+      adminWhatsApp: false,
+      adminSMS: false,
+    },
+    passwordReset: {
+      customerEmail: true,
+      customerWhatsApp: false,
+      customerSMS: false,
+      adminEmail: false,
+      adminWhatsApp: false,
+      adminSMS: false,
+    },
+    lowStock: {
+      customerEmail: false,
+      customerWhatsApp: false,
+      customerSMS: false,
+      adminEmail: true,
+      adminWhatsApp: true,
+      adminSMS: true,
+    },
     stockAlert: {
       adminEmail: true,
       adminWhatsApp: true,
@@ -128,4 +182,5 @@ export const defaultNotificationSettings: NotificationSettings = {
     adminWhatsAppRecipient: '+8801851046320',
     adminSMSRecipient: '+8801851046320',
   },
+  templates: defaultNotificationTemplates,
 };

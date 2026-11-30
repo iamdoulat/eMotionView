@@ -78,11 +78,14 @@ export async function Footer() {
   const showStoreName = footerSettings.showStoreName !== false;
 
   const currentYear = new Date().getFullYear();
-  let displayCopyright = footerSettings.copyrightText || `© ${currentYear} ${storeName}. All Rights Reserved.`;
-  displayCopyright = displayCopyright.replace(/All Rights Reserved by .*$/i, 'All Rights Reserved.');
-  if (!displayCopyright.endsWith('.')) {
-    displayCopyright += '.';
-  }
+  let displayCopyright = (footerSettings.copyrightText || `© {year} {storeName}. All Rights Reserved.`)
+    .replace(/\{year\}/gi, String(currentYear))
+    .replace(/\{storeName\}/gi, storeName)
+    .replace(/All Rights Reserved by .*$/i, 'All Rights Reserved.')
+    .trim();
+
+  // Clean up any trailing space or multiple dots so it ends cleanly with a single '.'
+  displayCopyright = displayCopyright.replace(/[\s.]+$/, '') + '.';
 
   // Secondary Menu (Footer Company Column)
   const secondaryMenu = (footerSettings as any).secondaryMenu;

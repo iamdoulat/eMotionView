@@ -1,4 +1,5 @@
 
+import path from 'node:path';
 import type {NextConfig} from 'next';
 
 const withPWA = require('@ducanh2912/next-pwa').default({
@@ -17,13 +18,49 @@ if (typeof process !== 'undefined') {
   });
 }
 
+const isProd = process.env.NODE_ENV === 'production';
+
+const cspDirectives = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://apis.google.com https://accounts.google.com https://*.firebaseapp.com`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https: wss:",
+  "frame-src 'self' https://www.google.com https://maps.google.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.googletagmanager.com https://*.firebaseapp.com https://accounts.google.com",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://tokenized.pay.bka.sh https://tokenized.sandbox.bka.sh https://securepay.sslcommerz.com https://sandbox.sslcommerz.com",
+  ...(isProd ? ["upgrade-insecure-requests"] : []),
+].join('; ');
+
 const nextConfig: NextConfig = {
-  serverExternalPackages: ['mongodb'],
+  poweredByHeader: false,
+  serverExternalPackages: ['mongodb', 'sanitize-html'],
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()' },
+          { key: 'X-DNS-Prefetch-Control', value: 'on' },
+          { key: 'Content-Security-Policy', value: cspDirectives },
+          ...(isProd
+            ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
+            : []),
+        ],
+      },
+    ];
+  },
   webpack(config, { isServer }) {
     config.experiments = { ...config.experiments, asyncWebAssembly: true };
     
     // Add node: protocol externals — safely handle any existing externals type
-    const extra = ["node:process", "node:stream"];
+    const extra = ["node:process", "node:stream", "node:crypto"];
     if (Array.isArray(config.externals)) {
       config.externals = [...config.externals, ...extra];
     } else if (config.externals) {
@@ -33,6 +70,22 @@ const nextConfig: NextConfig = {
     }
 
     if (!isServer) {
+      // Stub server-only modules on the client bundle so webpack doesn't
+      // trace into node:crypto / mongodb driver / server-only helpers.
+      const cwd = process.cwd();
+      const cryptoStubPath = path.resolve(cwd, 'src/lib/crypto-stub.ts');
+      const cryptoRealFile = path.resolve(cwd, 'src/lib/crypto.ts');
+      const mongoRealFile = path.resolve(cwd, 'src/lib/mongodb.ts');
+
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        '@/lib/crypto': cryptoStubPath,
+        [cryptoRealFile]: cryptoStubPath,
+        [cryptoRealFile.replace(/\\/g, '/')]: cryptoStubPath,
+        '@/lib/mongodb': false,
+        [mongoRealFile]: false,
+        [mongoRealFile.replace(/\\/g, '/')]: false,
+      };
       config.resolve.fallback = {
         ...config.resolve.fallback,
         net: false,
@@ -41,10 +94,12 @@ const nextConfig: NextConfig = {
         'fs/promises': false,
         child_process: false,
         dns: false,
+        'dns/promises': false,
         'timers/promises': false,
         os: false,
         path: false,
         crypto: false,
+        'node:crypto': false,
         socks: false,
         'mongodb-client-encryption': false,
         aws4: false,
@@ -68,19 +123,15 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
   },
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
   eslint: {
-    ignoreDuringBuilds: true,
+    ignoreDuringBuilds: false,
   },
   images: {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: '**',
-      },
-      {
-        protocol: 'http',
         hostname: '**',
       },
       {

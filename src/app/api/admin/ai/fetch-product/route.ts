@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
+import { decryptSecret } from '@/lib/crypto';
+import { assertSafePublicUrl, readResponseTextWithLimit } from '@/lib/security-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -113,28 +115,52 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { url } = body;
 
-    if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url.trim())) {
+    let safeTargetUrl: URL;
+    try {
+      safeTargetUrl = await assertSafePublicUrl(url);
+    } catch (ssrfErr: any) {
       return NextResponse.json(
-        { success: false, message: 'Please provide a valid http:// or https:// URL.' },
+        { success: false, message: ssrfErr?.message || 'Please provide a valid public http:// or https:// URL.' },
         { status: 400 }
       );
     }
 
-    const targetUrl = url.trim();
+    const targetUrl = safeTargetUrl.toString();
 
-    // 1. Fetch external webpage
+    // 1. Fetch external webpage safely (validate redirect targets against SSRF & cap body at 3MB)
     let html = '';
     try {
-      const response = await fetch(targetUrl, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-          'Accept-Language': 'en-US,en;q=0.9',
-          'Cache-Control': 'no-cache',
-        },
-        signal: AbortSignal.timeout(15000), // 15-second timeout
-      });
+      const fetchHeaders = {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Cache-Control': 'no-cache',
+      };
+
+      let currentUrl = targetUrl;
+      let response: Response | null = null;
+      for (let hop = 0; hop <= 3; hop++) {
+        response = await fetch(currentUrl, {
+          headers: fetchHeaders,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(15000), // 15-second timeout
+        });
+
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get('location');
+          if (!location) break;
+          const resolvedNext = new URL(location, currentUrl).toString();
+          const safeNext = await assertSafePublicUrl(resolvedNext);
+          currentUrl = safeNext.toString();
+          continue;
+        }
+        break;
+      }
+
+      if (!response) {
+        throw new Error('No response from target server.');
+      }
 
       if (!response.ok) {
         return NextResponse.json(
@@ -146,7 +172,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      html = await response.text();
+      html = await readResponseTextWithLimit(response, 3 * 1024 * 1024);
     } catch (fetchErr: any) {
       console.error('Fetch error:', fetchErr);
       const isTimeout = fetchErr.name === 'TimeoutError' || fetchErr.message?.includes('timeout');
@@ -242,12 +268,15 @@ export async function POST(req: NextRequest) {
       const { findOne } = await import('@/lib/mongodb');
       const settingsDoc = await findOne('settings', { _id: 'general' } as any);
       if (settingsDoc) {
+        const rawProviders = settingsDoc.aiProviders || {};
+        const activeName = settingsDoc.aiProviderName || 'OpenAI';
+        const providerData = rawProviders[activeName] || rawProviders['OpenAI'] || {};
         aiConfig = {
           aiEnabled: settingsDoc.aiEnabled ?? true,
-          aiProviderName: settingsDoc.aiProviderName || 'OpenAI',
-          aiBaseUrl: settingsDoc.aiBaseUrl || 'https://api.openai.com/v1',
-          aiApiKey: settingsDoc.aiApiKey || '',
-          aiDefaultModel: settingsDoc.aiDefaultModel || 'gpt-4o-mini',
+          aiProviderName: activeName,
+          aiBaseUrl: decryptSecret(settingsDoc.aiBaseUrl || providerData.baseUrl || '') || 'https://api.openai.com/v1',
+          aiApiKey: decryptSecret(settingsDoc.aiApiKey || providerData.apiKey || ''),
+          aiDefaultModel: settingsDoc.aiDefaultModel || providerData.defaultModel || 'gpt-4o-mini',
         };
       }
     } catch (dbErr) {
@@ -264,6 +293,7 @@ export async function POST(req: NextRequest) {
         const endpoint = cleanBaseUrl.endsWith('/chat/completions')
           ? cleanBaseUrl
           : `${cleanBaseUrl}/chat/completions`;
+        await assertSafePublicUrl(endpoint, { allowLocalhost: true });
 
         const headers: Record<string, string> = {
           'Content-Type': 'application/json',
@@ -391,7 +421,7 @@ ${cleanText.slice(0, 5000)}`;
     // 5. Fallback if AI was unavailable or failed
     if (!extractedProduct) {
       let price = 0;
-      let originalPrice: number | undefined = undefined;
+      const originalPrice: number | undefined = undefined;
 
       if (productJsonLd?.offers) {
         const offers = Array.isArray(productJsonLd.offers) ? productJsonLd.offers[0] : productJsonLd.offers;

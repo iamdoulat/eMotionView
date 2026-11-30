@@ -1,4 +1,5 @@
 import { defaultHomepageAboutHtml } from '@/lib/placeholder-data';
+import { sanitizeServerHtml } from '@/lib/security-server';
 
 interface HomeAboutSectionProps {
   content?: string | null;
@@ -25,7 +26,7 @@ export function HomeAboutSection({ content, enabled = true }: HomeAboutSectionPr
               [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline [&_a]:font-medium
               [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ul]:my-4
               [&_li]:leading-relaxed [&_li]:text-black dark:[&_li]:text-neutral-100"
-            dangerouslySetInnerHTML={{ __html: rawHtml }}
+            dangerouslySetInnerHTML={{ __html: sanitizeServerHtml(rawHtml) }}
           />
         </div>
       </div>

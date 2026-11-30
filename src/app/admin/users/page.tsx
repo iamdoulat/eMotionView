@@ -57,7 +57,7 @@ import { useToast } from "@/hooks/use-toast";
 // ==========================================
 // PERMISSIONS CONFIGURATION
 // ==========================================
-export const PERMISSION_GROUPS = [
+const PERMISSION_GROUPS = [
   {
     group: "Catalog & Inventory",
     items: [

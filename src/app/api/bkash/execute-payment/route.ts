@@ -1,77 +1,95 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { doc, getDoc } from '@/lib/db';
-import type { BkashSettings } from '@/lib/placeholder-data';
+import { getAuthenticatedUser } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import {
+  executeBkashPayment,
+  finalizePendingGatewayOrder,
+  getDecryptedBkashConfig,
+  grantBkashToken,
+} from '@/lib/payment-gateways';
+import { generateTransactionId } from '@/lib/trx-id';
 
-export async function POST(request: NextRequest) {
-    try {
-        const body = await request.json();
-        const { paymentID, token } = body;
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-        if (!paymentID || !token) {
-            return NextResponse.json(
-                { error: 'Missing required fields: paymentID, token' },
-                { status: 400 }
-            );
-        }
+export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'bkash-execute', 15, 60_000);
+  if (limited) return limited;
 
-        // Fetch Bkash settings from Firestore
-        const settingsRef = doc({} as any, 'admin_settings', 'bkash_payment');
-        const settingsSnap = await getDoc(settingsRef);
-
-        if (!settingsSnap.exists()) {
-            return NextResponse.json(
-                { error: 'Bkash settings not configured' },
-                { status: 400 }
-            );
-        }
-
-        const settings = settingsSnap.data() as BkashSettings;
-
-        const baseURL = settings.isSandbox
-            ? 'https://tokenized.sandbox.bka.sh/v1.2.0-beta'
-            : 'https://tokenized.pay.bka.sh/v1.2.0-beta';
-
-        // Execute payment
-        const response = await fetch(`${baseURL}/tokenized/checkout/execute`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                authorization: token,
-                'x-app-key': settings.appKey,
-            },
-            body: JSON.stringify({
-                paymentID,
-            }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok || data.statusCode !== '0000') {
-            console.error('Bkash execute payment failed:', data);
-            return NextResponse.json(
-                { error: 'Failed to execute Bkash payment', details: data },
-                { status: response.status }
-            );
-        }
-
-        return NextResponse.json({
-            paymentID: data.paymentID,
-            paymentExecuteTime: data.paymentExecuteTime,
-            trxID: data.trxID,
-            transactionStatus: data.transactionStatus,
-            amount: data.amount,
-            currency: data.currency,
-            intent: data.intent,
-            merchantInvoiceNumber: data.merchantInvoiceNumber,
-            payerReference: data.payerReference,
-            customerMsisdn: data.customerMsisdn,
-        });
-    } catch (error) {
-        console.error('Execute payment error:', error);
-        return NextResponse.json(
-            { error: 'Internal server error' },
-            { status: 500 }
-        );
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return NextResponse.json({ success: false, error: 'Authentication required.' }, { status: 401 });
     }
+
+    const body = await req.json();
+    const paymentID = typeof body?.paymentID === 'string' ? body.paymentID.trim() : '';
+    if (!paymentID) {
+      return NextResponse.json({ success: false, error: 'Payment ID is required.' }, { status: 400 });
+    }
+
+    const cfg = await getDecryptedBkashConfig();
+    if (!cfg) {
+      return NextResponse.json({ success: false, error: 'bKash settings not configured.' }, { status: 400 });
+    }
+
+    const tokenData = await grantBkashToken(cfg);
+    const executed = await executeBkashPayment(cfg, tokenData.id_token, paymentID);
+
+    if (executed.transactionStatus !== 'Completed') {
+      return NextResponse.json(
+        { success: false, error: executed?.statusMessage || 'bKash payment was not completed.' },
+        { status: 400 }
+      );
+    }
+
+    const verifiedAmount = parseFloat(String(executed.amount ?? '0'));
+    const uniqueTrxId = executed.trxID || executed.transactionID || generateTransactionId('bkash');
+
+    const finalized = await finalizePendingGatewayOrder({
+      pendingKey: paymentID,
+      gateway: 'bkash',
+      actorUser: user,
+      verifiedAmount,
+      paymentMethod: 'bkash',
+      paymentDetails: {
+        method: 'bkash',
+        status: 'completed',
+        transactionId: uniqueTrxId,
+        trxID: uniqueTrxId,
+        amount: verifiedAmount,
+        currency: executed.currency || 'BDT',
+        paidAt: new Date().toISOString(),
+        bkash: {
+          paymentID: String(executed.paymentID || paymentID),
+          transactionID: uniqueTrxId,
+          trxID: uniqueTrxId,
+          payerReference: executed.payerReference,
+          customerMsisdn: executed.customerMsisdn,
+          amount: verifiedAmount,
+          currency: executed.currency || 'BDT',
+          intent: executed.intent || 'sale',
+          merchantInvoiceNumber: executed.merchantInvoiceNumber,
+        },
+      },
+    });
+
+    if (!finalized.ok) {
+      return NextResponse.json({ success: false, error: finalized.error }, { status: finalized.status });
+    }
+
+    return NextResponse.json({
+      success: true,
+      alreadyProcessed: finalized.alreadyProcessed,
+      orderId: finalized.orderId,
+      orderNumber: finalized.orderNumber,
+      trxID: finalized.trxID,
+    });
+  } catch (error: any) {
+    console.error('bKash execute payment error:', error);
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Failed to execute bKash payment' },
+      { status: 500 }
+    );
+  }
 }

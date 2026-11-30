@@ -11,6 +11,7 @@ import { Slider } from '@/components/ui/slider';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCurrency } from '@/hooks/use-currency';
+import { sanitizeClientHtml } from '@/lib/security';
 import { ChevronLeft, ChevronRight, SlidersHorizontal, Filter } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -410,7 +411,7 @@ export function CategoryPageClient({ initialProducts, category }: CategoryPageCl
                   [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline [&_a]:font-medium
                   [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ul]:my-4
                   [&_li]:leading-relaxed [&_li]:text-black dark:[&_li]:text-neutral-100"
-                dangerouslySetInnerHTML={{ __html: category.description }}
+                dangerouslySetInnerHTML={{ __html: sanitizeClientHtml(category.description) }}
               />
             </section>
           )}

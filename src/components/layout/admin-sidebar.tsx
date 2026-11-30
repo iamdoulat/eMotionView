@@ -103,7 +103,11 @@ export function AdminSidebar() {
     } catch (error) {
       console.error("Error signing out client:", error);
     }
-    await router.push('/api/auth/sign-out');
+    try {
+      await fetch('/api/auth/sign-out', { method: 'POST' });
+    } catch {}
+    router.push('/');
+    router.refresh();
   };
 
   const navContent = (onNavigate?: () => void) => (

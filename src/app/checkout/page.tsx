@@ -38,10 +38,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
-import { generateTransactionId } from '@/lib/trx-id';
-import { db } from '@/lib/db';
 import { useToast } from '@/hooks/use-toast';
-import { doc, setDoc, collection, getDoc, onSnapshot } from '@/lib/db';
+import { db, doc, setDoc, getDoc, getAuthHeaders } from '@/lib/db';
 import { cn } from '@/lib/utils';
 
 interface CountryDialInfo {
@@ -255,100 +253,33 @@ export default function CheckoutPage() {
   }, [router, selectedCountry.name]);
 
   useEffect(() => {
-    const unsubscribers: (() => void)[] = [];
+    let cancelled = false;
 
-    // Bkash listener
-    const bkashUnsub = onSnapshot(
-      doc(db, 'admin_settings', 'bkash_payment'),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const settings = snapshot.data() as BkashSettings;
-          setBkashEnabled(settings.isEnabled ?? false);
-        } else {
-          setBkashEnabled(false);
-        }
-      },
-      (error) => {
-        console.error('Error listening to Bkash settings:', error);
-        setBkashEnabled(false);
-      }
-    );
-    unsubscribers.push(bkashUnsub);
+    const loadPaymentGateways = async () => {
+      try {
+        const [bkashSnap, sslSnap, codSnap, stripeSnap, paypalSnap] = await Promise.all([
+          getDoc(doc(db, 'admin_settings', 'bkash_payment')),
+          getDoc(doc(db, 'admin_settings', 'sslcommerz_payment')),
+          getDoc(doc(db, 'admin_settings', 'cod_payment')),
+          getDoc(doc(db, 'admin_settings', 'stripe_payment')),
+          getDoc(doc(db, 'admin_settings', 'paypal_payment')),
+        ]);
+        if (cancelled) return;
 
-    // SSLCommerz listener
-    const sslUnsub = onSnapshot(
-      doc(db, 'admin_settings', 'sslcommerz_payment'),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const settings = snapshot.data() as SSLCommerzSettings;
-          setSslCommerzEnabled(settings.isEnabled ?? false);
-        } else {
-          setSslCommerzEnabled(false);
-        }
-      },
-      (error) => {
-        console.error('Error listening to SSL settings:', error);
-        setSslCommerzEnabled(false);
+        setBkashEnabled(bkashSnap.exists() ? Boolean((bkashSnap.data() as BkashSettings).isEnabled) : false);
+        setSslCommerzEnabled(sslSnap.exists() ? Boolean((sslSnap.data() as SSLCommerzSettings).isEnabled) : false);
+        setCodEnabled(codSnap.exists() ? ((codSnap.data() as CODSettings).isEnabled ?? true) : true);
+        setStripeEnabled(stripeSnap.exists() ? Boolean((stripeSnap.data() as StripeSettings).isEnabled) : false);
+        setPaypalEnabled(paypalSnap.exists() ? Boolean((paypalSnap.data() as PayPalSettings).isEnabled) : false);
+      } catch (error) {
+        console.error('Error loading payment gateway status:', error);
       }
-    );
-    unsubscribers.push(sslUnsub);
+    };
 
-    // COD listener
-    const codUnsub = onSnapshot(
-      doc(db, 'admin_settings', 'cod_payment'),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const settings = snapshot.data() as CODSettings;
-          setCodEnabled(settings.isEnabled ?? true);
-        } else {
-          setCodEnabled(true);
-        }
-      },
-      (error) => {
-        console.error('Error listening to COD settings:', error);
-        setCodEnabled(true);
-      }
-    );
-    unsubscribers.push(codUnsub);
-
-    // Stripe listener
-    const stripeUnsub = onSnapshot(
-      doc(db, 'admin_settings', 'stripe_payment'),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const settings = snapshot.data() as StripeSettings;
-          setStripeEnabled(settings.isEnabled ?? false);
-        } else {
-          setStripeEnabled(false);
-        }
-      },
-      (error) => {
-        console.error('Error listening to Stripe settings:', error);
-        setStripeEnabled(false);
-      }
-    );
-    unsubscribers.push(stripeUnsub);
-
-    // PayPal listener
-    const paypalUnsub = onSnapshot(
-      doc(db, 'admin_settings', 'paypal_payment'),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const settings = snapshot.data() as PayPalSettings;
-          setPaypalEnabled(settings.isEnabled ?? false);
-        } else {
-          setPaypalEnabled(false);
-        }
-      },
-      (error) => {
-        console.error('Error listening to PayPal settings:', error);
-        setPaypalEnabled(false);
-      }
-    );
-    unsubscribers.push(paypalUnsub);
+    loadPaymentGateways();
 
     return () => {
-      unsubscribers.forEach(unsub => unsub());
+      cancelled = true;
     };
   }, []);
 
@@ -550,68 +481,52 @@ export default function CheckoutPage() {
     }
   };
 
+  const buildCheckoutPayload = (phoneToUse: string) => ({
+    items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })),
+    shippingMethodId: selectedMethod?.id,
+    couponCode: appliedCoupon?.code || undefined,
+    customerName: `${shippingAddress.firstName} ${shippingAddress.lastName}`.trim() || user?.displayName || 'Customer',
+    customerAvatar: user?.photoURL || '',
+    notes: orderNotes.trim() || undefined,
+    shippingAddress: {
+      firstName: shippingAddress.firstName,
+      lastName: shippingAddress.lastName,
+      email: user?.email || '',
+      street: shippingAddress.address,
+      city: shippingAddress.city,
+      state: shippingAddress.state || 'Dhaka',
+      zipCode: shippingAddress.zipCode,
+      country: selectedCountry.name || shippingAddress.country || 'Bangladesh',
+      phone: phoneToUse || 'N/A',
+    },
+  });
+
   const handleSSLCommerzPayment = async (phoneToUse: string) => {
     setIsLoading(true);
     try {
-      const orderId = doc(collection(db, 'orders')).id;
-      const orderNumber = `ORD-${Math.floor(100000 + Math.random() * 900000)}`;
-
-      const customerData = {
-        name: `${shippingAddress.firstName} ${shippingAddress.lastName}`.trim(),
-        email: user?.email || '',
-        phone: phoneToUse || 'N/A',
-        uid: user?.uid,
-      };
-
-      const finalShippingAddress = {
-        ...shippingAddress,
-        phone: phoneToUse,
-        country: selectedCountry.name
-      };
-
-      const pendingOrder = {
-        orderId,
-        orderNumber,
-        customerData,
-        shippingAddress: finalShippingAddress,
-        notes: orderNotes,
-        cart,
-        total,
-      };
-      sessionStorage.setItem('pendingOrder', JSON.stringify(pendingOrder));
-
+      const headers = await getAuthHeaders();
       const response = await fetch('/api/sslcommerz/init-payment', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          amount: total,
-          tranId: orderId,
-          customerData,
-          shippingAddress: finalShippingAddress,
-          cart,
-        }),
+        headers,
+        body: JSON.stringify(buildCheckoutPayload(phoneToUse)),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to initiate SSLCommerz payment');
-      }
-
       const data = await response.json();
-
-      if (data.status === 'SUCCESS' && data.GatewayPageURL) {
-        window.location.href = data.GatewayPageURL;
-      } else {
-        throw new Error('Invalid SSLCommerz response');
+      if (!response.ok || data.status !== 'SUCCESS' || !data.GatewayPageURL) {
+        throw new Error(data.error || 'Failed to initiate SSLCommerz payment');
       }
 
-    } catch (error) {
+      sessionStorage.setItem(
+        'pendingOrder',
+        JSON.stringify({ orderId: data.orderId, orderNumber: data.orderNumber })
+      );
+      window.location.href = data.GatewayPageURL;
+    } catch (error: any) {
       console.error('SSLCommerz payment error:', error);
       toast({
         variant: 'destructive',
         title: 'Payment Error',
-        description: 'Failed to initiate payment. Please try again.',
+        description: error?.message || 'Failed to initiate payment. Please try again.',
       });
       setIsLoading(false);
     }
@@ -619,75 +534,34 @@ export default function CheckoutPage() {
 
   const handleBkashPayment = async (phoneToUse: string) => {
     setIsLoading(true);
-
     try {
-      const customerRef = doc(db, 'customers', user!.uid);
-      const customerSnap = await getDoc(customerRef);
-
-      if (!customerSnap.exists()) {
-        throw new Error("Customer data not found.");
-      }
-
-      const customerData = customerSnap.data() as Customer;
-
-      const tokenResponse = await fetch('/api/bkash/grant-token', {
-        method: 'POST',
-      });
-
-      if (!tokenResponse.ok) {
-        throw new Error('Failed to get Bkash token');
-      }
-
-      const { token } = await tokenResponse.json();
-
-      const newOrderRef = doc(collection(db, 'orders'));
-      const orderId = newOrderRef.id;
-      const orderNumber = `ORD-${Math.floor(Math.random() * 900000) + 100000}`;
-
+      const headers = await getAuthHeaders();
       const paymentResponse = await fetch('/api/bkash/create-payment', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          amount: total,
-          orderId: orderNumber,
-          token,
-        }),
+        headers,
+        body: JSON.stringify(buildCheckoutPayload(phoneToUse)),
       });
 
-      if (!paymentResponse.ok) {
-        throw new Error('Failed to create Bkash payment');
+      const paymentData = await paymentResponse.json();
+      if (!paymentResponse.ok || !paymentData.bkashURL) {
+        throw new Error(paymentData.error || 'Failed to create bKash payment');
       }
 
-      const paymentData = await paymentResponse.json();
-
-      const finalShippingAddress = {
-        ...shippingAddress,
-        phone: phoneToUse,
-        country: selectedCountry.name
-      };
-
-      sessionStorage.setItem('pendingOrder', JSON.stringify({
-        orderId,
-        orderNumber,
-        customerData,
-        shippingAddress: finalShippingAddress,
-        notes: orderNotes,
-        cart,
-        total,
-        paymentData,
-        token,
-      }));
-
+      sessionStorage.setItem(
+        'pendingOrder',
+        JSON.stringify({
+          orderId: paymentData.orderId,
+          orderNumber: paymentData.orderNumber,
+          paymentID: paymentData.paymentID,
+        })
+      );
       window.location.href = paymentData.bkashURL;
-
-    } catch (error) {
-      console.error("Failed to initiate Bkash payment:", error);
+    } catch (error: any) {
+      console.error('Failed to initiate bKash payment:', error);
       toast({
         variant: 'destructive',
         title: 'Payment Failed',
-        description: 'There was a problem initiating Bkash payment. Please try again.',
+        description: error?.message || 'There was a problem initiating bKash payment. Please try again.',
       });
       setIsLoading(false);
     }
@@ -695,108 +569,29 @@ export default function CheckoutPage() {
 
   const handleCODPayment = async (phoneToUse: string) => {
     setIsLoading(true);
-
     try {
-      const customerRef = doc(db, 'customers', user!.uid);
-      const customerSnap = await getDoc(customerRef);
-
-      let customerName = user!.displayName || 'N/A';
-      let customerAvatar = user!.photoURL || `https://placehold.co/40x40.png?text=${customerName.charAt(0)}`;
-
-      if (customerSnap.exists()) {
-        const customerData = customerSnap.data() as Customer;
-        customerName = customerData.name || customerName;
-        customerAvatar = customerData.avatar || customerAvatar;
-      }
-
-      const newOrderRef = doc(collection(db, 'orders'));
-      const orderId = newOrderRef.id;
-      const uniqueTrxId = generateTransactionId('cod');
-
-      const newOrder: Order = {
-        id: orderId,
-        userId: user!.uid,
-        customerEmail: user!.email ?? '',
-        orderNumber: `ORD-${Math.floor(Math.random() * 900000) + 100000}`,
-        date: new Date().toISOString(),
-        customerName,
-        customerAvatar,
-        status: 'Pending',
-        total: total,
-        currency: currency,
-        couponCode: appliedCoupon?.code || undefined,
-        couponDiscount: couponDiscount > 0 ? couponDiscount : undefined,
-        shippingMethod: selectedMethod ? {
-          id: selectedMethod.id,
-          title: selectedMethod.title,
-          cost: selectedMethod.cost,
-        } : {
-          id: 'flat_rate',
-          title: 'Flat Rate',
-          cost: shipping,
-        },
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        paymentDetails: {
-          method: 'cod',
-          status: 'pending',
-          transactionId: uniqueTrxId,
-          trxID: uniqueTrxId,
-          amount: total,
-          currency: (typeof currency === 'string' ? currency : 'BDT'),
-          createdAt: new Date().toISOString(),
-        },
-        shippingAddress: {
-          street: shippingAddress.address,
-          city: shippingAddress.city,
-          state: shippingAddress.state || 'Dhaka',
-          zipCode: shippingAddress.zipCode,
-          country: selectedCountry.name || shippingAddress.country || 'Bangladesh',
-          phone: phoneToUse || 'N/A',
-        },
-        notes: orderNotes.trim() || undefined,
-        items: cart.map(item => ({
-          productId: item.id,
-          name: item.name,
-          image: item.images?.[0] || '',
-          quantity: item.quantity,
-          price: item.price,
-          productType: item.productType || 'Physical',
-          sku: item.sku,
-          downloadUrl: item.downloadUrl,
-          digitalProductNote: item.digitalProductNote,
-          permalink: item.permalink,
-        })),
-      };
-
-      await setDoc(newOrderRef, newOrder);
-
-      // Trigger Order Placed notifications (Email, WhatsApp, SMS based on Admin event matrix)
-      fetch('/api/notifications/send', {
+      const headers = await getAuthHeaders();
+      const response = await fetch('/api/orders/create', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event: 'order_placed', order: newOrder }),
-      }).catch(console.error);
+        headers,
+        body: JSON.stringify(buildCheckoutPayload(phoneToUse)),
+      });
 
-      if (appliedCoupon?.code) {
-        fetch('/api/coupons/validate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: appliedCoupon.code, subtotal, apply: true }),
-        }).catch(console.error);
+      const data = await response.json();
+      if (!response.ok || !data.success || !data.orderId) {
+        throw new Error(data.error || 'Failed to place order');
       }
+
       clearCart();
-
       setTimeout(() => {
-        router.push(`/checkout/thank-you?orderId=${orderId}`);
-      }, 500);
-
-    } catch (error) {
-      console.error("Failed to place COD order:", error);
+        router.push(`/checkout/thank-you?orderId=${data.orderId}`);
+      }, 300);
+    } catch (error: any) {
+      console.error('Failed to place COD order:', error);
       toast({
         variant: 'destructive',
         title: 'Order Failed',
-        description: 'There was a problem placing your order. Please try again.',
+        description: error?.message || 'There was a problem placing your order. Please try again.',
       });
       setIsLoading(false);
     }

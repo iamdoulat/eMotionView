@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { findOne, getMongoDb } from '@/lib/mongodb';
+import { getMongoDb } from '@/lib/mongodb';
 import { type Coupon } from '@/lib/placeholder-data';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { escapeRegex } from '@/lib/security';
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'coupons-validate', 20, 60_000);
+  if (limited) return limited;
+
   try {
     const body = await req.json();
-    const { code, subtotal, apply = false } = body;
+    const { code, subtotal } = body;
 
     if (!code || typeof code !== 'string') {
       return NextResponse.json(
@@ -17,10 +22,10 @@ export async function POST(req: NextRequest) {
     const cleanCode = code.trim().toUpperCase();
     const orderSubtotal = typeof subtotal === 'number' && !isNaN(subtotal) ? subtotal : 0;
 
-    // Search coupon by case-insensitive code
+    // Search coupon by escaped case-insensitive code
     const db = await getMongoDb();
     const couponDoc = await db.collection('coupons').findOne({
-      code: { $regex: new RegExp(`^${cleanCode}$`, 'i') }
+      code: { $regex: new RegExp(`^${escapeRegex(cleanCode)}$`, 'i') }
     });
 
     if (!couponDoc) {
@@ -111,17 +116,6 @@ export async function POST(req: NextRequest) {
 
     // Round to 2 decimal places
     calculatedDiscount = Math.round(calculatedDiscount * 100) / 100;
-
-    // 7. If apply=true, increment redemption count in database
-    if (apply) {
-      await db.collection('coupons').updateOne(
-        { _id: couponDoc._id },
-        { 
-          $inc: { usedCount: 1 },
-          $set: { updatedAt: new Date().toISOString() }
-        }
-      );
-    }
 
     const discountSummary = coupon.discountType === 'percentage'
       ? `${coupon.discountAmount}% OFF${coupon.maxDiscount ? ` (capped at ৳${coupon.maxDiscount})` : ''}`

@@ -1,101 +1,114 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { doc, getDoc } from '@/lib/db';
-import type { SSLCommerzSettings } from '@/lib/placeholder-data';
-const SSLCommerzPayment = require('sslcommerz-lts');
+import { getAuthenticatedUser } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { computeAuthoritativeOrder, generateServerOrderIds } from '@/lib/order-server';
+import {
+  getDecryptedSslcommerzConfig,
+  initSslcommerzSession,
+  normalizeCheckoutInput,
+  resolveSiteOrigin,
+  savePendingGatewayOrder,
+} from '@/lib/payment-gateways';
 
-export async function POST(request: NextRequest) {
-    try {
-        const body = await request.json();
-        const { amount, tranId, customerData, shippingAddress, cart } = body;
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-        if (!amount || !tranId) {
-            return NextResponse.json(
-                { error: 'Missing required fields: amount, tranId' },
-                { status: 400 }
-            );
-        }
+export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'sslcommerz-init', 10, 60_000);
+  if (limited) return limited;
 
-        // Fetch SSLCommerz settings from Firestore
-        const settingsRef = doc({} as any, 'admin_settings', 'sslcommerz_payment');
-        const settingsSnap = await getDoc(settingsRef);
-
-        if (!settingsSnap.exists()) {
-            return NextResponse.json(
-                { error: 'SSLCommerz settings not configured' },
-                { status: 400 }
-            );
-        }
-
-        const settings = settingsSnap.data() as SSLCommerzSettings;
-
-        if (!settings.isEnabled) {
-            return NextResponse.json(
-                { error: 'SSLCommerz payment is not enabled' },
-                { status: 400 }
-            );
-        }
-
-        // Prepare SSLCommerz payment data
-        const data = {
-            total_amount: amount,
-            currency: 'BDT',
-            tran_id: tranId,
-            success_url: `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/checkout/sslcommerz/success`,
-            fail_url: `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/checkout/sslcommerz/fail`,
-            cancel_url: `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/checkout/sslcommerz/cancel`,
-            ipn_url: `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/api/sslcommerz/ipn`,
-            shipping_method: 'Courier',
-            product_name: cart && cart.length > 0 ? cart[0].name : 'Products',
-            product_category: 'general',
-            product_profile: 'physical-goods',
-            cus_name: customerData.name || 'Customer',
-            cus_email: customerData.email || 'customer@example.com',
-            cus_add1: shippingAddress?.address || 'N/A',
-            cus_add2: shippingAddress?.city || 'N/A',
-            cus_city: shippingAddress?.city || 'Dhaka',
-            cus_state: shippingAddress?.state || 'Dhaka',
-            cus_postcode: shippingAddress?.zipCode || '1000',
-            cus_country: shippingAddress?.country || 'Bangladesh',
-            cus_phone: customerData.phone || '01700000000',
-            cus_fax: customerData.phone || '01700000000',
-            ship_name: customerData.name || 'Customer',
-            ship_add1: shippingAddress?.address || 'N/A',
-            ship_add2: shippingAddress?.city || 'N/A',
-            ship_city: shippingAddress?.city || 'Dhaka',
-            ship_state: shippingAddress?.state || 'Dhaka',
-            ship_postcode: shippingAddress?.zipCode || 1000,
-            ship_country: shippingAddress?.country || 'Bangladesh',
-        };
-
-        // Initialize SSLCommerz
-        const sslcz = new SSLCommerzPayment(
-            settings.storeId,
-            settings.storePassword,
-            !settings.isSandbox // is_live parameter
-        );
-
-        // Initialize payment
-        const apiResponse = await sslcz.init(data);
-
-        if (apiResponse.status === 'SUCCESS') {
-            return NextResponse.json({
-                GatewayPageURL: apiResponse.GatewayPageURL,
-                status: apiResponse.status,
-                sessionkey: apiResponse.sessionkey,
-                storeBanner: apiResponse.storeBanner,
-                storeLogo: apiResponse.storeLogo,
-            });
-        } else {
-            return NextResponse.json(
-                { error: 'Payment initialization failed', details: apiResponse },
-                { status: 400 }
-            );
-        }
-    } catch (error) {
-        console.error('SSLCommerz payment initialization error:', error);
-        return NextResponse.json(
-            { error: 'Internal server error' },
-            { status: 500 }
-        );
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
+
+    const cfg = await getDecryptedSslcommerzConfig();
+    if (!cfg || !cfg.isEnabled) {
+      return NextResponse.json({ error: 'SSLCommerz payment is not enabled.' }, { status: 400 });
+    }
+
+    const body = await req.json();
+    const input = normalizeCheckoutInput(body, user);
+    const computed = await computeAuthoritativeOrder({
+      items: input.items,
+      shippingMethodId: input.shippingMethodId,
+      couponCode: input.couponCode,
+    });
+
+    if (computed.total <= 0) {
+      return NextResponse.json({ error: 'Order total must be greater than 0.' }, { status: 400 });
+    }
+
+    const { orderId, orderNumber } = generateServerOrderIds();
+    const origin = resolveSiteOrigin(req);
+    const addr = input.shippingAddress!;
+
+    const apiResponse = await initSslcommerzSession(cfg, {
+      total_amount: computed.total.toFixed(2),
+      currency: 'BDT',
+      tran_id: orderNumber,
+      success_url: `${origin}/checkout/sslcommerz/success`,
+      fail_url: `${origin}/checkout/sslcommerz/fail`,
+      cancel_url: `${origin}/checkout/sslcommerz/cancel`,
+      ipn_url: `${origin}/api/sslcommerz/ipn`,
+      shipping_method: 'Courier',
+      num_of_item: computed.orderItems.length,
+      product_name: computed.orderItems.map((i) => i.name).join(', ').slice(0, 250) || 'eCommerce Order',
+      product_category: 'Electronics',
+      product_profile: 'physical-goods',
+      cus_name: input.customerName,
+      cus_email: input.customerEmail || user.email || 'customer@emotionview.com',
+      cus_add1: addr.street,
+      cus_add2: '',
+      cus_city: addr.city,
+      cus_state: addr.state || addr.city,
+      cus_postcode: addr.zipCode || '1000',
+      cus_country: addr.country || 'Bangladesh',
+      cus_phone: addr.phone || '',
+      cus_fax: addr.phone || '',
+      ship_name: input.customerName,
+      ship_add1: addr.street,
+      ship_add2: '',
+      ship_city: addr.city,
+      ship_state: addr.state || addr.city,
+      ship_postcode: addr.zipCode || '1000',
+      ship_country: addr.country || 'Bangladesh',
+      value_a: orderId,
+      value_b: user.uid,
+    });
+
+    await savePendingGatewayOrder({
+      _id: orderNumber,
+      gateway: 'sslcommerz',
+      orderId,
+      orderNumber,
+      userId: user.uid,
+      customerEmail: user.email || input.customerEmail || '',
+      customerName: input.customerName,
+      customerAvatar: input.customerAvatar,
+      currency: 'BDT',
+      shippingAddress: input.shippingAddress,
+      notes: input.notes,
+      computed,
+      expectedTotal: computed.total,
+      consumed: false,
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    });
+
+    return NextResponse.json({
+      status: 'SUCCESS',
+      GatewayPageURL: apiResponse.GatewayPageURL,
+      sessionkey: apiResponse.sessionkey,
+      orderId,
+      orderNumber,
+    });
+  } catch (error: any) {
+    console.error('SSLCommerz payment initialization error:', error);
+    return NextResponse.json(
+      { error: error?.message || 'Internal server error' },
+      { status: 400 }
+    );
+  }
 }

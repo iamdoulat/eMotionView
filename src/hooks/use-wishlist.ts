@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import type { Product } from '@/lib/placeholder-data';
+import { getAuthHeaders } from '@/lib/client-auth';
 import { useToast } from './use-toast';
 
 export function useWishlist() {
@@ -33,16 +34,19 @@ export function useWishlist() {
     const fetchWishlistIds = async () => {
       setIsLoading(true);
       try {
-        const res = await fetch(`/api/data/wishlists?id=${encodeURIComponent(user.uid)}`);
+        const headers = await getAuthHeaders();
+        const res = await fetch(`/api/data/wishlists/${encodeURIComponent(user.uid)}`, { headers });
         if (res.ok) {
           const data = await res.json();
           setWishlistProductIds(data.productIds || []);
-        } else {
+        } else if (res.status === 404) {
           await fetch('/api/data/wishlists', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({ _id: user.uid, productIds: [] }),
           });
+          setWishlistProductIds([]);
+        } else {
           setWishlistProductIds([]);
         }
       } catch {
@@ -63,11 +67,13 @@ export function useWishlist() {
 
     const fetchProducts = async () => {
       try {
-        const res = await fetch('/api/data/products');
-        const allProducts: (Product & { _id?: string })[] = await res.json();
-        const normalized = allProducts.map((p) => ({ ...p, id: p.id || p._id || '' }));
-        const filtered = normalized.filter(p => wishlistProductIds.includes(p.id));
-        setWishlistItems(filtered);
+        const idsToFetch = wishlistProductIds.slice(0, 50);
+        const filters = encodeURIComponent(JSON.stringify([{ field: '_id', op: 'in', value: idsToFetch }]));
+        const res = await fetch(`/api/data/products?filters=${filters}&maxLimit=${idsToFetch.length}`);
+        if (!res.ok) throw new Error('Failed to fetch wishlist products');
+        const matchedProducts: (Product & { _id?: string })[] = await res.json();
+        const normalized = matchedProducts.map((p) => ({ ...p, id: p.id || p._id || '' }));
+        setWishlistItems(normalized);
       } catch (error) {
         console.error("Error fetching wishlist products:", error);
         toast({
@@ -97,11 +103,13 @@ export function useWishlist() {
 
     const newIds = [...wishlistProductIds, product.id];
     try {
-      await fetch(`/api/data/wishlists/${user.uid}`, {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/data/wishlists/${encodeURIComponent(user.uid)}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ productIds: newIds }),
       });
+      if (!res.ok) throw new Error('Failed to update wishlist');
       setWishlistProductIds(newIds);
       setWishlistItems(prev => [...prev, product]);
       toast({
@@ -129,11 +137,13 @@ export function useWishlist() {
     }
     const newIds = wishlistProductIds.filter(id => id !== productId);
     try {
-      await fetch(`/api/data/wishlists/${user.uid}`, {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/data/wishlists/${encodeURIComponent(user.uid)}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ productIds: newIds }),
       });
+      if (!res.ok) throw new Error('Failed to update wishlist');
       setWishlistProductIds(newIds);
       setWishlistItems(prev => prev.filter(item => item.id !== productId));
       const removedProduct = wishlistItems.find(item => item.id === productId);

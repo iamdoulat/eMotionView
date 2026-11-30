@@ -54,17 +54,14 @@ export default function AdminDashboardPage() {
         const customersCollectionRef = collection(db, 'customers');
 
         const ordersQuery = query(ordersCollectionRef);
-        const deliveredOrdersQuery = query(ordersCollectionRef, where('status', '==', 'Delivered'));
         const recentSalesQuery = query(ordersCollectionRef, orderBy('date', 'desc'), limit(10));
 
         const [
           ordersSnapshot,
-          deliveredOrdersSnapshot,
           customersSnapshot,
           recentSalesSnapshot
         ] = await Promise.all([
           getDocs(ordersQuery),
-          getDocs(deliveredOrdersQuery),
           getDocs(customersCollectionRef),
           getDocs(recentSalesQuery)
         ]);
@@ -74,11 +71,9 @@ export default function AdminDashboardPage() {
         const visitorDoc = await getDoc(visitorDocRef);
 
         const allOrders = ordersSnapshot.docs.map(docToJSON) as Order[];
-        const deliveredOrders = deliveredOrdersSnapshot.docs.map(docToJSON) as Order[];
+        const deliveredOrders = allOrders.filter(o => o.status === 'Delivered');
 
         const totalCustomers = customersSnapshot.size;
-        console.log('Customers snapshot size:', totalCustomers);
-        console.log('Customers docs count:', customersSnapshot.docs.length);
 
         const nonCancelledOrders = allOrders.filter(o => o.status !== 'Cancelled');
 
@@ -94,8 +89,6 @@ export default function AdminDashboardPage() {
         const recentSales = recentSalesSnapshot.docs.map(doc => docToJSON(doc) as Order);
 
         const dailyVisitors = visitorDoc.exists() ? visitorDoc.data().count : 0;
-
-        console.log('Dashboard stats:', { totalRevenue, totalCustomers, totalSales, dailyVisitors });
 
         setStats({
           totalRevenue,

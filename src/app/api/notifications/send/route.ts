@@ -1,9 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dispatchOrderNotifications, type NotificationEventType } from '@/lib/notifications';
 import { type Order } from '@/lib/placeholder-data';
+import { requireAdmin } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'notifications-send', 30, 60_000);
+  if (limited) return limited;
+
   try {
+    const admin = await requireAdmin(req);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized. Admin privileges required.' },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const { event, order } = body as { event: NotificationEventType; order: Order };
 

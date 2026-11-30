@@ -293,7 +293,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
                   )}
 
                   {product.sku && (
-                    <span className="font-mono text-muted-foreground bg-muted px-2 py-0.5 rounded-md">
+                    <span className="text-muted-foreground bg-muted px-2 py-0.5 rounded-md font-medium">
                       SKU: <strong className="text-foreground">{product.sku}</strong>
                     </span>
                   )}
@@ -312,7 +312,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
               </div>
 
               {/* Title */}
-              <h1 className="mt-2.5 font-headline text-xl sm:text-2xl lg:text-[26px] font-bold text-foreground tracking-tight leading-snug">
+              <h1 className="mt-2.5 text-xl sm:text-2xl lg:text-[26px] font-bold text-foreground tracking-tight leading-snug">
                 {product.name}
               </h1>
 
@@ -350,7 +350,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
               {/* Compact Price Card */}
               <div className="mt-3.5 p-3.5 rounded-xl bg-primary/5 dark:bg-primary/10 border border-primary/20 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-baseline gap-2.5">
-                  <span className="text-2xl sm:text-3xl font-extrabold text-primary tracking-tight font-headline">
+                  <span className="text-2xl sm:text-3xl font-extrabold text-primary tracking-tight">
                     {formatPrice(product.price)}
                   </span>
                   {Boolean(product.originalPrice && product.originalPrice > product.price) && (
@@ -462,53 +462,59 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
             <div ref={mainBuyBoxRef} className="mt-5 pt-4 border-t border-border/80 space-y-3">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 {/* Quantity Pill Stepper */}
-                <div className="flex items-center justify-between sm:justify-start gap-2 bg-secondary/30 rounded-xl p-1 border border-border/80 shrink-0">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 rounded-lg cursor-pointer hover:bg-background"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    disabled={!canPurchase || quantity <= 1}
-                  >
-                    <Minus className="h-3.5 w-3.5" />
-                  </Button>
-                  <span className="w-10 text-center font-bold text-sm select-none font-mono">
-                    {quantity}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 rounded-lg cursor-pointer hover:bg-background"
-                    onClick={() => setQuantity((q) => Math.min(stockQuantity, q + 1))}
-                    disabled={!canPurchase || (isStockManaged && quantity >= product.stock)}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </Button>
+                <div className="flex items-center justify-between sm:justify-start gap-3">
+                  <span className="text-xs font-semibold text-muted-foreground sm:hidden">Quantity:</span>
+                  <div className="flex items-center gap-1 bg-secondary/30 rounded-xl p-1 border border-border/80 shrink-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 rounded-lg cursor-pointer hover:bg-background"
+                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                      disabled={!canPurchase || quantity <= 1}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </Button>
+                    <span className="w-9 text-center font-bold text-sm select-none">
+                      {quantity}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 rounded-lg cursor-pointer hover:bg-background"
+                      onClick={() => setQuantity((q) => Math.min(stockQuantity, q + 1))}
+                      disabled={!canPurchase || (isStockManaged && quantity >= product.stock)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
 
-                {/* Add To Cart Button */}
-                <Button
-                  size="lg"
-                  disabled={!canPurchase}
-                  onClick={handleAddToCart}
-                  className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2 rounded-xl"
-                >
-                  <ShoppingCart className="h-4 w-4" />
-                  <span>Add To Cart</span>
-                </Button>
+                {/* Side-by-Side Action Buttons for Mobile & Desktop */}
+                <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-1 sm:items-center sm:gap-3 min-w-0">
+                  {/* Add To Cart Button */}
+                  <Button
+                    size="lg"
+                    disabled={!canPurchase}
+                    onClick={handleAddToCart}
+                    className="w-full sm:flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm shadow-md active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 sm:px-4"
+                  >
+                    <ShoppingCart className="h-4 w-4 shrink-0" />
+                    <span className="truncate">Add To Cart</span>
+                  </Button>
 
-                {/* Buy Now Button */}
-                <Button
-                  size="lg"
-                  disabled={!canPurchase}
-                  onClick={handleBuyNow}
-                  className="flex-1 h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm shadow-md active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2 rounded-xl"
-                >
-                  <Zap className="h-4 w-4 fill-current" />
-                  <span>Buy Now</span>
-                </Button>
+                  {/* Buy Now Button */}
+                  <Button
+                    size="lg"
+                    disabled={!canPurchase}
+                    onClick={handleBuyNow}
+                    className="w-full sm:flex-1 h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs sm:text-sm shadow-md active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 sm:px-4"
+                  >
+                    <Zap className="h-4 w-4 fill-current shrink-0" />
+                    <span className="truncate">Buy Now</span>
+                  </Button>
+                </div>
               </div>
 
               {/* Quick Trust Badges Strip */}
@@ -558,14 +564,14 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
               </h4>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="font-medium text-primary">{product.brand}</span>
-                {product.sku && <span className="font-mono text-[11px] opacity-75">#{product.sku}</span>}
+                {product.sku && <span className="text-[11px] opacity-75">#{product.sku}</span>}
               </div>
             </div>
           </div>
 
           {/* Center-Left: Price Block (As highlighted in user diagram) */}
           <div className="flex items-baseline gap-2 pl-3 border-l border-border shrink-0">
-            <span className="text-xl lg:text-2xl font-bold font-headline text-primary tracking-tight">
+            <span className="text-xl lg:text-2xl font-bold text-primary tracking-tight">
               {formatPrice(product.price)}
             </span>
             {Boolean(product.originalPrice && product.originalPrice > product.price) && (
@@ -631,7 +637,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
-              <span className="w-7 text-center text-xs font-semibold font-mono">{quantity}</span>
+              <span className="w-7 text-center text-xs font-semibold">{quantity}</span>
               <button
                 type="button"
                 onClick={() => setQuantity((q) => Math.min(stockQuantity, q + 1))}

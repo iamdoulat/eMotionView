@@ -34,11 +34,13 @@ import { useEffect, useState } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { doc, getDoc, db } from '@/lib/db';
 import { useCurrency } from '@/hooks/use-currency';
+import { useAuth } from '@/hooks/use-auth';
 import { getOrderTransactionId } from '@/lib/trx-id';
 
 export function ThankYouClientPage() {
     const searchParams = useSearchParams();
     const orderId = searchParams.get('orderId');
+    const { isLoading: authLoading } = useAuth();
     const [order, setOrder] = useState<Order | null | undefined>(undefined);
     const [isLoading, setIsLoading] = useState(true);
     const [copied, setCopied] = useState(false);
@@ -46,6 +48,7 @@ export function ThankYouClientPage() {
     const { formatPrice } = useCurrency();
 
     useEffect(() => {
+        if (authLoading) return;
         if (!orderId) {
             setOrder(null);
             setIsLoading(false);
@@ -71,7 +74,7 @@ export function ThankYouClientPage() {
         };
 
         fetchOrder();
-    }, [orderId]);
+    }, [orderId, authLoading]);
 
     const handleCopyOrderId = (idToCopy: string) => {
         if (!idToCopy) return;

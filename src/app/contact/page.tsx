@@ -82,9 +82,10 @@ export default function ContactPage() {
   const [customSubject, setCustomSubject] = useState("");
   const [message, setMessage] = useState("");
 
-  // Math Captcha state (e.g. 5 + 4 = 9)
+  // Math Captcha state (signed server challenge)
   const [captchaNum1, setCaptchaNum1] = useState(5);
   const [captchaNum2, setCaptchaNum2] = useState(4);
+  const [challengeToken, setChallengeToken] = useState("");
   const [captchaUserAnswer, setCaptchaUserAnswer] = useState("");
   const [captchaError, setCaptchaError] = useState("");
 
@@ -93,19 +94,26 @@ export default function ContactPage() {
   const [isSubmittedSuccess, setIsSubmittedSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Function to randomize math challenge
-  const regenerateCaptcha = () => {
-    // Generate two random single-digit numbers between 2 and 9
-    const n1 = Math.floor(Math.random() * 8) + 2;
-    const n2 = Math.floor(Math.random() * 8) + 1;
-    setCaptchaNum1(n1);
-    setCaptchaNum2(n2);
+  // Function to request a fresh signed math challenge from the server
+  const regenerateCaptcha = async () => {
     setCaptchaUserAnswer("");
     setCaptchaError("");
+    try {
+      const res = await fetch("/api/contact/captcha", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setCaptchaNum1(Number(data.num1) || 5);
+        setCaptchaNum2(Number(data.num2) || 4);
+        setChallengeToken(String(data.challengeToken || ""));
+      }
+    } catch {
+      // Keep UI functional; user can retry refresh
+    }
   };
 
-  // Load store settings on mount
+  // Load store settings & initial signed captcha on mount
   useEffect(() => {
+    regenerateCaptcha();
     const fetchGeneralSettings = async () => {
       try {
         const docRef = doc({} as any, "settings", "general");
@@ -162,6 +170,11 @@ export default function ContactPage() {
       return;
     }
 
+    if (!challengeToken) {
+      setCaptchaError("Security challenge not ready. Please click refresh next to the math problem.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -177,7 +190,7 @@ export default function ContactPage() {
           subject: finalSubject,
           message: message.trim(),
           captchaAnswer: userAnswerNum,
-          captchaExpected: expectedAnswer,
+          challengeToken,
         }),
       });
 

@@ -2,6 +2,7 @@
 
 import { collection, getDocs, query, limit, doc, db } from '@/lib/db';
 import { findMany, deleteOne, insertOne } from '@/lib/mongodb';
+import { requireAdmin } from '@/lib/server-auth';
 import { 
     products, 
     staffUsers,
@@ -20,8 +21,13 @@ async function isCollectionEmpty(collectionName: string): Promise<boolean> {
 
 export async function seedDatabase() {
     try {
+        const admin = await requireAdmin();
+        if (!admin) {
+            return { error: 'Unauthorized. Admin privileges required.' };
+        }
+
         let seededCount = 0;
-        let messageLog = [];
+        const messageLog = [];
 
         if (await isCollectionEmpty('users')) {
             for (const user of staffUsers) {

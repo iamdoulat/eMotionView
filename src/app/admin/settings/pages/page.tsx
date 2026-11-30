@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
+import { sanitizeClientHtml } from '@/lib/security';
 import {
   Card,
   CardContent,
@@ -1403,7 +1404,7 @@ export default function MenuAndPagesPage() {
                       [&_strong]:font-semibold [&_strong]:text-black dark:[&_strong]:text-white
                       [&_a]:text-primary [&_a]:underline
                       [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5"
-                    dangerouslySetInnerHTML={{ __html: pageContent || '<p className="text-muted-foreground italic">No content yet.</p>' }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeClientHtml(pageContent || '<p class="text-muted-foreground italic">No content yet.</p>') }}
                   />
                 </div>
               ) : (

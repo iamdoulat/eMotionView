@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { getMongoDb } from '@/lib/mongodb';
+import { escapeHtml } from '@/lib/security';
 
 export type ContactEmailPayload = {
   name: string;
@@ -92,45 +93,45 @@ export async function sendContactNotificationEmail(
 <body>
   <div class="container">
     <div class="header">
-      <h1>${storeName}</h1>
+      <h1>${escapeHtml(storeName)}</h1>
       <p>New Contact Form Submission Notification</p>
     </div>
     <div class="body">
-      <span class="badge">Inquiry: ${payload.subject}</span>
+      <span class="badge">Inquiry: ${escapeHtml(payload.subject)}</span>
 
       <div class="field-row">
         <div class="field-label">Customer Name</div>
-        <div class="field-value">${payload.name}</div>
+        <div class="field-value">${escapeHtml(payload.name)}</div>
       </div>
 
       <div class="field-row">
         <div class="field-label">Email Address</div>
-        <div class="field-value"><a href="mailto:${payload.email}" style="color: #4f46e5; text-decoration: none;">${payload.email}</a></div>
+        <div class="field-value"><a href="mailto:${encodeURIComponent(payload.email)}" style="color: #4f46e5; text-decoration: none;">${escapeHtml(payload.email)}</a></div>
       </div>
 
       ${payload.phone ? `
       <div class="field-row">
         <div class="field-label">Phone Number</div>
-        <div class="field-value"><a href="tel:${payload.phone}" style="color: #0f172a; text-decoration: none;">${payload.phone}</a></div>
+        <div class="field-value"><a href="tel:${encodeURIComponent(payload.phone)}" style="color: #0f172a; text-decoration: none;">${escapeHtml(payload.phone)}</a></div>
       </div>` : ''}
 
       <div class="field-row">
         <div class="field-label">Subject</div>
-        <div class="field-value">${payload.subject}</div>
+        <div class="field-value">${escapeHtml(payload.subject)}</div>
       </div>
 
       <div class="field-label" style="margin-top: 20px;">Customer Message</div>
-      <div class="message-box">${payload.message}</div>
+      <div class="message-box">${escapeHtml(payload.message)}</div>
 
       <div class="button-container">
-        <a href="mailto:${payload.email}?subject=Re: ${encodeURIComponent(payload.subject)}" class="reply-btn">
-          Reply Directly to ${payload.name}
+        <a href="mailto:${encodeURIComponent(payload.email)}?subject=Re: ${encodeURIComponent(payload.subject)}" class="reply-btn">
+          Reply Directly to ${escapeHtml(payload.name)}
         </a>
       </div>
     </div>
     <div class="footer">
-      This notification was sent to <strong>${recipientEmail}</strong> as designated in ${storeName} General Settings.<br/>
-      Received on ${submittedTime} (BST).
+      This notification was sent to <strong>${escapeHtml(recipientEmail)}</strong> as designated in ${escapeHtml(storeName)} General Settings.<br/>
+      Received on ${escapeHtml(submittedTime)} (BST).
     </div>
   </div>
 </body>
@@ -166,11 +167,14 @@ Sent to designated admin address: ${recipientEmail}
         },
       });
 
+      const safeName = payload.name.replace(/[\r\n"]/g, '');
+      const safeEmail = payload.email.replace(/[\r\n]/g, '');
+      const safeSubject = payload.subject.replace(/[\r\n]/g, ' ');
       const info = await transporter.sendMail({
         from: smtpFrom,
         to: recipientEmail,
-        replyTo: `"${payload.name}" <${payload.email}>`,
-        subject: `[Contact Inquiry] ${payload.subject} - ${payload.name}`,
+        replyTo: `"${safeName}" <${safeEmail}>`,
+        subject: `[Contact Inquiry] ${safeSubject} - ${safeName}`,
         text: textContent,
         html: htmlContent,
       });

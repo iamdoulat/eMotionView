@@ -1,11 +1,13 @@
 import Script from 'next/script';
+import { isValidGtmId } from '@/lib/security';
 
 interface GoogleTagManagerProps {
     gtmId: string;
 }
 
 export function GoogleTagManager({ gtmId }: GoogleTagManagerProps) {
-    if (!gtmId) return null;
+    if (!gtmId || !isValidGtmId(gtmId)) return null;
+    const safeGtmId = gtmId.trim();
 
     return (
         <>
@@ -19,7 +21,7 @@ export function GoogleTagManager({ gtmId }: GoogleTagManagerProps) {
             new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
             j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
             'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-            })(window,document,'script','dataLayer','${gtmId}');
+            })(window,document,'script','dataLayer','${safeGtmId}');
           `,
                 }}
             />
@@ -27,7 +29,7 @@ export function GoogleTagManager({ gtmId }: GoogleTagManagerProps) {
             {/* Google Tag Manager Noscript */}
             <noscript>
                 <iframe
-                    src={`https://www.googletagmanager.com/ns.html?id=${gtmId}`}
+                    src={`https://www.googletagmanager.com/ns.html?id=${encodeURIComponent(safeGtmId)}`}
                     height="0"
                     width="0"
                     style={{ display: 'none', visibility: 'hidden' }}

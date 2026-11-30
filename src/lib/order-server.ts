@@ -1,0 +1,295 @@
+import 'server-only';
+import crypto from 'crypto';
+import { getMongoDb, normalizeMongoFilter } from '@/lib/mongodb';
+import { escapeRegex } from '@/lib/security';
+import { dispatchOrderNotifications } from '@/lib/notifications';
+import type { AuthenticatedUser } from '@/lib/server-auth';
+import type { Currency, Order, PaymentMethod } from '@/lib/placeholder-data';
+import { generateTransactionId } from '@/lib/trx-id';
+
+export interface RequestedCartItem {
+  productId: string;
+  quantity: number;
+}
+
+export interface ComputedOrderSummary {
+  orderItems: Order['items'];
+  subtotal: number;
+  shippingMethod: { id: string; title: string; cost: number };
+  shippingCost: number;
+  couponId?: any;
+  couponCode?: string;
+  couponDiscount: number;
+  total: number;
+}
+
+export async function computeAuthoritativeOrder(params: {
+  items: RequestedCartItem[];
+  shippingMethodId?: string;
+  couponCode?: string;
+}): Promise<ComputedOrderSummary> {
+  const { items, shippingMethodId, couponCode } = params;
+
+  if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+    throw new Error('Order must include between 1 and 50 line items.');
+  }
+
+  const db = await getMongoDb();
+  const orderItems: Order['items'] = [];
+  let subtotal = 0;
+
+  for (const rawItem of items) {
+    const productId = typeof rawItem?.productId === 'string' ? rawItem.productId.trim() : '';
+    const quantity = Math.floor(Number(rawItem?.quantity));
+    if (!productId || !Number.isFinite(quantity) || quantity < 1 || quantity > 100) {
+      throw new Error('Invalid product or quantity in cart.');
+    }
+
+    const filter = normalizeMongoFilter({ _id: productId } as any);
+    const product = await db.collection('products').findOne(filter);
+    if (!product) {
+      throw new Error(`Product not found: ${productId}`);
+    }
+
+    const manageStock = product.manageStock ?? true;
+    const availableStock = Number(product.stock ?? 0);
+    if (manageStock && availableStock < quantity) {
+      throw new Error(`Insufficient stock for "${product.name}". Only ${availableStock} remaining.`);
+    }
+
+    const unitPrice = Number(product.price);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      throw new Error(`Invalid catalog price for "${product.name}".`);
+    }
+
+    subtotal += unitPrice * quantity;
+    orderItems.push({
+      productId: product._id.toString(),
+      name: String(product.name || 'Product'),
+      image: Array.isArray(product.images) && product.images[0] ? String(product.images[0]) : '',
+      quantity,
+      price: unitPrice,
+      productType: product.productType || 'Physical',
+      sku: product.sku,
+      downloadUrl: product.downloadUrl,
+      digitalProductNote: product.digitalProductNote,
+      permalink: product.permalink,
+    });
+  }
+
+  subtotal = Math.round(subtotal * 100) / 100;
+
+  // Authoritative shipping method resolution
+  let shippingMethod = {
+    id: 'flat_rate',
+    title: 'Flat Rate',
+    cost: 5,
+  };
+  const shippingDoc = await db.collection('admin_settings').findOne({ _id: 'shipping' as any });
+  const methods: any[] = Array.isArray(shippingDoc?.methods) ? shippingDoc.methods : [];
+  const enabledMethods = methods.filter((m) => m?.isEnabled);
+
+  if (enabledMethods.length > 0) {
+    const requested = shippingMethodId
+      ? enabledMethods.find((m) => m.id === shippingMethodId)
+      : undefined;
+    const freeMethod = enabledMethods.find(
+      (m) => m.type === 'free_shipping' && subtotal >= Number(m.minOrderAmount || 0)
+    );
+    const chosen = requested
+      ? requested.type === 'free_shipping' && subtotal < Number(requested.minOrderAmount || 0)
+        ? enabledMethods.find((m) => m.type !== 'free_shipping') || enabledMethods[0]
+        : requested
+      : freeMethod || enabledMethods[0];
+
+    shippingMethod = {
+      id: String(chosen.id),
+      title: String(chosen.title || 'Standard Shipping'),
+      cost: Math.max(0, Number(chosen.cost || 0)),
+    };
+  }
+
+  const shippingCost = shippingMethod.cost;
+
+  // Authoritative coupon validation
+  let couponId: any = undefined;
+  let validCouponCode: string | undefined = undefined;
+  let couponDiscount = 0;
+
+  if (couponCode && typeof couponCode === 'string' && couponCode.trim()) {
+    const cleanCode = couponCode.trim().toUpperCase();
+    const couponDoc = await db.collection('coupons').findOne({
+      code: { $regex: new RegExp(`^${escapeRegex(cleanCode)}$`, 'i') },
+    });
+
+    if (!couponDoc) {
+      throw new Error(`Promo code "${cleanCode}" is invalid.`);
+    }
+    if (couponDoc.isActive === false) {
+      throw new Error(`Promo code "${cleanCode}" is currently disabled.`);
+    }
+
+    const now = new Date();
+    if (couponDoc.startDate && now < new Date(couponDoc.startDate)) {
+      throw new Error(`Promo code "${cleanCode}" is not active yet.`);
+    }
+    if (couponDoc.endDate && now > new Date(couponDoc.endDate)) {
+      throw new Error(`Promo code "${cleanCode}" has expired.`);
+    }
+
+    const usageLimit = couponDoc.usageLimit !== undefined && couponDoc.usageLimit !== null ? Number(couponDoc.usageLimit) : undefined;
+    const usedCount = Number(couponDoc.usedCount || 0);
+    if (usageLimit !== undefined && usedCount >= usageLimit) {
+      throw new Error(`Promo code "${cleanCode}" redemption limit has been reached.`);
+    }
+
+    const minSpend = couponDoc.minSpend !== undefined && couponDoc.minSpend !== null ? Number(couponDoc.minOrderAmount ?? couponDoc.minSpend) : undefined;
+    if (minSpend && subtotal < minSpend) {
+      throw new Error(`Minimum order of ৳${minSpend} required for promo code "${cleanCode}".`);
+    }
+
+    const discountAmount = Number(couponDoc.discountAmount || 0);
+    const maxDiscount = couponDoc.maxDiscount !== undefined && couponDoc.maxDiscount !== null ? Number(couponDoc.maxDiscount) : undefined;
+
+    if (couponDoc.discountType === 'percentage') {
+      couponDiscount = (subtotal * discountAmount) / 100;
+      if (maxDiscount && maxDiscount > 0 && couponDiscount > maxDiscount) {
+        couponDiscount = maxDiscount;
+      }
+    } else {
+      couponDiscount = Math.min(discountAmount, subtotal);
+    }
+
+    couponDiscount = Math.round(couponDiscount * 100) / 100;
+    couponId = couponDoc._id;
+    validCouponCode = String(couponDoc.code || cleanCode);
+  }
+
+  const total = Math.max(0, Math.round((subtotal - couponDiscount + shippingCost) * 100) / 100);
+
+  return {
+    orderItems,
+    subtotal,
+    shippingMethod,
+    shippingCost,
+    couponId,
+    couponCode: validCouponCode,
+    couponDiscount,
+    total,
+  };
+}
+
+export function generateServerOrderIds() {
+  const orderId = crypto.randomUUID();
+  const orderNumber = `ORD-${crypto.randomInt(100000, 999999)}`;
+  return { orderId, orderNumber };
+}
+
+export async function finalizeAndPersistOrder(params: {
+  orderId: string;
+  orderNumber: string;
+  user: AuthenticatedUser;
+  customerName: string;
+  customerAvatar: string;
+  currency: string;
+  shippingAddress: Order['shippingAddress'];
+  notes?: string;
+  paymentMethod: PaymentMethod;
+  paymentStatus: 'pending' | 'completed';
+  paymentDetails: Order['paymentDetails'];
+  computed: ComputedOrderSummary;
+}): Promise<Order> {
+  const db = await getMongoDb();
+  const {
+    orderId,
+    orderNumber,
+    user,
+    customerName,
+    customerAvatar,
+    currency,
+    shippingAddress,
+    notes,
+    paymentMethod,
+    paymentStatus,
+    paymentDetails,
+    computed,
+  } = params;
+
+  // Atomically consume coupon if one was applied (prevents race condition exceeding usageLimit)
+  if (computed.couponId) {
+    const couponRes = await db.collection('coupons').updateOne(
+      {
+        _id: computed.couponId,
+        $or: [
+          { usageLimit: { $exists: false } },
+          { usageLimit: null },
+          { $expr: { $lt: [{ $ifNull: ['$usedCount', 0] }, '$usageLimit'] } },
+        ],
+      } as any,
+      {
+        $inc: { usedCount: 1 },
+        $set: { updatedAt: new Date().toISOString() },
+      }
+    );
+    if (couponRes.matchedCount === 0) {
+      throw new Error('Coupon redemption limit was exceeded during checkout.');
+    }
+  }
+
+  // Atomically decrement stock for stock-managed products
+  for (const item of computed.orderItems) {
+    const filter = normalizeMongoFilter({ _id: item.productId } as any);
+    await db.collection('products').updateOne(
+      { ...filter, manageStock: { $ne: false }, stock: { $gte: item.quantity } } as any,
+      { $inc: { stock: -item.quantity } }
+    );
+  }
+
+  const finalTrxId =
+    paymentDetails?.trxID ||
+    paymentDetails?.transactionId ||
+    generateTransactionId(paymentMethod);
+
+  const newOrder: Order = {
+    id: orderId,
+    userId: user.uid,
+    customerEmail: user.email || '',
+    orderNumber,
+    date: new Date().toISOString(),
+    customerName: customerName.trim() || 'Customer',
+    customerAvatar,
+    status: 'Pending',
+    total: computed.total,
+    currency: (currency || 'BDT') as Currency,
+    ...(computed.couponCode ? { couponCode: computed.couponCode } : {}),
+    ...(computed.couponDiscount > 0 ? { couponDiscount: computed.couponDiscount } : {}),
+    shippingMethod: computed.shippingMethod,
+    paymentMethod,
+    paymentStatus,
+    paymentDetails: {
+      ...paymentDetails,
+      method: paymentMethod,
+      status: paymentStatus,
+      transactionId: finalTrxId,
+      trxID: finalTrxId,
+      amount: computed.total,
+      currency: (currency || 'BDT') as Currency,
+    },
+    shippingAddress,
+    ...(notes ? { notes: notes.slice(0, 500) } : {}),
+    items: computed.orderItems,
+  };
+
+  await db.collection('orders').replaceOne(
+    { _id: orderId as any },
+    { ...newOrder, _id: orderId as any },
+    { upsert: true }
+  );
+
+  // Dispatch server-side order placed notifications asynchronously
+  dispatchOrderNotifications({ event: 'order_placed', order: newOrder }).catch((err) => {
+    console.error('Order notification dispatch error:', err);
+  });
+
+  return newOrder;
+}

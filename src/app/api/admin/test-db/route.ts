@@ -1,24 +1,61 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MongoClient } from 'mongodb';
 import { requireAdmin } from '@/lib/server-auth';
+import { decryptSecret, isMaskedSecret } from '@/lib/crypto';
+import { getMongoDb } from '@/lib/mongodb';
 
 export async function POST(req: NextRequest) {
-    const adminUser = await requireAdmin(req);
-    if (!adminUser) {
-        return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  const adminUser = await requireAdmin(req);
+  if (!adminUser) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
+
+  let client: MongoClient | null = null;
+  try {
+    const body = await req.json();
+    let uri = typeof body?.uri === 'string' ? body.uri.trim() : '';
+    const dbName = typeof body?.db === 'string' ? body.db.trim() : '';
+
+    // Resolve existing stored/decrypted URI when client sends masked value
+    if (!uri || isMaskedSecret(uri)) {
+      try {
+        const curDb = await getMongoDb();
+        const saved = await curDb.collection('settings').findOne({ _id: 'database' } as any);
+        uri = decryptSecret(saved?.uri) || process.env.MONGODB_URI || '';
+      } catch {
+        uri = process.env.MONGODB_URI || '';
+      }
     }
-    try {
-        const { uri, db: dbName } = await req.json();
-        if (!uri) {
-            return NextResponse.json({ success: false, error: 'MongoDB URI is required' }, { status: 400 });
-        }
-        const client = new MongoClient(uri);
-        await client.connect();
-        const db = client.db(dbName || 'test');
-        await db.command({ ping: 1 });
-        await client.close();
-        return NextResponse.json({ success: true });
-    } catch (error: any) {
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+
+    if (!uri || (!uri.startsWith('mongodb://') && !uri.startsWith('mongodb+srv://'))) {
+      return NextResponse.json(
+        { success: false, error: 'A valid mongodb:// or mongodb+srv:// URI is required.' },
+        { status: 400 }
+      );
     }
+
+    // Block targeting cloud metadata endpoint
+    if (uri.includes('169.254.169.254') || uri.toLowerCase().includes('metadata.google.internal')) {
+      return NextResponse.json({ success: false, error: 'Disallowed target host.' }, { status: 400 });
+    }
+
+    client = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 5000,
+      connectTimeoutMS: 5000,
+    });
+    await client.connect();
+    const db = client.db(dbName || 'test');
+    await db.command({ ping: 1 });
+
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json(
+      { success: false, error: 'Database connection test failed. Verify URI and network access.' },
+      { status: 500 }
+    );
+  } finally {
+    if (client) {
+      await client.close().catch(() => {});
+    }
+  }
 }

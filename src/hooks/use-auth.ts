@@ -7,57 +7,45 @@ import { useHasMounted } from './use-has-mounted';
 
 export type UserRole = 'Admin' | 'Manager' | 'Staff' | 'Customer';
 
-export interface AuthUser extends FirebaseUser {
-    role?: UserRole;
-}
+export type AuthUser = FirebaseUser;
 
 export function useAuth() {
-    const [user, setUser] = useState<AuthUser | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const hasMounted = useHasMounted();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [role, setRole] = useState<UserRole | undefined>(undefined);
+  const [isLoading, setIsLoading] = useState(true);
+  const hasMounted = useHasMounted();
 
-    const fetchUserRole = async (firebaseUser: FirebaseUser): Promise<UserRole | undefined> => {
-        try {
-            const token = await firebaseUser.getIdToken();
-            const resMe = await fetch('/api/auth/me', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (resMe.ok) {
-                const data = await resMe.json();
-                if (data.role) return data.role;
-            }
-        } catch {}
+  const fetchUserRole = async (firebaseUser: FirebaseUser): Promise<UserRole | undefined> => {
+    try {
+      const token = await firebaseUser.getIdToken();
+      const resMe = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (resMe.ok) {
+        const data = await resMe.json();
+        if (data.role) return data.role as UserRole;
+      }
+    } catch {}
+    return undefined;
+  };
 
-        try {
-            const res = await fetch(`/api/data/users?id=${encodeURIComponent(firebaseUser.uid)}`);
-            if (res.ok) {
-                const data = await res.json();
-                if (data.role) return data.role;
-            }
-            const res2 = await fetch(`/api/data/customers?id=${encodeURIComponent(firebaseUser.uid)}`);
-            if (res2.ok) {
-                const data = await res2.json();
-                if (data.role) return data.role;
-            }
-        } catch {}
-        return undefined;
-    };
+  useEffect(() => {
+    if (!hasMounted) return;
 
-    useEffect(() => {
-        if (!hasMounted) return;
+    const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        const resolvedRole = await fetchUserRole(firebaseUser);
+        setUser(firebaseUser);
+        setRole(resolvedRole);
+      } else {
+        setUser(null);
+        setRole(undefined);
+      }
+      setIsLoading(false);
+    });
 
-        const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
-            if (firebaseUser) {
-                const role = await fetchUserRole(firebaseUser);
-                setUser({ ...firebaseUser, role });
-            } else {
-                setUser(null);
-            }
-            setIsLoading(false);
-        });
+    return () => unsubscribe();
+  }, [hasMounted]);
 
-        return () => unsubscribe();
-    }, [hasMounted]);
-
-    return { user, role: user?.role, isLoading: isLoading || !hasMounted };
+  return { user, role, isLoading: isLoading || !hasMounted };
 }

@@ -6,6 +6,7 @@ import { type Order } from '@/lib/placeholder-data';
 import { type InvoiceTemplateSettings, defaultInvoiceSettings } from '@/lib/invoice-settings';
 import { StoreInvoice } from '@/components/invoice/store-invoice';
 import { doc, getDoc, db } from '@/lib/db';
+import { useAuth } from '@/hooks/use-auth';
 import { Loader2, ArrowLeft, Home } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
@@ -13,11 +14,13 @@ import Link from 'next/link';
 export default function StandaloneInvoicePage() {
   const params = useParams<{ orderId: string }>();
   const orderId = params.orderId;
+  const { isLoading: authLoading } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [settings, setSettings] = useState<InvoiceTemplateSettings>(defaultInvoiceSettings);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!orderId) {
       setIsLoading(false);
       return;
@@ -48,7 +51,7 @@ export default function StandaloneInvoicePage() {
     };
 
     loadData();
-  }, [orderId]);
+  }, [orderId, authLoading]);
 
   if (isLoading) {
     return (

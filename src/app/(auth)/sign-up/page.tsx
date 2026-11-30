@@ -21,9 +21,13 @@ import { doc, setDoc, getDoc } from '@/lib/db';
 
 
 const formSchema = z.object({
-  name: z.string().min(1, { message: 'Name is required.' }),
+  name: z.string().min(1, { message: 'Name is required.' }).max(100),
   email: z.string().email({ message: 'Please enter a valid email address.' }),
-  password: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
+  password: z
+    .string()
+    .min(8, { message: 'Password must be at least 8 characters.' })
+    .regex(/[A-Za-z]/, { message: 'Password must include at least one letter.' })
+    .regex(/[0-9]/, { message: 'Password must include at least one number.' }),
 });
 
 export default function SignUpPage() {
@@ -166,8 +170,7 @@ export default function SignUpPage() {
             description = 'Pop-up was blocked. Please enable pop-ups and try again.';
             break;
           default:
-            console.error("Google Sign-In Error:", error);
-            description = `Google sign-in failed. (${(error as any).code || (error as any).message})`;
+            description = 'Google sign-in failed. Please try again.';
             break;
         }
       }

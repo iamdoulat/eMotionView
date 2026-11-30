@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
 import { findOne } from '@/lib/mongodb';
+import { decryptSecret } from '@/lib/crypto';
+import { assertSafePublicUrl } from '@/lib/security-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -100,8 +102,8 @@ export async function POST(req: NextRequest) {
         aiConfig = {
           aiEnabled: settingsDoc.aiEnabled ?? true,
           aiProviderName: settingsDoc.aiProviderName || providerData.name || 'OpenAI',
-          aiBaseUrl: settingsDoc.aiBaseUrl || providerData.baseUrl || 'https://manifest.uddoktasoft.com/v1',
-          aiApiKey: settingsDoc.aiApiKey || providerData.apiKey || '',
+          aiBaseUrl: decryptSecret(settingsDoc.aiBaseUrl || providerData.baseUrl || '') || 'https://manifest.uddoktasoft.com/v1',
+          aiApiKey: decryptSecret(settingsDoc.aiApiKey || providerData.apiKey || ''),
           aiDefaultModel: settingsDoc.aiDefaultModel || providerData.defaultModel || 'auto',
         };
       }
@@ -110,7 +112,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Build system prompt & user prompt
-    let systemPrompt = 'You are an expert eCommerce copywriter and SEO specialist for eMotionView, the biggest smart gadget and smartphone collection store in Bangladesh. You write compelling, engaging, modern, and high-converting product and category descriptions.';
+    const systemPrompt = 'You are an expert eCommerce copywriter and SEO specialist for eMotionView, the biggest smart gadget and smartphone collection store in Bangladesh. You write compelling, engaging, modern, and high-converting product and category descriptions.';
     let userPrompt = '';
 
     if (type === 'category-description') {
@@ -156,6 +158,7 @@ Strict length constraint: must be between 135 and 155 characters. No quotes. Inc
         const endpoint = cleanBaseUrl.endsWith('/chat/completions')
           ? cleanBaseUrl
           : `${cleanBaseUrl}/chat/completions`;
+        await assertSafePublicUrl(endpoint, { allowLocalhost: true });
 
         const headers: Record<string, string> = {
           'Content-Type': 'application/json',

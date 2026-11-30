@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Product, Category, Brand, Supplier } from "@/lib/placeholder-data";
 import { cn } from "@/lib/utils";
 import { uploadFile, getFileUrl, deleteFile } from "@/lib/r2";
+import { formatVideoEmbedUrl } from "@/lib/video-utils";
 
 // UI Components
 import { Input } from "@/components/ui/input";
@@ -61,7 +62,9 @@ import {
   Tag,
   DollarSign,
   Globe,
-  ClipboardCopy
+  ClipboardCopy,
+  Video,
+  Play
 } from "lucide-react";
 
 const productSchema = z.object({
@@ -98,6 +101,7 @@ const productSchema = z.object({
   productType: z.enum(["Physical", "Digital"]).default("Physical"),
   downloadUrl: z.string().url({ message: "Please enter a valid URL." }).optional().or(z.literal("")),
   digitalProductNote: z.string().optional(),
+  videoUrl: z.string().url({ message: "Please enter a valid URL." }).optional().or(z.literal("")),
   createdAt: z.string().optional(),
 });
 
@@ -196,6 +200,7 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
           productAttributes: product.productAttributes || [],
           downloadUrl: product.downloadUrl || "",
           digitalProductNote: product.digitalProductNote || "",
+          videoUrl: product.videoUrl || "",
         }
       : {
           name: "",
@@ -218,6 +223,7 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
           productType: "Physical",
           downloadUrl: "",
           digitalProductNote: "",
+          videoUrl: "",
         },
   });
 
@@ -261,6 +267,8 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
   const manageStock = watch("manageStock");
   const stockQuantity = watch("stock");
   const selectedCategories = watch("categories") || [];
+  const videoUrlValue = watch("videoUrl");
+  const videoPreviewEmbedUrl = useMemo(() => formatVideoEmbedUrl(videoUrlValue), [videoUrlValue]);
 
   // Auto-generate permalink when name changes (if locked)
   useEffect(() => {
@@ -565,6 +573,11 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
         }
       }
 
+      // Populate video link if available
+      if (p.videoUrl) {
+        setValue("videoUrl", p.videoUrl, { shouldValidate: true, shouldDirty: true });
+      }
+
       // Auto generate permalink
       if (p.name) {
         const generatedPermalink = p.name
@@ -664,6 +677,7 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
       features: (data.features || []).map((f) => f.value?.trim()).filter(Boolean),
       specifications: specObject,
       images: finalImageUrls.length > 0 ? finalImageUrls : ["https://placehold.co/600x600.png"],
+      videoUrl: data.videoUrl?.trim() || undefined,
       rating: product?.rating || 0,
       reviewCount: product?.reviewCount || 0,
       createdAt: product?.createdAt || new Date().toISOString(),
@@ -699,7 +713,7 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
       setActiveTab("basic");
     } else if (["price", "originalPrice", "stock", "manageStock"].includes(firstKey)) {
       setActiveTab("pricing");
-    } else if (["images"].includes(firstKey)) {
+    } else if (["images", "videoUrl"].includes(firstKey)) {
       setActiveTab("media");
     } else if (["features", "specifications", "warranty", "points"].includes(firstKey)) {
       setActiveTab("specs");
@@ -1428,6 +1442,94 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
                     })}
                   </div>
                 )}
+              </div>
+
+              {/* Product Video Showcase */}
+              <div className="p-5 rounded-xl border bg-card space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <Label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
+                      <Video className="h-4 w-4 text-primary" /> Product Video Showcase
+                      <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground ml-1">
+                        Optional
+                      </Badge>
+                    </Label>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Add an external video link (e.g. YouTube video, YouTube Shorts, Vimeo, etc.). When provided, this video will be featured in the dedicated Video Showcase tab on the product detail page.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <FormField
+                    control={control}
+                    name="videoUrl"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <div className="relative">
+                            <Input
+                              {...field}
+                              placeholder="e.g. https://www.youtube.com/watch?v=dQw4w9WgXcQ or https://youtu.be/..."
+                              className="pr-10 text-xs sm:text-sm font-mono h-10"
+                            />
+                            {field.value ? (
+                              <button
+                                type="button"
+                                onClick={() => field.onChange("")}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1 rounded-md"
+                                title="Clear video link"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  {/* Video Live Preview */}
+                  {videoPreviewEmbedUrl ? (
+                    <div className="mt-3 p-4 rounded-xl border bg-muted/20 space-y-2.5">
+                      <div className="flex items-center justify-between text-xs font-medium text-foreground">
+                        <span className="flex items-center gap-1.5 text-primary">
+                          <Play className="h-3.5 w-3.5 fill-primary" /> Live Video Preview
+                        </span>
+                        {videoUrlValue && /^https?:\/\//i.test(videoUrlValue) && (
+                          <a
+                            href={videoUrlValue}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1 text-muted-foreground hover:text-primary transition-colors text-[11px]"
+                          >
+                            Open external link <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+                      <div className="aspect-video max-w-xl mx-auto rounded-lg overflow-hidden border bg-black shadow-xs">
+                        <iframe
+                          className="w-full h-full"
+                          src={videoPreviewEmbedUrl}
+                          title="Product Video Preview"
+                          frameBorder="0"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      </div>
+                    </div>
+                  ) : videoUrlValue ? (
+                    <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      Could not extract video player. Please provide a valid YouTube or Vimeo link.
+                    </p>
+                  ) : (
+                    <p className="text-[11px] text-muted-foreground">
+                      Supported formats: YouTube standard links (<code className="text-[10px] bg-muted px-1 py-0.5 rounded">youtube.com/watch?v=...</code>), YouTube share links (<code className="text-[10px] bg-muted px-1 py-0.5 rounded">youtu.be/...</code>), Shorts, or Vimeo.
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           )}

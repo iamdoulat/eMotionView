@@ -1,65 +1,111 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getR2Client, getR2Config } from '@/lib/r2-server';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
+import { sanitizeR2Key } from '@/lib/security-server';
 
-const ALLOWED_ORIGINS = [
-    'http://localhost:3000',
-    'https://emotionview.vercel.app'
+const ALLOWED_ORIGINS = new Set([
+  'http://localhost:3000',
+  'https://emotionview.vercel.app',
+  'https://emotionview.com.bd',
+  'https://motionview.com.bd',
+]);
+
+if (process.env.NEXT_PUBLIC_BASE_URL) {
+  ALLOWED_ORIGINS.add(process.env.NEXT_PUBLIC_BASE_URL.replace(/\/+$/, ''));
+}
+
+const RESTRICTED_PREFIXES = ['private/', 'backups/', 'secrets/', 'invoices/'];
+
+const ACTIVE_SCRIPT_TYPES = [
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'text/javascript',
+  'application/javascript',
+  'application/xml',
+  'text/xml',
 ];
 
-function getCorsHeaders(req: NextRequest) {
-    const origin = req.headers.get('origin') || '';
-    const isAllowed = ALLOWED_ORIGINS.includes(origin);
+function getCorsHeaders(req: NextRequest): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
     return {
-        'Access-Control-Allow-Origin': isAllowed ? origin : ALLOWED_ORIGINS[0],
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-        'Access-Control-Allow-Headers': '*',
-        'Access-Control-Expose-Headers': 'ETag',
-        'Access-Control-Max-Age': '3600',
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Expose-Headers': 'ETag',
+      'Access-Control-Max-Age': '3600',
+      Vary: 'Origin',
     };
+  }
+  return {
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    Vary: 'Origin',
+  };
 }
 
 export async function OPTIONS(req: NextRequest) {
-    return new NextResponse(null, {
-        status: 204,
-        headers: getCorsHeaders(req),
-    });
+  return new NextResponse(null, {
+    status: 204,
+    headers: getCorsHeaders(req),
+  });
 }
 
 export async function GET(req: NextRequest) {
-    try {
-        const key = req.nextUrl.searchParams.get('key');
-        if (!key) {
-            return NextResponse.json({ success: false, error: 'key query parameter is required' }, { status: 400 });
-        }
-
-        const client = await getR2Client();
-        const config = await getR2Config();
-
-        const command = new GetObjectCommand({
-            Bucket: config.bucket,
-            Key: key,
-        });
-
-        const response = await client.send(command);
-
-        if (!response.Body) {
-            return NextResponse.json({ success: false, error: 'File not found' }, { status: 404 });
-        }
-
-        const stream = response.Body.transformToWebStream();
-
-        return new NextResponse(stream, {
-            status: 200,
-            headers: {
-                ...getCorsHeaders(req),
-                'Content-Type': response.ContentType || 'application/octet-stream',
-                'Cache-Control': 'public, max-age=31536000, immutable',
-                ...(response.ContentLength && { 'Content-Length': String(response.ContentLength) }),
-            },
-        });
-    } catch (error: any) {
-        console.error('R2 proxy error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  try {
+    const rawKey = req.nextUrl.searchParams.get('key');
+    if (!rawKey) {
+      return NextResponse.json({ success: false, error: 'key query parameter is required' }, { status: 400 });
     }
+
+    const safeKey = sanitizeR2Key(rawKey);
+    if (!safeKey) {
+      return NextResponse.json({ success: false, error: 'Invalid object key' }, { status: 400 });
+    }
+
+    const lowerKey = safeKey.toLowerCase();
+    if (RESTRICTED_PREFIXES.some((prefix) => lowerKey.startsWith(prefix))) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
+    const client = await getR2Client();
+    const config = await getR2Config();
+
+    const command = new GetObjectCommand({
+      Bucket: config.bucket,
+      Key: safeKey,
+    });
+
+    const response = await client.send(command);
+
+    if (!response.Body) {
+      return NextResponse.json({ success: false, error: 'File not found' }, { status: 404 });
+    }
+
+    const contentType = (response.ContentType || 'application/octet-stream').toLowerCase();
+    const isActiveContent =
+      ACTIVE_SCRIPT_TYPES.some((t) => contentType.includes(t)) ||
+      lowerKey.endsWith('.svg') ||
+      lowerKey.endsWith('.html') ||
+      lowerKey.endsWith('.htm');
+
+    const headers: Record<string, string> = {
+      ...getCorsHeaders(req),
+      'Content-Type': isActiveContent ? 'application/octet-stream' : response.ContentType || 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      ...(response.ContentLength ? { 'Content-Length': String(response.ContentLength) } : {}),
+    };
+
+    if (isActiveContent) {
+      headers['Content-Disposition'] = 'attachment';
+    }
+
+    const stream = response.Body.transformToWebStream();
+    return new NextResponse(stream, { status: 200, headers });
+  } catch (error) {
+    console.error('R2 proxy error:', error);
+    return NextResponse.json({ success: false, error: 'Unable to retrieve requested file' }, { status: 500 });
+  }
 }

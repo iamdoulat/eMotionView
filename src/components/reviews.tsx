@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
+import { getAuthHeaders } from '@/lib/client-auth';
 
 
 interface ReviewsProps {
@@ -65,11 +66,15 @@ export function Reviews({ reviews: approvedReviews, productId }: ReviewsProps) {
         status: 'pending'
       };
 
-      await fetch('/api/data/reviews', {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/data/reviews', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(newReview),
       });
+      if (!res.ok) {
+        throw new Error('Could not submit review.');
+      }
       
       setRating(0);
       setTitle('');

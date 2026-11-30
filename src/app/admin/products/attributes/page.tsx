@@ -358,7 +358,7 @@ export default function AttributesPage() {
   // Apply Quick Preset
   const handleApplyPreset = (presetName: string) => {
     let presetValues: string[] = [];
-    let presetHexMap: Record<string, string> = {};
+    const presetHexMap: Record<string, string> = {};
 
     if (presetName === "colors") {
       presetValues = PRESET_OPTIONS.colors.map((c) => c.name);

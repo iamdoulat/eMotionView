@@ -2,116 +2,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import { findMany, findOne, insertOne, updateOne, deleteOne } from '@/lib/mongodb';
 import { getAuthenticatedUser, isAdminRole, requireAdmin } from '@/lib/server-auth';
 import { triggerSitemapRegeneration } from '@/lib/sitemap-generator';
-
-const SITEMAP_COLLECTIONS = new Set(['products', 'categories', 'brands', 'pages']);
-
-const PUBLIC_READ_COLLECTIONS = new Set([
-  'products',
-  'categories',
-  'brands',
-  'suppliers',
-  'attributes',
-  'public_content',
-  'pages',
-  'reviews',
-  'settings',
-  'admin_settings',
-  'coupons',
-]);
-
-const SECRET_PAYMENT_FIELDS = new Set([
-  'appKey',
-  'appSecret',
-  'username',
-  'password',
-  'storeId',
-  'storePassword',
-  'secretKey',
-  'secret',
-  'googleClientSecret',
-  'facebookAppSecret',
-  'captchaSecretKey',
-]);
-
-function rewriteR2Value(item: any): any {
-  if (typeof item === 'string' && item.includes('.r2.cloudflarestorage.com')) {
-    try {
-      const urlObj = new URL(item);
-      const parts = urlObj.pathname.split('/').filter(Boolean);
-      if (urlObj.hostname.split('.').length <= 4) {
-        parts.shift();
-      }
-      const fileKey = decodeURIComponent(parts.join('/'));
-      return `/api/r2/proxy?key=${encodeURIComponent(fileKey)}`;
-    } catch {
-      return item;
-    }
-  }
-  if (Array.isArray(item)) return item.map(rewriteR2Value);
-  if (item && typeof item === 'object') {
-    const out: Record<string, any> = {};
-    for (const k of Object.keys(item)) {
-      out[k] = rewriteR2Value(item[k]);
-    }
-    return out;
-  }
-  return item;
-}
-
-function sanitizePublicDoc(collection: string, doc: any, isAdmin: boolean) {
-  if (!doc) return doc;
-  if (doc._id) {
-    const idStr =
-      typeof doc._id.toString === 'function' && doc._id.toString() !== '[object Object]'
-        ? doc._id.toString()
-        : doc._id.buffer
-        ? Object.values(doc._id.buffer)
-            .map((b: any) => Number(b).toString(16).padStart(2, '0'))
-            .join('')
-        : String(doc._id);
-    doc._id = idStr;
-    if (!doc.id) doc.id = idStr;
-  }
-  const rewritten = rewriteR2Value(doc);
-  if (isAdmin) return rewritten;
-
-  if (collection === 'admin_settings' || (collection === 'settings' && doc?._id === 'general')) {
-    const clean: Record<string, any> = {};
-    for (const [k, v] of Object.entries(rewritten)) {
-      if (!SECRET_PAYMENT_FIELDS.has(k)) clean[k] = v;
-    }
-    return clean;
-  }
-  return rewritten;
-}
-
-function buildMongoFilter(rawFilters: string | null): Record<string, any> {
-  const filter: Record<string, any> = {};
-  if (!rawFilters) return filter;
-  try {
-    const parsed = JSON.parse(rawFilters);
-    if (!Array.isArray(parsed)) return filter;
-    for (const f of parsed) {
-      if (!f || typeof f.field !== 'string') continue;
-      switch (f.op) {
-        case '==': filter[f.field] = f.value; break;
-        case '!=': filter[f.field] = { $ne: f.value }; break;
-        case '>': filter[f.field] = { $gt: f.value }; break;
-        case '>=': filter[f.field] = { $gte: f.value }; break;
-        case '<': filter[f.field] = { $lt: f.value }; break;
-        case '<=': filter[f.field] = { $lte: f.value }; break;
-        case 'in': filter[f.field] = { $in: f.value }; break;
-        case 'array-contains': filter[f.field] = { $in: [f.value] }; break;
-        case 'not-in': filter[f.field] = { $nin: f.value }; break;
-        default: filter[f.field] = f.value;
-      }
-    }
-  } catch {}
-  return filter;
-}
+import {
+  COLLECTION_NAME_RE,
+  PUBLIC_ADMIN_SETTINGS_IDS,
+  PUBLIC_COLLECTION_READS,
+  PUBLIC_SETTINGS_IDS,
+  SELF_SCOPED_COLLECTIONS,
+  SITEMAP_COLLECTIONS,
+  buildSafeMongoFilter,
+  prepareAdminWriteData,
+  sanitizeCustomerSelfUpdate,
+  sanitizeDocForResponse,
+  sanitizeReviewWrite,
+} from '@/lib/data-api-policy';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
   const { collection } = await params;
+  if (!COLLECTION_NAME_RE.test(collection)) {
+    return NextResponse.json({ error: 'Invalid collection' }, { status: 400 });
+  }
+
   const url = new URL(req.url);
   const id = url.searchParams.get('id');
   const field = url.searchParams.get('field');
@@ -119,44 +29,44 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ coll
   const rawFilters = url.searchParams.get('filters');
   const sortField = url.searchParams.get('sort');
   const sortDir = url.searchParams.get('dir') === 'desc' ? -1 : 1;
-  const limitCount = url.searchParams.get('limit') ? parseInt(url.searchParams.get('limit')!, 10) : undefined;
+  const rawLimit = url.searchParams.get('limit');
+  const parsedLimit = rawLimit ? parseInt(rawLimit, 10) : undefined;
 
   const user = await getAuthenticatedUser(req);
   const isAdmin = isAdminRole(user?.role);
 
-  if (!PUBLIC_READ_COLLECTIONS.has(collection)) {
-    if (!user) {
-      // Allow guest order receipt lookup by exact document id (for checkout thank-you confirmation)
-      const isGuestOrderLookup = collection === 'orders' && Boolean(id);
-      if (!isGuestOrderLookup) {
+  const isAllowedSingleSetting =
+    Boolean(id) &&
+    ((collection === 'settings' && PUBLIC_SETTINGS_IDS.has(id!)) ||
+      (collection === 'admin_settings' && PUBLIC_ADMIN_SETTINGS_IDS.has(id!)));
+
+  // Enforce strict Read Access Control Policy
+  if (!isAdmin) {
+    if (isAllowedSingleSetting) {
+      // Allowed single public config lookup (sanitized strictly per ID)
+    } else if (PUBLIC_COLLECTION_READS.has(collection)) {
+      // Allowed public catalog/content lookup
+    } else if (SELF_SCOPED_COLLECTIONS.has(collection)) {
+      if (!user) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
-    } else {
-      if (collection === 'analytics' && !isAdmin) {
+      if ((collection === 'users' || collection === 'customers' || collection === 'wishlists') && (!id || id !== user.uid)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      if ((collection === 'users' || collection === 'customers' || collection === 'wishlists') && !isAdmin) {
-        if (!id || id !== user.uid) {
-          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
-      }
+    } else {
+      // All other collections (notifications, notification_logs, mail_logs, contact_messages, suppliers, coupons, analytics, settings list, etc.)
+      return NextResponse.json({ error: user ? 'Forbidden' : 'Unauthorized' }, { status: user ? 403 : 401 });
     }
   }
 
   try {
     if (id) {
-      if (collection === 'settings' && (id === 'database' || id === 'storage') && !isAdmin) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-      }
       let doc = await findOne(collection, { _id: id } as any);
       if (!doc && (collection === 'users' || collection === 'customers')) {
         doc = await findOne(collection, { uid: id } as any);
-        if (!doc && user?.email && (id === user.uid || isAdmin)) {
+        if (!doc && user?.email && user.emailVerified && (id === user.uid || isAdmin)) {
           doc = await findOne(collection, {
-            $or: [
-              { email: user.email },
-              { email: user.email.toLowerCase() },
-            ],
+            $or: [{ email: user.email }, { email: user.email.toLowerCase() }],
           } as any);
         }
       }
@@ -166,7 +76,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ coll
           if (id === 'shipping') {
             return NextResponse.json({
               _id: 'shipping',
-              methods: [{ id: 'flat_rate', type: 'flat_rate', title: 'Flat Rate', cost: 5, isEnabled: true, description: 'Standard shipping' }],
+              methods: [
+                {
+                  id: 'flat_rate',
+                  type: 'flat_rate',
+                  title: 'Flat Rate',
+                  cost: 5,
+                  isEnabled: true,
+                  description: 'Standard shipping',
+                },
+              ],
             });
           }
           if (id === 'cod_payment') return NextResponse.json({ _id: 'cod_payment', isEnabled: true });
@@ -174,41 +93,58 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ coll
         }
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
       }
-      if (collection === 'orders' && !isAdmin && doc.userId !== user?.uid) {
+      if (collection === 'orders' && !isAdmin && (!user?.uid || doc.userId !== user.uid)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
-      return NextResponse.json(sanitizePublicDoc(collection, doc, isAdmin));
+
+      const sanitized = sanitizeDocForResponse(collection, doc, isAdmin);
+      if (!sanitized) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+      return NextResponse.json(sanitized);
     }
 
-    const filter = buildMongoFilter(rawFilters);
-    if (field && value !== null) {
+    const filter = buildSafeMongoFilter(rawFilters);
+    if (field && value !== null && /^[a-zA-Z0-9_.]{1,64}$/.test(field) && !field.startsWith('$')) {
       filter[field] = value;
     }
 
     if (collection === 'orders' && !isAdmin) {
       filter.userId = user!.uid;
     }
-    if (collection === 'reviews' && !isAdmin && !filter.status) {
+    if (collection === 'reviews' && !isAdmin) {
       filter.status = 'approved';
     }
-    if (collection === 'settings' && !isAdmin) {
-      filter._id = { $nin: ['database', 'storage'] };
-    }
+
+    const safeSortField = sortField && /^[a-zA-Z0-9_.]{1,64}$/.test(sortField) && !sortField.startsWith('$') ? sortField : undefined;
+    const maxAllowed = isAdmin ? 5000 : 500;
+    const safeLimit = parsedLimit && !Number.isNaN(parsedLimit) && parsedLimit > 0
+      ? Math.min(parsedLimit, maxAllowed)
+      : maxAllowed;
 
     const docs = await findMany(
       collection,
       filter as any,
-      sortField ? ({ [sortField]: sortDir } as any) : undefined,
-      limitCount
+      safeSortField ? ({ [safeSortField]: sortDir } as any) : undefined,
+      safeLimit
     );
-    return NextResponse.json(docs.map((d: any) => sanitizePublicDoc(collection, d, isAdmin)));
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+
+    return NextResponse.json(
+      docs
+        .map((d: any) => sanitizeDocForResponse(collection, d, isAdmin))
+        .filter((d: any) => d !== null)
+    );
+  } catch {
+    return NextResponse.json({ error: 'Database query failed' }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
   const { collection } = await params;
+  if (!COLLECTION_NAME_RE.test(collection)) {
+    return NextResponse.json({ error: 'Invalid collection' }, { status: 400 });
+  }
+
   const user = await getAuthenticatedUser(req);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -216,23 +152,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ col
   const isAdmin = isAdminRole(user.role);
 
   try {
-    const body = await req.json();
+    let body = await req.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
 
     if (!isAdmin) {
       if (collection === 'customers') {
-        body._id = user.uid;
-        body.uid = user.uid;
-        body.role = 'Customer';
+        const existing = await findOne('customers', { _id: user.uid } as any);
+        body = sanitizeCustomerSelfUpdate(body, user.uid, user.email, existing);
       } else if (collection === 'wishlists') {
-        body._id = user.uid;
-      } else if (collection === 'orders') {
-        body.userId = user.uid;
+        const productIds = Array.isArray(body.productIds)
+          ? body.productIds.filter((x: any) => typeof x === 'string').slice(0, 200)
+          : [];
+        body = { _id: user.uid, productIds };
       } else if (collection === 'reviews') {
-        body.userId = user.uid;
-        body.status = 'pending';
+        body = sanitizeReviewWrite(body, user.uid);
+        if (!body.productId || !body.title || !body.comment) {
+          return NextResponse.json({ error: 'productId, title, and comment are required' }, { status: 400 });
+        }
       } else {
+        // Orders MUST be created through /api/orders/create or payment gateway execution endpoints!
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
+    } else {
+      const targetId = String(body._id || body.id || '');
+      const existing = targetId ? await findOne(collection, { _id: targetId } as any) : null;
+      body = prepareAdminWriteData(collection, targetId, body, existing);
     }
 
     const id = await insertOne(collection, body);
@@ -240,13 +186,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ col
       triggerSitemapRegeneration();
     }
     return NextResponse.json({ id }, { status: 201 });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to create record' }, { status: 500 });
   }
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
   const { collection } = await params;
+  if (!COLLECTION_NAME_RE.test(collection)) {
+    return NextResponse.json({ error: 'Invalid collection' }, { status: 400 });
+  }
+
   const user = await getAuthenticatedUser(req);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -255,33 +205,51 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
 
   try {
     const body = await req.json();
-    const { _id, ...data } = body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+    const { _id, ...rawData } = body;
     const url = new URL(req.url);
     const targetId = _id || url.searchParams.get('id');
-    if (!targetId) return NextResponse.json({ error: '_id is required' }, { status: 400 });
+    if (!targetId || typeof targetId !== 'string') {
+      return NextResponse.json({ error: '_id is required' }, { status: 400 });
+    }
+
+    let dataToSave = rawData;
 
     if (!isAdmin) {
-      if ((collection === 'customers' || collection === 'wishlists') && targetId === user.uid) {
-        if (collection === 'customers') {
-          delete data.role;
-        }
+      if (collection === 'customers' && targetId === user.uid) {
+        const existing = await findOne('customers', { _id: targetId } as any);
+        dataToSave = sanitizeCustomerSelfUpdate(rawData, user.uid, user.email, existing);
+      } else if (collection === 'wishlists' && targetId === user.uid) {
+        const productIds = Array.isArray(rawData.productIds)
+          ? rawData.productIds.filter((x: any) => typeof x === 'string').slice(0, 200)
+          : [];
+        dataToSave = { productIds };
       } else {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
+    } else {
+      const existing = await findOne(collection, { _id: targetId } as any);
+      dataToSave = prepareAdminWriteData(collection, targetId, rawData, existing);
     }
 
-    await updateOne(collection, { _id: targetId } as any, data, true);
+    await updateOne(collection, { _id: targetId } as any, dataToSave, true);
     if (SITEMAP_COLLECTIONS.has(collection)) {
       triggerSitemapRegeneration();
     }
     return NextResponse.json({ success: true });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to update record' }, { status: 500 });
   }
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ collection: string }> }) {
   const { collection } = await params;
+  if (!COLLECTION_NAME_RE.test(collection)) {
+    return NextResponse.json({ error: 'Invalid collection' }, { status: 400 });
+  }
+
   const adminUser = await requireAdmin(req);
   if (!adminUser) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -296,7 +264,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ c
       triggerSitemapRegeneration();
     }
     return NextResponse.json({ success: true });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to delete record' }, { status: 500 });
   }
 }

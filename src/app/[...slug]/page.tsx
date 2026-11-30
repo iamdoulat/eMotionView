@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { findOne } from '@/lib/mongodb';
+import { sanitizeServerHtml } from '@/lib/security-server';
 import { Breadcrumb } from '@/components/breadcrumb';
 
 const DEFAULT_STATIC_PAGES: Record<string, { title: string; defaultContent: string }> = {
@@ -155,7 +156,7 @@ export default async function CatchAllPage({
             [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ul]:my-3
             [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-2 [&_ol]:my-3
             [&_li]:leading-relaxed [&_li]:text-black dark:[&_li]:text-neutral-100"
-          dangerouslySetInnerHTML={{ __html: page.content }}
+          dangerouslySetInnerHTML={{ __html: sanitizeServerHtml(page.content) }}
         />
       </article>
     </div>

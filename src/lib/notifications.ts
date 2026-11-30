@@ -1,16 +1,31 @@
 import nodemailer from 'nodemailer';
 import { getMongoDb } from '@/lib/mongodb';
+import { decryptSecret } from '@/lib/crypto';
+import { escapeHtml } from '@/lib/security';
 import { 
   type NotificationSettings, 
-  defaultNotificationSettings 
+  type NotificationTemplates,
+  defaultNotificationSettings,
+  defaultNotificationTemplates
 } from '@/lib/notification-settings';
+import {
+  buildNotificationVariables,
+  renderTemplate,
+  wrapEmailInBrandedTemplate,
+  getRootSiteUrl,
+} from '@/lib/notification-templates';
 import { type Order } from '@/lib/placeholder-data';
 
 export type NotificationEventType = 
   | 'order_placed'
+  | 'order_pending'
+  | 'order_processing'
   | 'order_shipped'
   | 'order_delivered'
-  | 'order_cancelled';
+  | 'order_cancelled'
+  | 'new_account'
+  | 'password_reset'
+  | 'low_stock';
 
 export interface SendNotificationPayload {
   event: NotificationEventType;
@@ -24,25 +39,53 @@ export interface NotificationDispatchResult {
   sms: { attempted: boolean; success: boolean; message?: string };
 }
 
-// Helper to fetch notification settings from DB with fallback
+// Helper to fetch notification settings from DB with transparent secret decryption
 export async function getNotificationSettings(): Promise<NotificationSettings> {
   try {
     const db = await getMongoDb();
     const doc = await db.collection('admin_settings').findOne({ _id: 'notifications' as any });
     if (doc) {
-      return {
+      const merged = {
         ...defaultNotificationSettings,
         ...doc,
         smtp: { ...defaultNotificationSettings.smtp, ...(doc.smtp || {}) },
         whatsapp: { ...defaultNotificationSettings.whatsapp, ...(doc.whatsapp || {}) },
         sms: { ...defaultNotificationSettings.sms, ...(doc.sms || {}) },
         events: { ...defaultNotificationSettings.events, ...(doc.events || {}) },
+        templates: { ...defaultNotificationTemplates, ...(doc.templates || {}) },
       };
+      merged.smtp.pass = decryptSecret(merged.smtp.pass);
+      merged.whatsapp.apiKey = decryptSecret(merged.whatsapp.apiKey);
+      if (merged.whatsapp.accountSid) {
+        merged.whatsapp.accountSid = decryptSecret(merged.whatsapp.accountSid);
+      }
+      merged.sms.apiKey = decryptSecret(merged.sms.apiKey);
+      return merged;
     }
   } catch (err) {
     console.error('Failed to load notification settings from DB:', err);
   }
   return defaultNotificationSettings;
+}
+
+// Helper to fetch store branding info from general settings
+export async function getGeneralStoreSettings(): Promise<{ storeName: string; phone: string; email: string; canonicalUrl: string }> {
+  const fallback = { storeName: 'Online Store', phone: '09677460460', email: 'motionview22@gmail.com.bd', canonicalUrl: '' };
+  try {
+    const db = await getMongoDb();
+    const doc = await db.collection('settings').findOne({ _id: 'general' as any });
+    if (doc) {
+      return {
+        storeName: doc.storeName || doc.companyName || fallback.storeName,
+        phone: doc.phone || fallback.phone,
+        email: doc.email || fallback.email,
+        canonicalUrl: doc.canonicalUrl || fallback.canonicalUrl,
+      };
+    }
+  } catch (err) {
+    console.warn('Could not read general store settings:', err);
+  }
+  return fallback;
 }
 
 // 1. Send Email via configured SMTP
@@ -68,7 +111,7 @@ export async function sendSMTPEmail(
     });
 
     await transporter.sendMail({
-      from: `"${smtp.fromName || 'eMotionView'}" <${smtp.fromEmail || smtp.user}>`,
+      from: `"${smtp.fromName || 'Online Store'}" <${smtp.fromEmail || smtp.user}>`,
       to,
       replyTo: smtp.replyTo || smtp.fromEmail,
       subject,
@@ -238,86 +281,50 @@ export async function sendSMSNotification(
   }
 }
 
-// Format human-readable event message
-export function buildEventMessageText(event: NotificationEventType, order: Order, recipient: 'customer' | 'admin'): {
+// Helper to get template key from event
+function getTemplateKey(event: NotificationEventType): keyof NotificationTemplates {
+  switch (event) {
+    case 'order_placed': return 'orderPlaced';
+    case 'order_pending': return 'orderPending';
+    case 'order_processing': return 'orderProcessing';
+    case 'order_shipped': return 'orderShipped';
+    case 'order_delivered': return 'orderDelivered';
+    case 'order_cancelled': return 'orderCancelled';
+    case 'new_account': return 'newAccount';
+    case 'password_reset': return 'passwordReset';
+    case 'low_stock': return 'lowStock';
+    default: return 'orderPlaced';
+  }
+}
+
+// Format human-readable event message using customizable templates
+export function buildEventMessageText(
+  event: NotificationEventType, 
+  order: Order, 
+  recipient: 'customer' | 'admin',
+  customTemplates?: NotificationTemplates,
+  storeSettings?: any
+): {
   subject: string;
   textBody: string;
   htmlBody: string;
 } {
-  const orderNum = order.orderNumber || order.id;
-  const customerName = order.customerName || 'Valued Customer';
-  const total = `৳${(order.total || 0).toLocaleString()}`;
-  const itemsText = order.items?.map(i => `• ${i.name} (x${i.quantity})`).join('\n') || 'Items';
-  const trackUrl = `https://motionview.com.bd/track-order?orderId=${encodeURIComponent(orderNum)}`;
+  const vars = buildNotificationVariables(order, storeSettings);
+  const templateKey = getTemplateKey(event);
+  const templateGroup = customTemplates?.[templateKey] || defaultNotificationTemplates[templateKey];
 
-  let title = '';
-  let customerIntro = '';
-
-  switch (event) {
-    case 'order_placed':
-      title = `Order Confirmed: #${orderNum}`;
-      customerIntro = `Thank you for your order! Your purchase of ${total} has been confirmed.`;
-      break;
-    case 'order_shipped':
-      title = `Order Shipped: #${orderNum}`;
-      customerIntro = `Great news! Your package for order #${orderNum} has been handed over to courier.`;
-      break;
-    case 'order_delivered':
-      title = `Order Delivered: #${orderNum}`;
-      customerIntro = `Your order #${orderNum} has been delivered. Thank you for shopping with eMotionView!`;
-      break;
-    case 'order_cancelled':
-      title = `Order Cancelled: #${orderNum}`;
-      customerIntro = `Your order #${orderNum} has been cancelled.`;
-      break;
-  }
-
-  // Plaintext for WhatsApp / SMS
+  // Subject and Bodies formatted with dynamic variable interpolation
+  const subject = renderTemplate(templateGroup.email.subject, vars);
+  const emailBodyContent = renderTemplate(templateGroup.email.body, vars);
+  const htmlBody = wrapEmailInBrandedTemplate(subject, emailBodyContent, vars);
   const textBody = recipient === 'admin'
-    ? `🚨 *[eMotionView Admin Alert]*\nEvent: *${event.replace('_', ' ').toUpperCase()}*\nOrder: *#${orderNum}*\nCustomer: ${customerName}\nPhone: ${order.shippingAddress?.phone || 'N/A'}\nTotal: *${total}* (${order.paymentMethod?.toUpperCase()})\n\nItems:\n${itemsText}`
-    : `🛍️ *${title}*\nHello *${customerName}*,\n${customerIntro}\n\n💵 *Total:* ${total} (${order.paymentMethod?.toUpperCase() || 'COD'})\n📍 *Address:* ${order.shippingAddress?.street || ''}, ${order.shippingAddress?.city || ''}\n\n🔍 *Track Order:* ${trackUrl}\nHelpline: 09677460460`;
+    ? `🚨 *[${vars.storeName} Admin Alert]*\nEvent: *${event.replace('_', ' ').toUpperCase()}*\nOrder: *#${vars.orderNumber}*\nCustomer: ${vars.customerName}\nPhone: ${vars.customerPhone || 'N/A'}\nTotal: *${vars.totalAmount}* (${vars.paymentMethod})\n\nItems:\n${vars.itemsList}`
+    : renderTemplate(templateGroup.whatsapp.body, vars);
 
-  // Branded HTML email
-  const htmlBody = `
-    <!DOCTYPE html>
-    <html>
-    <head><meta charset="utf-8"></head>
-    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #1e293b;">
-      <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-        <div style="background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); padding: 32px 24px; text-align: center; color: white;">
-          <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">eMotionView</h1>
-          <p style="margin: 8px 0 0; font-size: 14px; opacity: 0.9;">Official Store Notification</p>
-        </div>
-        <div style="padding: 32px 24px;">
-          <h2 style="font-size: 20px; font-weight: 700; margin: 0 0 12px; color: #0f172a;">${title}</h2>
-          <p style="font-size: 14px; line-height: 1.6; color: #475569; margin: 0 0 24px;">
-            ${customerIntro}
-          </p>
-          <div style="background: #f1f5f9; border-radius: 12px; padding: 16px; margin-bottom: 24px;">
-            <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
-              <tr><td style="color: #64748b; padding-bottom: 6px;">Order Number:</td><td style="font-weight: 700; text-align: right; color: #0f172a;">#${orderNum}</td></tr>
-              <tr><td style="color: #64748b; padding-bottom: 6px;">Payment Method:</td><td style="font-weight: 700; text-align: right; color: #0f172a; text-transform: uppercase;">${order.paymentMethod || 'COD'}</td></tr>
-              <tr><td style="color: #64748b; padding-bottom: 6px;">Total Payable:</td><td style="font-weight: 800; font-size: 15px; text-align: right; color: #7c3aed;">${total}</td></tr>
-            </table>
-          </div>
-          <div style="text-align: center; margin: 32px 0 16px;">
-            <a href="${trackUrl}" style="display: inline-block; background: #7c3aed; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 12px 28px; border-radius: 10px;">
-              Track Order Status
-            </a>
-          </div>
-        </div>
-        <div style="background: #f8fafc; padding: 16px 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8;">
-          eMotionView • 10/25 Eastern Plaza, Hatirpool, Dhaka • Helpline: 09677460460
-        </div>
-      </div>
-    </body>
-    </html>
-  `;
-
-  return { subject: `[eMotionView] ${title}`, textBody, htmlBody };
+  return { subject: `[${vars.storeName}] ${subject}`, textBody, htmlBody };
 }
 
-// Master Dispatcher: Trigger notifications for an event based on Admin matrix settings
+// Master Dispatcher: Trigger notifications for an event based on Admin matrix settings and custom templates
 export async function dispatchOrderNotifications(payload: SendNotificationPayload): Promise<NotificationDispatchResult> {
   const { event, order } = payload;
   const settings = await getNotificationSettings();
@@ -334,9 +341,17 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
 
   // Determine channels for this event from matrix
   let channelConfig: any = null;
+  const templateKey = getTemplateKey(event);
+
   switch (event) {
     case 'order_placed':
       channelConfig = settings.events.orderPlaced;
+      break;
+    case 'order_pending':
+      channelConfig = settings.events.orderPending;
+      break;
+    case 'order_processing':
+      channelConfig = settings.events.orderProcessing;
       break;
     case 'order_shipped':
       channelConfig = settings.events.orderShipped;
@@ -347,17 +362,45 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
     case 'order_cancelled':
       channelConfig = settings.events.orderCancelled;
       break;
+    case 'new_account':
+      channelConfig = settings.events.newAccount;
+      break;
+    case 'password_reset':
+      channelConfig = settings.events.passwordReset;
+      break;
+    case 'low_stock':
+      channelConfig = settings.events.lowStock;
+      break;
   }
 
   if (!channelConfig) return result;
 
-  const customerMsg = buildEventMessageText(event, order, 'customer');
-  const adminMsg = buildEventMessageText(event, order, 'admin');
+  const generalStoreSettings = await getGeneralStoreSettings();
+  const vars = buildNotificationVariables(order, {
+    storeName: generalStoreSettings.storeName || settings.smtp?.fromName,
+    phone: generalStoreSettings.phone,
+    email: generalStoreSettings.email,
+    canonicalUrl: generalStoreSettings.canonicalUrl,
+  });
+  const templateGroup = settings.templates?.[templateKey] || defaultNotificationTemplates[templateKey];
+
+  const emailSubject = renderTemplate(templateGroup.email.subject, vars);
+  const emailHtml = wrapEmailInBrandedTemplate(emailSubject, renderTemplate(templateGroup.email.body, vars), vars);
+  const whatsappBody = renderTemplate(templateGroup.whatsapp.body, vars);
+  const smsBody = renderTemplate(templateGroup.sms.body, vars);
+
+  const adminEmailHtml = wrapEmailInBrandedTemplate(`[ADMIN ALERT] ${emailSubject}`, `
+    <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; margin-bottom: 16px;">
+      <strong style="color: #991b1b;">Store Admin Alert - Event: ${event.replace('_', ' ').toUpperCase()}</strong>
+    </div>
+    ${renderTemplate(templateGroup.email.body, vars)}
+  `, vars);
+  const adminWhatsAppBody = `🚨 *[${vars.storeName} Admin Alert]*\nEvent: *${event.replace('_', ' ').toUpperCase()}*\nOrder: *#${vars.orderNumber}*\nCustomer: ${vars.customerName}\nPhone: ${vars.customerPhone || 'N/A'}\nTotal: *${vars.totalAmount}* (${vars.paymentMethod})\n\nItems:\n${vars.itemsList}`;
 
   // 1. Customer Email
   if (channelConfig.customerEmail && customerEmail && settings.smtp.enabled) {
     result.email.attempted = true;
-    const res = await sendSMTPEmail(settings.smtp, customerEmail, customerMsg.subject, customerMsg.htmlBody);
+    const res = await sendSMTPEmail(settings.smtp, customerEmail, emailSubject, emailHtml);
     result.email.success = res.success;
     result.email.message = res.message;
   }
@@ -365,13 +408,13 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   // 2. Admin Email Alert
   if (channelConfig.adminEmail && adminEmail && settings.smtp.enabled) {
     result.email.attempted = true;
-    await sendSMTPEmail(settings.smtp, adminEmail, `[ADMIN ALERT] ${adminMsg.subject}`, adminMsg.htmlBody);
+    await sendSMTPEmail(settings.smtp, adminEmail, `[ADMIN ALERT] ${emailSubject}`, adminEmailHtml);
   }
 
   // 3. Customer WhatsApp
   if (channelConfig.customerWhatsApp && customerPhone && settings.whatsapp.enabled) {
     result.whatsapp.attempted = true;
-    const res = await sendWhatsAppMessage(settings.whatsapp, customerPhone, customerMsg.textBody);
+    const res = await sendWhatsAppMessage(settings.whatsapp, customerPhone, whatsappBody);
     result.whatsapp.success = res.success;
     result.whatsapp.message = res.message;
   }
@@ -379,16 +422,22 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   // 4. Admin WhatsApp Alert
   if (channelConfig.adminWhatsApp && adminPhone && settings.whatsapp.enabled) {
     result.whatsapp.attempted = true;
-    await sendWhatsAppMessage(settings.whatsapp, adminPhone, adminMsg.textBody);
+    await sendWhatsAppMessage(settings.whatsapp, adminPhone, adminWhatsAppBody);
   }
 
   // 5. Customer SMS
   if (channelConfig.customerSMS && customerPhone && settings.sms.enabled) {
     result.sms.attempted = true;
-    const shortSms = `eMotionView: Order #${order.orderNumber || order.id} ${event.replace('_', ' ')}. Total ৳${order.total}. Track: https://motionview.com.bd/track-order?orderId=${order.orderNumber || order.id}`;
-    const res = await sendSMSNotification(settings.sms, customerPhone, shortSms);
+    const res = await sendSMSNotification(settings.sms, customerPhone, smsBody);
     result.sms.success = res.success;
     result.sms.message = res.message;
+  }
+
+  // 6. Admin SMS Alert
+  if (channelConfig.adminSMS && (settings.events.adminSMSRecipient || adminPhone) && settings.sms.enabled) {
+    result.sms.attempted = true;
+    const adminSmsText = `${vars.storeName}: Alert! New order #${vars.orderNumber} (${event}). Total: ${vars.totalAmount}`;
+    await sendSMSNotification(settings.sms, settings.events.adminSMSRecipient || adminPhone, adminSmsText);
   }
 
   // Log to database
@@ -405,6 +454,98 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
     });
   } catch (err) {
     console.error('Failed to log notification dispatch:', err);
+  }
+
+  return result;
+}
+
+export interface LowStockNotificationPayload {
+  productName: string;
+  productBrand?: string;
+  productSku?: string;
+  remainingStock: number;
+  stockThreshold?: number;
+}
+
+export async function dispatchLowStockAlert(payload: LowStockNotificationPayload): Promise<NotificationDispatchResult> {
+  const settings = await getNotificationSettings();
+  const channelConfig = settings.events.lowStock || {
+    customerEmail: false,
+    customerWhatsApp: false,
+    customerSMS: false,
+    adminEmail: true,
+    adminWhatsApp: true,
+    adminSMS: true,
+  };
+  const generalStoreSettings = await getGeneralStoreSettings();
+  const rootUrl = getRootSiteUrl(generalStoreSettings);
+
+  const vars: Record<string, string> = {
+    productName: payload.productName,
+    productBrand: payload.productBrand || 'N/A',
+    productSku: payload.productSku || 'N/A',
+    remainingStock: String(payload.remainingStock),
+    stockThreshold: String(payload.stockThreshold ?? 5),
+    inventoryUrl: `${rootUrl}/admin/inventory`,
+    storeName: generalStoreSettings.storeName || settings.smtp?.fromName || 'Online Store',
+    storePhone: generalStoreSettings.phone || '09677460460',
+    storeEmail: generalStoreSettings.email || 'orders@motionview.com.bd',
+    year: String(new Date().getFullYear()),
+  };
+
+  const templateGroup = settings.templates?.lowStock || defaultNotificationTemplates.lowStock;
+  const emailSubject = renderTemplate(templateGroup.email.subject, vars);
+  const emailHtml = wrapEmailInBrandedTemplate(emailSubject, renderTemplate(templateGroup.email.body, vars), vars);
+  const whatsappBody = renderTemplate(templateGroup.whatsapp.body, vars);
+  const smsBody = renderTemplate(templateGroup.sms.body, vars);
+
+  const result: NotificationDispatchResult = {
+    email: { attempted: false, success: false },
+    whatsapp: { attempted: false, success: false },
+    sms: { attempted: false, success: false },
+  };
+
+  const adminEmail = settings.events.adminEmailRecipient;
+  const adminPhone = settings.events.adminWhatsAppRecipient;
+  const adminSMSPhone = settings.events.adminSMSRecipient || adminPhone;
+
+  // 1. Admin Email Alert
+  if (channelConfig.adminEmail && adminEmail && settings.smtp.enabled) {
+    result.email.attempted = true;
+    const res = await sendSMTPEmail(settings.smtp, adminEmail, emailSubject, emailHtml);
+    result.email.success = res.success;
+    result.email.message = res.message;
+  }
+
+  // 2. Admin WhatsApp Alert
+  if (channelConfig.adminWhatsApp && adminPhone && settings.whatsapp.enabled) {
+    result.whatsapp.attempted = true;
+    const res = await sendWhatsAppMessage(settings.whatsapp, adminPhone, whatsappBody);
+    result.whatsapp.success = res.success;
+    result.whatsapp.message = res.message;
+  }
+
+  // 3. Admin SMS Alert
+  if (channelConfig.adminSMS && adminSMSPhone && settings.sms.enabled) {
+    result.sms.attempted = true;
+    const res = await sendSMSNotification(settings.sms, adminSMSPhone, smsBody);
+    result.sms.success = res.success;
+    result.sms.message = res.message;
+  }
+
+  // Log to database
+  try {
+    const db = await getMongoDb();
+    await db.collection('notification_logs').insertOne({
+      event: 'low_stock',
+      productName: payload.productName,
+      productSku: payload.productSku,
+      remainingStock: payload.remainingStock,
+      timestamp: new Date().toISOString(),
+      result,
+    });
+  } catch (err) {
+    console.error('Failed to log low stock notification:', err);
   }
 
   return result;

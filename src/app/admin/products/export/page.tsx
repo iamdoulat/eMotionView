@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import Papa from "papaparse";
+import { sanitizeCsvCell } from "@/lib/security";
 import {
   type Product,
   type Category,
@@ -184,11 +185,11 @@ export default function BulkExportPage() {
             if (selectedColumns[col]) {
               const val = (p as any)[col];
               if (Array.isArray(val)) {
-                item[col] = val.join(", ");
+                item[col] = sanitizeCsvCell(val.join(", "));
               } else if (typeof val === "object" && val !== null) {
-                item[col] = JSON.stringify(val);
+                item[col] = sanitizeCsvCell(JSON.stringify(val));
               } else {
-                item[col] = val ?? "";
+                item[col] = sanitizeCsvCell(val ?? "");
               }
             }
           });

@@ -1,68 +1,42 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { doc, getDoc } from '@/lib/db';
-import type { BkashSettings } from '@/lib/placeholder-data';
+import { requireAdmin } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { getDecryptedBkashConfig, grantBkashToken } from '@/lib/payment-gateways';
 
-export async function POST(request: NextRequest) {
-    try {
-        // Fetch Bkash settings from Firestore
-        const settingsRef = doc({} as any, 'admin_settings', 'bkash_payment');
-        const settingsSnap = await getDoc(settingsRef);
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-        if (!settingsSnap.exists()) {
-            return NextResponse.json(
-                { error: 'Bkash settings not configured' },
-                { status: 400 }
-            );
-        }
+/**
+ * POST /api/bkash/grant-token
+ * Admin-only diagnostic endpoint; customer checkout obtains tokens strictly on the server.
+ */
+export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'bkash-grant-token', 15, 60_000);
+  if (limited) return limited;
 
-        const settings = settingsSnap.data() as BkashSettings;
-
-        if (!settings.isEnabled) {
-            return NextResponse.json(
-                { error: 'Bkash payment is not enabled' },
-                { status: 400 }
-            );
-        }
-
-        const baseURL = settings.isSandbox
-            ? 'https://tokenized.sandbox.bka.sh/v1.2.0-beta'
-            : 'https://tokenized.pay.bka.sh/v1.2.0-beta';
-
-        // Request grant token from Bkash
-        const response = await fetch(`${baseURL}/tokenized/checkout/token/grant`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                username: settings.username,
-                password: settings.password,
-            },
-            body: JSON.stringify({
-                app_key: settings.appKey,
-                app_secret: settings.appSecret,
-            }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            console.error('Bkash token grant failed:', data);
-            return NextResponse.json(
-                { error: 'Failed to obtain Bkash token', details: data },
-                { status: response.status }
-            );
-        }
-
-        return NextResponse.json({
-            token: data.id_token,
-            expiresIn: data.expires_in,
-            refreshToken: data.refresh_token,
-        });
-    } catch (error) {
-        console.error('Grant token error:', error);
-        return NextResponse.json(
-            { error: 'Internal server error' },
-            { status: 500 }
-        );
+  try {
+    const admin = await requireAdmin(req);
+    if (!admin) {
+      return NextResponse.json({ error: 'Unauthorized. Admin privileges required.' }, { status: 401 });
     }
+
+    const cfg = await getDecryptedBkashConfig();
+    if (!cfg) {
+      return NextResponse.json({ error: 'bKash settings not configured.' }, { status: 400 });
+    }
+    if (!cfg.isEnabled) {
+      return NextResponse.json({ error: 'bKash payment is not enabled.' }, { status: 400 });
+    }
+
+    const data = await grantBkashToken(cfg);
+    return NextResponse.json({
+      success: true,
+      token_type: data.token_type,
+      expires_in: data.expires_in,
+      statusMessage: data.statusMessage,
+    });
+  } catch (error: any) {
+    console.error('bKash grant token error:', error);
+    return NextResponse.json({ error: error?.message || 'Failed to get bKash token' }, { status: 500 });
+  }
 }

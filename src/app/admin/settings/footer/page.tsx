@@ -727,7 +727,12 @@ export default function FooterSettingsPage() {
               {/* Bottom Copyright & Security Badges Row */}
               <div className="border-t border-gray-700/80 pt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
                 <p className="text-center sm:text-left">
-                  {liveCopyright.replace('{year}', String(new Date().getFullYear())).replace('{storeName}', liveStoreName)}
+                  {(liveCopyright || "")
+                    .replace(/\{year\}/gi, String(new Date().getFullYear()))
+                    .replace(/\{storeName\}/gi, liveStoreName)
+                    .replace(/All Rights Reserved by .*$/i, 'All Rights Reserved.')
+                    .trim()
+                    .replace(/[\s.]+$/, '') + '.'}
                 </p>
                 <div className="flex items-center gap-2">
                   {(watchedValues.securityBadges || []).map((b, i) => {
@@ -1680,8 +1685,11 @@ export default function FooterSettingsPage() {
                     </span>
                     <p className="text-foreground font-medium">
                       {(watchedValues.copyrightText || "")
-                        .replace('{year}', String(new Date().getFullYear()))
-                        .replace('{storeName}', liveStoreName)}
+                        .replace(/\{year\}/gi, String(new Date().getFullYear()))
+                        .replace(/\{storeName\}/gi, liveStoreName)
+                        .replace(/All Rights Reserved by .*$/i, 'All Rights Reserved.')
+                        .trim()
+                        .replace(/[\s.]+$/, '') + '.'}
                     </p>
                   </div>
                 </div>

@@ -18,6 +18,7 @@ import { db } from '@/lib/db';
 import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 import { doc, setDoc, getDoc } from '@/lib/db';
+import { getSafeRedirectPath } from '@/lib/security';
 
 const formSchema = z.object({
   email: z.string().email({ message: 'Please enter a valid email address.' }),
@@ -40,7 +41,7 @@ function SignInForm() {
   });
 
   async function resolveTargetUrl(defaultUrl: string) {
-    if (redirectParam) return redirectParam;
+    if (redirectParam) return getSafeRedirectPath(redirectParam, defaultUrl);
     try {
       const res = await fetch('/api/auth/me');
       if (res.ok) {
@@ -168,8 +169,7 @@ function SignInForm() {
             description = 'Pop-up was blocked. Please enable pop-ups and try again.';
             break;
           default:
-            console.error("Google Sign-In Error:", error);
-            description = `Google sign-in failed. (${(error as any).code || (error as any).message})`;
+            description = 'Google sign-in failed. Please try again.';
             break;
         }
       }

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findMany } from '@/lib/mongodb';
+import { enforceRateLimit } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'orders-track', 15, 60_000);
+  if (limited) return limited;
+
   try {
     const body = await req.json();
     const orderNumber = typeof body.orderNumber === 'string' ? body.orderNumber.trim() : '';
@@ -30,7 +34,9 @@ export async function POST(req: NextRequest) {
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
       shippingMethod: order.shippingMethod,
-      items: Array.isArray(order.items) ? order.items : [],
+      items: Array.isArray(order.items)
+        ? order.items.map(({ downloadUrl, digitalProductNote, ...safeItem }: any) => safeItem)
+        : [],
     });
   } catch (e: any) {
     return NextResponse.json({ error: 'Could not search orders.' }, { status: 500 });

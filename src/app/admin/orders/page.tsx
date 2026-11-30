@@ -80,6 +80,8 @@ export default function AdminOrdersPage() {
     if (finalOrderToSave.status === 'Cancelled') eventName = 'order_cancelled';
     else if (finalOrderToSave.status === 'Shipped') eventName = 'order_shipped';
     else if (finalOrderToSave.status === 'Delivered') eventName = 'order_delivered';
+    else if (finalOrderToSave.status === 'Processing') eventName = 'order_processing';
+    else if (finalOrderToSave.status === 'Pending') eventName = 'order_pending';
 
     if (eventName) {
       fetch('/api/notifications/send', {

@@ -1,85 +1,90 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { doc, getDoc } from '@/lib/db';
-import type { BkashSettings } from '@/lib/placeholder-data';
+import { getAuthenticatedUser } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { computeAuthoritativeOrder, generateServerOrderIds } from '@/lib/order-server';
+import {
+  createBkashPayment,
+  getDecryptedBkashConfig,
+  grantBkashToken,
+  normalizeCheckoutInput,
+  resolveSiteOrigin,
+  savePendingGatewayOrder,
+} from '@/lib/payment-gateways';
 
-export async function POST(request: NextRequest) {
-    try {
-        const body = await request.json();
-        const { amount, orderId, token } = body;
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-        if (!amount || !orderId || !token) {
-            return NextResponse.json(
-                { error: 'Missing required fields: amount, orderId, token' },
-                { status: 400 }
-            );
-        }
+export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'bkash-create', 10, 60_000);
+  if (limited) return limited;
 
-        // Fetch Bkash settings from Firestore
-        const settingsRef = doc({} as any, 'admin_settings', 'bkash_payment');
-        const settingsSnap = await getDoc(settingsRef);
-
-        if (!settingsSnap.exists()) {
-            return NextResponse.json(
-                { error: 'Bkash settings not configured' },
-                { status: 400 }
-            );
-        }
-
-        const settings = settingsSnap.data() as BkashSettings;
-
-        const baseURL = settings.isSandbox
-            ? 'https://tokenized.sandbox.bka.sh/v1.2.0-beta'
-            : 'https://tokenized.pay.bka.sh/v1.2.0-beta';
-
-        // Create payment request
-        const response = await fetch(`${baseURL}/tokenized/checkout/create`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                authorization: token,
-                'x-app-key': settings.appKey,
-            },
-            body: JSON.stringify({
-                mode: '0011',
-                payerReference: orderId,
-                callbackURL: `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/checkout/callback`,
-                amount: amount.toString(),
-                currency: 'BDT',
-                intent: 'sale',
-                merchantInvoiceNumber: orderId,
-            }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok || data.statusCode !== '0000') {
-            console.error('Bkash create payment failed:', data);
-            return NextResponse.json(
-                { error: 'Failed to create Bkash payment', details: data },
-                { status: response.status }
-            );
-        }
-
-        return NextResponse.json({
-            paymentID: data.paymentID,
-            bkashURL: data.bkashURL,
-            callbackURL: data.callbackURL,
-            successCallbackURL: data.successCallbackURL,
-            failureCallbackURL: data.failureCallbackURL,
-            cancelledCallbackURL: data.cancelledCallbackURL,
-            amount: data.amount,
-            intent: data.intent,
-            currency: data.currency,
-            paymentCreateTime: data.paymentCreateTime,
-            transactionStatus: data.transactionStatus,
-            merchantInvoiceNumber: data.merchantInvoiceNumber,
-        });
-    } catch (error) {
-        console.error('Create payment error:', error);
-        return NextResponse.json(
-            { error: 'Internal server error' },
-            { status: 500 }
-        );
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
+
+    const cfg = await getDecryptedBkashConfig();
+    if (!cfg || !cfg.isEnabled) {
+      return NextResponse.json({ error: 'bKash payment is not enabled.' }, { status: 400 });
+    }
+
+    const body = await req.json();
+    const input = normalizeCheckoutInput(body, user);
+    const computed = await computeAuthoritativeOrder({
+      items: input.items,
+      shippingMethodId: input.shippingMethodId,
+      couponCode: input.couponCode,
+    });
+
+    if (computed.total <= 0) {
+      return NextResponse.json({ error: 'Order total must be greater than 0 for bKash checkout.' }, { status: 400 });
+    }
+
+    const { orderId, orderNumber } = generateServerOrderIds();
+    const tokenData = await grantBkashToken(cfg);
+    const origin = resolveSiteOrigin(req);
+
+    const bkashRes = await createBkashPayment(cfg, tokenData.id_token, {
+      amount: computed.total.toFixed(2),
+      currency: 'BDT',
+      merchantInvoiceNumber: orderNumber,
+      callbackURL: `${origin}/checkout/callback`,
+      payerReference: input.shippingAddress?.phone || user.email || orderNumber,
+    });
+
+    await savePendingGatewayOrder({
+      _id: String(bkashRes.paymentID),
+      gateway: 'bkash',
+      orderId,
+      orderNumber,
+      userId: user.uid,
+      customerEmail: user.email || input.customerEmail || '',
+      customerName: input.customerName,
+      customerAvatar: input.customerAvatar,
+      currency: 'BDT',
+      shippingAddress: input.shippingAddress,
+      notes: input.notes,
+      computed,
+      expectedTotal: computed.total,
+      consumed: false,
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    });
+
+    return NextResponse.json({
+      success: true,
+      paymentID: bkashRes.paymentID,
+      bkashURL: bkashRes.bkashURL,
+      orderId,
+      orderNumber,
+      amount: computed.total,
+    });
+  } catch (error: any) {
+    console.error('bKash create payment error:', error);
+    return NextResponse.json(
+      { error: error?.message || 'Failed to create bKash payment' },
+      { status: 400 }
+    );
+  }
 }

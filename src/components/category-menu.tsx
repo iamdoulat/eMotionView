@@ -36,10 +36,10 @@ export async function CategoryMenu({ className }: CategoryMenuProps = {}) {
             </div>
             <nav className="p-2 flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-muted-foreground/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-muted-foreground/40">
                 <ul className="space-y-1">
-                    {categories.map((cat) => (
-                        <li key={cat.id}>
+                    {categories.map((cat, idx) => (
+                        <li key={cat.id || cat.permalink || idx}>
                             <Link 
-                                href={`/category/${cat.permalink}`} 
+                                href={`/category/${cat.permalink || ''}`} 
                                 className="flex items-center justify-between px-3 py-2 text-sm sm:text-[15px] font-medium text-foreground/90 rounded-md transition-all hover:bg-secondary hover:text-primary group"
                             >
                                 <span className="truncate">{cat.name}</span>

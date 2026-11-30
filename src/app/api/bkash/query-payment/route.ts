@@ -1,81 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { doc, getDoc } from '@/lib/db';
-import type { BkashSettings } from '@/lib/placeholder-data';
+import { getAuthenticatedUser, isAdminRole } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { getMongoDb } from '@/lib/mongodb';
+import { getDecryptedBkashConfig, grantBkashToken, queryBkashPayment } from '@/lib/payment-gateways';
 
-export async function POST(request: NextRequest) {
-    try {
-        const body = await request.json();
-        const { paymentID, token } = body;
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-        if (!paymentID || !token) {
-            return NextResponse.json(
-                { error: 'Missing required fields: paymentID, token' },
-                { status: 400 }
-            );
-        }
+export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'bkash-query', 20, 60_000);
+  if (limited) return limited;
 
-        // Fetch Bkash settings from Firestore
-        const settingsRef = doc({} as any, 'admin_settings', 'bkash_payment');
-        const settingsSnap = await getDoc(settingsRef);
-
-        if (!settingsSnap.exists()) {
-            return NextResponse.json(
-                { error: 'Bkash settings not configured' },
-                { status: 400 }
-            );
-        }
-
-        const settings = settingsSnap.data() as BkashSettings;
-
-        const baseURL = settings.isSandbox
-            ? 'https://tokenized.sandbox.bka.sh/v1.2.0-beta'
-            : 'https://tokenized.pay.bka.sh/v1.2.0-beta';
-
-        // Query payment status
-        const response = await fetch(`${baseURL}/tokenized/checkout/payment/status`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                authorization: token,
-                'x-app-key': settings.appKey,
-            },
-            body: JSON.stringify({
-                paymentID,
-            }),
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            console.error('Bkash query payment failed:', data);
-            return NextResponse.json(
-                { error: 'Failed to query Bkash payment', details: data },
-                { status: response.status }
-            );
-        }
-
-        return NextResponse.json({
-            paymentID: data.paymentID,
-            mode: data.mode,
-            paymentExecuteTime: data.paymentExecuteTime,
-            paymentCreateTime: data.paymentCreateTime,
-            trxID: data.trxID,
-            transactionStatus: data.transactionStatus,
-            amount: data.amount,
-            currency: data.currency,
-            intent: data.intent,
-            merchantInvoiceNumber: data.merchantInvoiceNumber,
-            payerReference: data.payerReference,
-            customerMsisdn: data.customerMsisdn,
-            statusCode: data.statusCode,
-            statusMessage: data.statusMessage,
-        });
-    } catch (error) {
-        console.error('Query payment error:', error);
-        return NextResponse.json(
-            { error: 'Internal server error' },
-            { status: 500 }
-        );
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     }
+
+    const body = await req.json();
+    const paymentID = typeof body?.paymentID === 'string' ? body.paymentID.trim() : '';
+    if (!paymentID) {
+      return NextResponse.json({ error: 'Payment ID is required' }, { status: 400 });
+    }
+
+    if (!isAdminRole(user.role)) {
+      const db = await getMongoDb();
+      const pending = await db.collection('pending_orders').findOne({ _id: paymentID as any, gateway: 'bkash' });
+      if (!pending || pending.userId !== user.uid) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+    }
+
+    const cfg = await getDecryptedBkashConfig();
+    if (!cfg) {
+      return NextResponse.json({ error: 'bKash settings not configured' }, { status: 400 });
+    }
+
+    const tokenData = await grantBkashToken(cfg);
+    const result = await queryBkashPayment(cfg, tokenData.id_token, paymentID);
+    return NextResponse.json(result);
+  } catch (error: any) {
+    console.error('bKash query payment error:', error);
+    return NextResponse.json(
+      { error: error?.message || 'Failed to query bKash payment' },
+      { status: 500 }
+    );
+  }
 }

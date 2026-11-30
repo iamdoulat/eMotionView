@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
+import { findOne } from '@/lib/mongodb';
+import { decryptSecret, isMaskedSecret } from '@/lib/crypto';
+import { assertSafePublicUrl, readResponseTextWithLimit } from '@/lib/security-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,18 +34,35 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Normalize base URL
+    // Normalize base URL & validate SSRF
     const cleanBaseUrl = baseUrl.trim().replace(/\/+$/, '');
     const endpoint = cleanBaseUrl.endsWith('/chat/completions')
       ? cleanBaseUrl
       : `${cleanBaseUrl}/chat/completions`;
 
+    try {
+      await assertSafePublicUrl(endpoint, { allowLocalhost: true });
+    } catch (ssrfErr: any) {
+      return NextResponse.json(
+        { success: false, message: ssrfErr?.message || 'Disallowed AI Base URL target.' },
+        { status: 400 }
+      );
+    }
+
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
 
-    if (apiKey && typeof apiKey === 'string' && apiKey.trim()) {
-      headers['Authorization'] = `Bearer ${apiKey.trim()}`;
+    let resolvedApiKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+    if (isMaskedSecret(resolvedApiKey)) {
+      const settingsDoc = await findOne('settings', { _id: 'general' } as any);
+      const rawProviders = settingsDoc?.aiProviders || {};
+      const providerKey = rawProviders[providerName]?.apiKey || settingsDoc?.aiApiKey || '';
+      resolvedApiKey = decryptSecret(providerKey).trim();
+    }
+
+    if (resolvedApiKey) {
+      headers['Authorization'] = `Bearer ${resolvedApiKey}`;
     }
 
     const startTime = performance.now();
@@ -71,7 +91,7 @@ export async function POST(req: NextRequest) {
     const latency = Math.round(performance.now() - startTime);
 
     if (!response.ok) {
-      const errorText = await response.text();
+      const errorText = await readResponseTextWithLimit(response, 256 * 1024);
       let errorDetail = errorText;
       try {
         const errorJson = JSON.parse(errorText);

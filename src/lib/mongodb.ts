@@ -1,4 +1,5 @@
 import { MongoClient, Db, Document, ObjectId, Filter as MongoFilter, Sort as MongoSort, OptionalUnlessRequiredId } from 'mongodb';
+import { decryptSecret } from '@/lib/crypto';
 
 const MONGODB_URI_KEY = 'MONGODB_URI';
 const MONGODB_DB_KEY = 'MONGODB_DB';
@@ -42,6 +43,23 @@ export async function getMongoConfig(): Promise<MongoConfig> {
   return getEnvConfig();
 }
 
+let cachedClientPromise: Promise<MongoClient> | null = null;
+
+export async function resetMongoCache(): Promise<void> {
+  cachedConfig = null;
+  cachedDb = null;
+  dbConfigLoaded = false;
+  indexesEnsured = false;
+  cachedClientPromise = null;
+  if (cachedClient) {
+    const old = cachedClient;
+    cachedClient = null;
+    try {
+      await old.close();
+    } catch {}
+  }
+}
+
 async function loadDbConfigFromDb(): Promise<MongoConfig | null> {
   if (dbConfigLoaded) return null;
   try {
@@ -49,15 +67,16 @@ async function loadDbConfigFromDb(): Promise<MongoConfig | null> {
     const db = cachedClient.db(getEnvConfig().dbName);
     const settings = await db.collection('settings').findOne({ _id: 'database' } as any);
     if (settings?.uri && settings?.dbName) {
+      const decryptedUri = decryptSecret(settings.uri);
       dbConfigLoaded = true;
-      return { uri: settings.uri, dbName: settings.dbName };
+      if (decryptedUri) {
+        return { uri: decryptedUri, dbName: settings.dbName };
+      }
     }
   } catch {}
   dbConfigLoaded = true;
   return null;
 }
-
-let cachedClientPromise: Promise<MongoClient> | null = null;
 
 export async function getMongoClient(): Promise<MongoClient> {
   if (cachedClient) return cachedClient;

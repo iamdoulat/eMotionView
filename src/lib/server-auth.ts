@@ -7,10 +7,21 @@ import { findOne } from '@/lib/mongodb';
 export type AuthenticatedUser = {
   uid: string;
   email?: string;
+  emailVerified?: boolean;
   role?: string;
 };
 
 const ADMIN_ROLES = new Set(['admin', 'manager', 'staff', 'Admin', 'Manager', 'Staff']);
+
+function getBootstrapAdminEmails(): Set<string> {
+  const raw = process.env.BOOTSTRAP_ADMIN_EMAILS || 'mddoulat@gmail.com';
+  return new Set(
+    raw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
 
 export async function getAuthenticatedUser(req?: NextRequest): Promise<AuthenticatedUser | null> {
   try {
@@ -18,15 +29,18 @@ export async function getAuthenticatedUser(req?: NextRequest): Promise<Authentic
       return null;
     }
 
-    let decoded: { uid: string; email?: string } | null = null;
+    let decoded: { uid: string; email?: string; email_verified?: boolean } | null = null;
 
     const authHeader = req?.headers.get('authorization');
     if (authHeader?.startsWith('Bearer ')) {
       const token = authHeader.slice(7).trim();
       if (token && typeof auth.verifyIdToken === 'function') {
         try {
-          decoded = await auth.verifyIdToken(token);
-        } catch {}
+          // Check revocation strictly when possible
+          decoded = await auth.verifyIdToken(token, true);
+        } catch {
+          decoded = null;
+        }
       }
     }
 
@@ -36,24 +50,24 @@ export async function getAuthenticatedUser(req?: NextRequest): Promise<Authentic
       if (!sessionCookie) return null;
       if (typeof auth.verifySessionCookie === 'function') {
         try {
+          // Enforce revocation checking without fail-open fallback
           decoded = await auth.verifySessionCookie(sessionCookie, true);
         } catch {
-          try {
-            decoded = await auth.verifySessionCookie(sessionCookie, false);
-          } catch {}
+          decoded = null;
         }
       }
     }
 
     if (!decoded?.uid) return null;
 
-    const emailFilter = decoded.email
-      ? [
-          { email: decoded.email },
-          { email: decoded.email.toLowerCase() },
-          { email: { $regex: new RegExp(`^${decoded.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
-        ]
-      : [];
+    const emailFilter =
+      decoded.email && decoded.email_verified
+        ? [
+            { email: decoded.email },
+            { email: decoded.email.toLowerCase() },
+            { email: { $regex: new RegExp(`^${decoded.email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
+          ]
+        : [];
 
     const staffDoc = await findOne('users', {
       $or: [
@@ -63,13 +77,31 @@ export async function getAuthenticatedUser(req?: NextRequest): Promise<Authentic
       ],
     } as any);
 
-    if (staffDoc?.role) {
-      return { uid: decoded.uid, email: decoded.email, role: staffDoc.role };
+    if (staffDoc) {
+      if (staffDoc.status === 'Inactive') {
+        return null;
+      }
+      if (staffDoc.role) {
+        return {
+          uid: decoded.uid,
+          email: decoded.email,
+          emailVerified: decoded.email_verified,
+          role: staffDoc.role,
+        };
+      }
     }
 
-    // Direct fallback for developer/admin email
-    if (decoded.email && (decoded.email.toLowerCase() === 'mddoulat@gmail.com' || decoded.email.toLowerCase() === 'admin@example.com')) {
-      return { uid: decoded.uid, email: decoded.email, role: 'Admin' };
+    // Verified-only bootstrap admin fallback from server env allowlist (no insecure example domains)
+    if (decoded.email && decoded.email_verified === true) {
+      const bootstrapAdmins = getBootstrapAdminEmails();
+      if (bootstrapAdmins.has(decoded.email.toLowerCase())) {
+        return {
+          uid: decoded.uid,
+          email: decoded.email,
+          emailVerified: true,
+          role: 'Admin',
+        };
+      }
     }
 
     const customerDoc = await findOne('customers', {
@@ -80,10 +112,15 @@ export async function getAuthenticatedUser(req?: NextRequest): Promise<Authentic
       ],
     } as any);
 
+    if (customerDoc?.status === 'Inactive') {
+      return null;
+    }
+
     return {
       uid: decoded.uid,
       email: decoded.email,
-      role: customerDoc?.role || 'Customer',
+      emailVerified: decoded.email_verified,
+      role: 'Customer',
     };
   } catch {
     return null;

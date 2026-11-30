@@ -111,9 +111,9 @@ export default function PromoBannersPage() {
         try {
             const docRef = doc({} as any, 'public_content', 'homepage');
             const docSnap = await getDoc(docRef);
-            let existingSections = docSnap.exists() && docSnap.data()?.sections ? docSnap.data().sections : defaultHomepageSections;
+            const existingSections = docSnap.exists() && docSnap.data()?.sections ? docSnap.data().sections : defaultHomepageSections;
 
-            let promoSectionExists = existingSections.some((s: Section) => s.type === PROMO_SECTION_TYPE);
+            const promoSectionExists = existingSections.some((s: Section) => s.type === PROMO_SECTION_TYPE);
             
             let updatedSections;
             if (promoSectionExists) {

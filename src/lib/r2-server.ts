@@ -1,6 +1,7 @@
 import 'server-only';
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { S3Client, PutObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { decryptSecret } from '@/lib/crypto';
+import { sanitizeR2Key } from '@/lib/security-server';
 
 const R2_ENDPOINT_KEY = 'R2_ENDPOINT';
 const R2_ACCESS_KEY_KEY = 'R2_ACCESS_KEY';
@@ -31,11 +32,14 @@ async function loadR2ConfigFromDb(): Promise<R2Config | null> {
     const { getMongoDb } = await import('@/lib/mongodb');
     const db = await getMongoDb();
     const settings = await db.collection('settings').findOne({ _id: 'storage' } as any);
-    if (settings?.endpoint && settings?.accessKey && settings?.secretKey && settings?.bucket) {
+    const endpoint = decryptSecret(settings?.endpoint);
+    const accessKey = decryptSecret(settings?.accessKey);
+    const secretKey = decryptSecret(settings?.secretKey);
+    if (endpoint && accessKey && secretKey && settings?.bucket) {
       return {
-        endpoint: settings.endpoint,
-        accessKey: settings.accessKey,
-        secretKey: settings.secretKey,
+        endpoint,
+        accessKey,
+        secretKey,
         bucket: settings.bucket,
         publicUrl: settings.publicUrl || '',
       };
@@ -85,40 +89,48 @@ export async function getR2Client(): Promise<S3Client> {
 }
 
 export async function uploadFile(key: string, body: Buffer | Blob | File, contentType?: string): Promise<string> {
+  const safeKey = sanitizeR2Key(key);
+  if (!safeKey) throw new Error('Invalid storage object key.');
   const client = await getR2Client();
   const config = await getR2Config();
   const command = new PutObjectCommand({
     Bucket: config.bucket,
-    Key: key,
+    Key: safeKey,
     Body: body,
     ContentType: contentType || (typeof body === 'string' ? 'text/plain' : 'application/octet-stream'),
   });
   await client.send(command);
-  return getPublicUrl(key);
+  return getPublicUrl(safeKey);
 }
 
 export async function getFileUrl(key: string): Promise<string> {
+  const safeKey = sanitizeR2Key(key);
+  if (!safeKey) throw new Error('Invalid storage object key.');
   const config = await getR2Config();
   if (config.publicUrl) {
-    return `${config.publicUrl.replace(/\/$/, '')}/${key}`;
+    return `${config.publicUrl.replace(/\/$/, '')}/${safeKey}`;
   }
   // Use proxy route instead of signed URLs so Vercel Image Optimizer can access them
-  return `/api/r2/proxy?key=${encodeURIComponent(key)}`;
+  return `/api/r2/proxy?key=${encodeURIComponent(safeKey)}`;
 }
 
 export async function getPublicUrl(key: string): Promise<string> {
+  const safeKey = sanitizeR2Key(key);
+  if (!safeKey) throw new Error('Invalid storage object key.');
   const config = await getR2Config();
   if (config.publicUrl) {
-    return `${config.publicUrl.replace(/\/$/, '')}/${key}`;
+    return `${config.publicUrl.replace(/\/$/, '')}/${safeKey}`;
   }
   // Use proxy route instead of direct R2 URLs for Vercel compatibility
-  return `/api/r2/proxy?key=${encodeURIComponent(key)}`;
+  return `/api/r2/proxy?key=${encodeURIComponent(safeKey)}`;
 }
 
 export async function deleteFile(key: string): Promise<void> {
+  const safeKey = sanitizeR2Key(key);
+  if (!safeKey) throw new Error('Invalid storage object key.');
   const client = await getR2Client();
   const config = await getR2Config();
-  const command = new DeleteObjectCommand({ Bucket: config.bucket, Key: key });
+  const command = new DeleteObjectCommand({ Bucket: config.bucket, Key: safeKey });
   await client.send(command);
 }
 

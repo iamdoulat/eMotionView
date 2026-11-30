@@ -25,6 +25,7 @@ export type Product = {
   downloadUrl?: string;
   digitalProductNote?: string;
   productAttributes?: { name: string; values: string[] }[];
+  videoUrl?: string;
   createdAt?: string; // Added timestamp field
 };
 

@@ -22,6 +22,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { sanitizeClientHtml } from '@/lib/security';
 import { GripVertical, Loader2, PlusCircle, Edit, Trash2, RotateCcw, Save, Eye, EyeOff, FileCode } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { collection, doc, getDoc, getDocs, setDoc } from '@/lib/db';
@@ -209,7 +210,7 @@ export default function HomepageLayoutPage() {
   };
 
   const handleAddNewSection = (section: Section, category?: string) => {
-    let newSection = {
+    const newSection = {
       ...section,
       id: `${section.type}-${Date.now()}` // Ensure unique ID
     };
@@ -269,7 +270,7 @@ export default function HomepageLayoutPage() {
         updatedContent = updatedBanners;
       }
 
-      let updatedSectionData: Partial<Section> = { name: editedName.trim() };
+      const updatedSectionData: Partial<Section> = { name: editedName.trim() };
       if (sectionToEdit.type === 'product-grid') {
         if (!selectedCategory) {
           toast({ variant: 'destructive', title: 'Error', description: 'Please select a category.' });
@@ -762,7 +763,7 @@ export default function HomepageLayoutPage() {
                   [&_a]:text-primary [&_a]:underline-offset-4 hover:[&_a]:underline [&_a]:font-medium
                   [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-2 [&_ul]:my-4
                   [&_li]:leading-relaxed [&_li]:text-black dark:[&_li]:text-neutral-100"
-                dangerouslySetInnerHTML={{ __html: aboutContent }}
+                dangerouslySetInnerHTML={{ __html: sanitizeClientHtml(aboutContent) }}
               />
             </div>
           ) : (

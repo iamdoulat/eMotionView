@@ -3,14 +3,20 @@
 import { useState, useEffect, useMemo } from "react";
 import { CartesianGrid, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Cell } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { DollarSign, Users, CreditCard, Eye } from "lucide-react";
+import { DollarSign, Users, CreditCard, Eye, ChevronLeft, ChevronRight, Package, ShoppingBag, TrendingUp } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCurrency } from "@/hooks/use-currency";
+import { cn } from "@/lib/utils";
 import type { Order, Product } from "@/lib/placeholder-data";
 
 const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884d8"];
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+type TimeRangeFilter = '30d' | '6m' | '12m' | 'lifetime';
 
 export default function AdminAnalyticsPage() {
   const { formatPrice, symbol } = useCurrency();
@@ -18,6 +24,11 @@ export default function AdminAnalyticsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [customersCount, setCustomersCount] = useState(0);
   const [totalVisitors, setTotalVisitors] = useState(0);
+
+  // Top Selling Products Section States
+  const [timeRange, setTimeRange] = useState<TimeRangeFilter>('30d');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10); // 10 by default
 
   useEffect(() => {
     Promise.all([
@@ -35,7 +46,7 @@ export default function AdminAnalyticsPage() {
           setTotalVisitors(sumVisits);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const validOrders = useMemo(() => orders.filter(o => o.status !== 'Cancelled'), [orders]);
@@ -74,9 +85,52 @@ export default function AdminAnalyticsPage() {
     return Object.entries(prodCounts).map(([name, value]) => ({ name, value }));
   }, [validOrders, products]);
 
-  const topProducts = useMemo(() => {
+  // Filtered orders for Top Selling Products based on timeRange (30d, 6m, 12m, lifetime)
+  const filteredOrders = useMemo(() => {
+    if (timeRange === 'lifetime') return validOrders;
+    const now = Date.now();
+    const cutoff =
+      timeRange === '30d'
+        ? now - 30 * 24 * 60 * 60 * 1000
+        : timeRange === '6m'
+          ? now - 180 * 24 * 60 * 60 * 1000
+          : now - 365 * 24 * 60 * 60 * 1000;
+
+    return validOrders.filter(o => {
+      const d = o.date || (o as any).createdAt;
+      if (!d) return true;
+      const t = new Date(d).getTime();
+      return !Number.isNaN(t) && t >= cutoff;
+    });
+  }, [validOrders, timeRange]);
+
+  // Summary Metrics for the selected time period: Total Sales, Sales Qty, Total Revenue
+  const periodSummary = useMemo(() => {
+    let salesCount = 0;
+    let salesQty = 0;
+    let totalRev = 0;
+
+    for (const order of filteredOrders) {
+      let orderHasItems = false;
+      for (const item of order.items || []) {
+        orderHasItems = true;
+        salesQty += item.quantity || 1;
+        totalRev += (item.price || 0) * (item.quantity || 1);
+      }
+      if (orderHasItems) salesCount += 1;
+    }
+
+    return {
+      totalSales: salesCount,
+      salesQty,
+      totalRevenue: totalRev,
+    };
+  }, [filteredOrders]);
+
+  // Ranked Products list for the selected time period
+  const rankedProducts = useMemo(() => {
     const salesMap: Record<string, { sales: number; revenue: number }> = {};
-    for (const order of validOrders) {
+    for (const order of filteredOrders) {
       for (const item of order.items || []) {
         const key = item.productId;
         if (!salesMap[key]) salesMap[key] = { sales: 0, revenue: 0 };
@@ -84,15 +138,22 @@ export default function AdminAnalyticsPage() {
         salesMap[key].revenue += (item.price || 0) * (item.quantity || 1);
       }
     }
+
     return products
       .map(p => {
         const id = p.id || (p as any)._id;
         const stats = salesMap[id] || { sales: 0, revenue: 0 };
         return { ...p, id, sales: stats.sales, revenue: stats.revenue };
       })
-      .sort((a, b) => b.revenue - a.revenue || b.sales - a.sales)
-      .slice(0, 5);
-  }, [validOrders, products]);
+      .sort((a, b) => b.revenue - a.revenue || b.sales - a.sales);
+  }, [filteredOrders, products]);
+
+  // Pagination calculation
+  const totalPages = Math.ceil(rankedProducts.length / pageSize) || 1;
+  const paginatedProducts = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return rankedProducts.slice(start, start + pageSize);
+  }, [rankedProducts, currentPage, pageSize]);
 
   return (
     <div className="space-y-6">
@@ -192,41 +253,220 @@ export default function AdminAnalyticsPage() {
         </Card>
       </div>
 
+      {/* Top Selling Products Card with Time Range Filters, 3 Summary Stat Pills, and 10-Item Pagination */}
       <Card>
-        <CardHeader>
-          <CardTitle>Top Selling Products</CardTitle>
-          <CardDescription>Ranked by actual order revenue.</CardDescription>
+        <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between pb-4 border-b">
+          <div>
+            <CardTitle className="text-xl font-bold flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-primary" />
+              Top Selling Products
+            </CardTitle>
+            <CardDescription className="mt-1">
+              Ranked by actual order revenue for the selected timeframe.
+            </CardDescription>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            {/* Timeframe Filter (30 days, 6 month, 12 months, lifetime) */}
+            <div className="inline-flex items-center rounded-lg border border-border/80 bg-muted/40 p-1 text-xs shadow-2xs">
+              {([
+                { id: '30d', label: '30 Days' },
+                { id: '6m', label: '6 Months' },
+                { id: '12m', label: '12 Months' },
+                { id: 'lifetime', label: 'Lifetime' },
+              ] as const).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setTimeRange(tab.id);
+                    setCurrentPage(1);
+                  }}
+                  className={cn(
+                    "px-3 py-1 text-xs rounded-md font-medium transition-all",
+                    timeRange === tab.id
+                      ? "bg-primary text-primary-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* 3 Summary Metric Badges: Total Sales, Sales Qty, Total Revenue */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-3 py-1.5 text-xs shadow-2xs">
+                <ShoppingBag className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="text-muted-foreground">Total Sales:</span>
+                <span className="font-bold text-foreground">
+                  {periodSummary.totalSales} {periodSummary.totalSales === 1 ? 'Order' : 'Orders'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-3 py-1.5 text-xs shadow-2xs">
+                <Package className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="text-muted-foreground">Sales Qty:</span>
+                <span className="font-bold text-foreground">
+                  {periodSummary.salesQty} {periodSummary.salesQty === 1 ? 'Unit' : 'Units'}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/5 px-3 py-1.5 text-xs shadow-2xs">
+                <DollarSign className="h-3.5 w-3.5 text-primary" />
+                <span className="text-muted-foreground">Total Revenue:</span>
+                <span className="font-bold text-primary">
+                  {formatPrice(periodSummary.totalRevenue)}
+                </span>
+              </div>
+            </div>
+          </div>
         </CardHeader>
-        <CardContent className="overflow-x-auto">
+
+        <CardContent className="overflow-x-auto p-0">
           <Table>
             <TableHeader>
-              <TableRow>
+              <TableRow className="bg-muted/30">
+                <TableHead className="w-14 text-center">#</TableHead>
                 <TableHead>Product</TableHead>
                 <TableHead>Category</TableHead>
-                <TableHead className="text-right">Sales</TableHead>
-                <TableHead className="text-right">Revenue</TableHead>
+                <TableHead className="text-right">Sales Qty</TableHead>
+                <TableHead className="text-right">Total Revenue</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {topProducts.map((product) => (
-                <TableRow key={product.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <Avatar className="h-10 w-10 rounded-md">
-                        <AvatarImage src={product.images?.[0]} alt={product.name} />
-                        <AvatarFallback>{product.name.charAt(0)}</AvatarFallback>
-                      </Avatar>
-                      <span className="font-medium">{product.name}</span>
-                    </div>
+              {paginatedProducts.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-32 text-center text-muted-foreground">
+                    No products found for this timeframe.
                   </TableCell>
-                  <TableCell>{product.categories?.[0] || '—'}</TableCell>
-                  <TableCell className="text-right">{product.sales}</TableCell>
-                  <TableCell className="text-right">{formatPrice(product.revenue)}</TableCell>
                 </TableRow>
-              ))}
+              ) : (
+                paginatedProducts.map((product, idx) => {
+                  const globalRank = (currentPage - 1) * pageSize + idx + 1;
+                  return (
+                    <TableRow key={product.id} className="hover:bg-muted/40 transition-colors">
+                      <TableCell className="text-center font-medium">
+                        {globalRank <= 3 ? (
+                          <span
+                            className={cn(
+                              "inline-flex items-center justify-center h-6 w-6 rounded-full text-xs font-bold",
+                              globalRank === 1 && "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300",
+                              globalRank === 2 && "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border border-slate-300",
+                              globalRank === 3 && "bg-amber-700/20 text-amber-900 dark:bg-amber-950/30 dark:text-amber-400 border border-amber-600/30"
+                            )}
+                          >
+                            {globalRank}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">#{globalRank}</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <Avatar className="h-10 w-10 rounded-md border border-border/60 bg-muted/40">
+                            <AvatarImage src={product.images?.[0]} alt={product.name} className="object-contain" />
+                            <AvatarFallback>{product.name.charAt(0)}</AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <span className="font-medium text-foreground block truncate max-w-[260px] sm:max-w-[360px] md:max-w-[440px]">
+                              {product.name}
+                            </span>
+                            {product.sku && (
+                              <span className="text-[11px] text-muted-foreground block font-mono">
+                                SKU: {product.sku}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="font-normal text-xs">
+                          {product.categories?.[0] || 'Uncategorized'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-medium">
+                        {product.sales > 0 ? (
+                          <span className="text-foreground font-semibold">{product.sales} units</span>
+                        ) : (
+                          <span className="text-muted-foreground">0</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-bold">
+                        {product.revenue > 0 ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            {formatPrice(product.revenue)}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">0.00৳</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
             </TableBody>
           </Table>
         </CardContent>
+
+        {/* Pagination bar with 10 order default, page numbers, and size selector */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-3.5 border-t bg-muted/10 text-xs">
+          <div className="text-muted-foreground">
+            Showing <span className="font-medium text-foreground">{rankedProducts.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}</span> to{" "}
+            <span className="font-medium text-foreground">{Math.min(currentPage * pageSize, rankedProducts.length)}</span> of{" "}
+            <span className="font-medium text-foreground">{rankedProducts.length}</span> products
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="text-muted-foreground">Rows per page:</span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(val) => {
+                  setPageSize(Number(val));
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger className="h-8 w-16 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="10">10</SelectItem>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                disabled={currentPage <= 1}
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+
+              <span className="px-2 font-medium">
+                Page {currentPage} of {totalPages}
+              </span>
+
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages}
+                aria-label="Next page"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </div>
       </Card>
     </div>
   );

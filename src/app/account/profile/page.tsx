@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { auth } from "@/lib/firebase";
 import { db } from "@/lib/db";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import { onAuthStateChanged, EmailAuthProvider, reauthenticateWithCredential, updatePassword, type User } from "firebase/auth";
 import { doc, getDoc, setDoc } from "@/lib/db";
 import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -34,6 +34,9 @@ export default function ProfilePage() {
 
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
+    const [currentPassword, setCurrentPassword] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
     const { toast } = useToast();
 
     useEffect(() => {
@@ -158,6 +161,44 @@ export default function ProfilePage() {
             toast({ variant: 'destructive', title: 'Error', description: 'Could not update your profile.' });
         } finally {
             setIsSaving(false);
+        }
+    };
+
+    const handleUpdatePassword = async () => {
+        if (!user || !user.email) {
+            toast({ variant: 'destructive', title: 'Error', description: 'You must be signed in with an email account.' });
+            return;
+        }
+        if (!currentPassword) {
+            toast({ variant: 'destructive', title: 'Validation Error', description: 'Please enter your current password.' });
+            return;
+        }
+        if (newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+            toast({
+                variant: 'destructive',
+                title: 'Weak Password',
+                description: 'New password must be at least 8 characters and include letters and numbers.',
+            });
+            return;
+        }
+
+        setIsUpdatingPassword(true);
+        try {
+            const credential = EmailAuthProvider.credential(user.email, currentPassword);
+            await reauthenticateWithCredential(user, credential);
+            await updatePassword(user, newPassword);
+            setCurrentPassword('');
+            setNewPassword('');
+            toast({ title: 'Password Updated', description: 'Your password has been changed securely.' });
+        } catch (err: any) {
+            const code = err?.code || '';
+            const msg =
+                code === 'auth/wrong-password' || code === 'auth/invalid-credential'
+                    ? 'Current password is incorrect.'
+                    : 'Could not update password. Please verify your credentials and try again.';
+            toast({ variant: 'destructive', title: 'Password Update Failed', description: msg });
+        } finally {
+            setIsUpdatingPassword(false);
         }
     };
 
@@ -306,20 +347,37 @@ export default function ProfilePage() {
             <Card className="mt-8">
                 <CardHeader>
                     <CardTitle>Password</CardTitle>
-                    <CardDescription>Change your password. It's a good idea to use a strong password that you're not using elsewhere.</CardDescription>
+                    <CardDescription>Change your password. Use at least 8 characters including letters and numbers.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="space-y-2">
                         <Label htmlFor="current-password">Current Password</Label>
-                        <Input id="current-password" type="password" />
+                        <Input
+                            id="current-password"
+                            type="password"
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            disabled={isUpdatingPassword}
+                            autoComplete="current-password"
+                        />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="new-password">New Password</Label>
-                        <Input id="new-password" type="password" />
+                        <Input
+                            id="new-password"
+                            type="password"
+                            value={newPassword}
+                            onChange={(e) => setNewPassword(e.target.value)}
+                            disabled={isUpdatingPassword}
+                            autoComplete="new-password"
+                        />
                     </div>
                 </CardContent>
                 <CardFooter>
-                    <Button>Update Password</Button>
+                    <Button onClick={handleUpdatePassword} disabled={isUpdatingPassword}>
+                        {isUpdatingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Update Password
+                    </Button>
                 </CardFooter>
             </Card>
         </div>

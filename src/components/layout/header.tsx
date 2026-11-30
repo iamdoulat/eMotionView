@@ -25,6 +25,7 @@ import { useCurrency } from "@/hooks/use-currency"
 import { currencies, currencyFlags, currencyNames } from "@/lib/currency"
 import { doc, getDoc } from "@/lib/db"
 import { defaultTopbarSettings, type TopbarSettings, type TopbarAnnouncementItem } from "@/lib/placeholder-data"
+import { LiveSearch } from "./live-search"
 
 const categoryLinks = [
   { name: 'Smart Watches', href: '/products?category=Wearables' },
@@ -86,8 +87,8 @@ function TopbarAnnouncements({
               isCurrent
                 ? "translate-y-0 opacity-100 pointer-events-auto"
                 : isPrev
-                ? "-translate-y-full opacity-0 pointer-events-none"
-                : "translate-y-full opacity-0 pointer-events-none"
+                  ? "-translate-y-full opacity-0 pointer-events-none"
+                  : "translate-y-full opacity-0 pointer-events-none"
             )}
           >
             {item.link ? (
@@ -113,6 +114,7 @@ interface HeaderProps {
 }
 
 export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
+  const displayLogo = (logoUrl && !logoUrl.includes('placehold.co')) ? logoUrl : (logoUrl || '/logo.png');
   const [isScrolled, setIsScrolled] = useState(false);
   const [topbarSettings, setTopbarSettings] = useState<TopbarSettings>(defaultTopbarSettings);
   const { user, role, isLoading: isAuthLoading } = useAuth();
@@ -120,9 +122,7 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
   const router = useRouter();
   const { cartCount, isInitialized: isCartInitialized } = useCart();
 
-  // Search state
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  // Header state
   const searchWrapperRef = useRef<HTMLElement>(null);
 
   const [categories, setCategories] = useState<{ name: string; href: string }[]>(categoryLinks);
@@ -144,7 +144,7 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     // Fetch topbar settings
     let isMounted = true;
@@ -176,7 +176,7 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
     const handleScroll = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
-          setIsScrolled(window.scrollY > 10);
+          setIsScrolled(window.scrollY > 40);
           ticking = false;
         });
         ticking = true;
@@ -188,52 +188,18 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
   }, []);
 
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (searchWrapperRef.current && !searchWrapperRef.current.contains(event.target as Node)) {
-        setIsSearchFocused(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   const handleLogout = async () => {
     try {
       await signOut(auth);
     } catch (error) {
       console.error("Error signing out client:", error);
     }
-    await router.push('/api/auth/sign-out');
+    try {
+      await fetch('/api/auth/sign-out', { method: 'POST' });
+    } catch { }
+    router.push('/');
+    router.refresh();
   };
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchTerm.trim()) {
-      router.push(`/products?q=${encodeURIComponent(searchTerm.trim())}`);
-      setIsSearchFocused(false);
-    }
-  }
-
-  const searchInput = (
-    <Input
-      type="search"
-      placeholder="Search products, brands..."
-      className={cn(
-        "rounded-full h-10 pr-11 md:h-12 md:pr-14 border border-[#ff00ff] dark:border-[#ff33ff] focus-visible:border-[#ff00ff] dark:focus-visible:border-[#ff33ff] focus-visible:ring-1 focus-visible:ring-[#ff00ff] dark:focus-visible:ring-[#ff33ff] focus-visible:ring-offset-0"
-      )}
-      value={searchTerm}
-      onChange={(e) => setSearchTerm(e.target.value)}
-      onFocus={() => setIsSearchFocused(true)}
-      onBlur={() => setIsSearchFocused(false)}
-    />
-  );
-
-  const searchButton = (
-    <Button type="submit" size="icon" className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 h-8 w-8 md:h-10 md:w-10">
-      <span className="flex items-center gap-2"><Search className={cn("h-5 w-5 transition-transform duration-500", isSearchFocused && "rotate-[360deg]")} /></span>
-    </Button>
-  );
 
   const CurrencySwitcher = ({ isMobile = false }: { isMobile?: boolean }) => {
     const { currency, setCurrency } = useCurrency();
@@ -533,9 +499,9 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
         )}
       >
         {/* Main Bar */}
-        <div className="container mx-auto flex h-16 md:h-20 items-center justify-between gap-4 px-4">
+        <div className="container mx-auto flex h-16 md:h-20 items-center justify-between gap-3 md:gap-6 px-4">
           {/* --- Left Group --- */}
-          <div className="flex flex-shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {/* Mobile Menu Trigger */}
             <Sheet>
               <SheetTrigger asChild>
@@ -555,7 +521,7 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
                 <div className="bg-primary px-3 py-2.5 flex items-center justify-between gap-2 shrink-0">
                   <SheetClose asChild>
                     <Link href="/" className="flex items-center gap-2 min-w-0">
-                      <Image src={logoUrl || "/icon.png"} alt={`${companyName} Logo`} width={28} height={28} className="rounded bg-white p-0.5 object-contain shrink-0" data-ai-hint="logo initial" />
+                      <Image src={displayLogo || "/icon.png"} alt={`${companyName} Logo`} width={28} height={28} className="rounded bg-white p-0.5 object-contain shrink-0" data-ai-hint="logo initial" />
                       <span className="font-bold text-sm text-primary-foreground truncate">{companyName}</span>
                     </Link>
                   </SheetClose>
@@ -623,9 +589,9 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
 
             {/* Desktop Logo */}
             <Link href="/" className="hidden items-center gap-2 md:flex shrink-0">
-              {logoUrl ? (
+              {displayLogo ? (
                 <Image
-                  src={logoUrl}
+                  src={displayLogo}
                   alt={`${companyName} Logo`}
                   width={145}
                   height={38}
@@ -640,11 +606,18 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
               )}
             </Link>
 
-            {/* Desktop Category Dropdown - always visible with gap */}
-            <div className="hidden lg:flex items-center ml-5 lg:ml-7 shrink-0">
+            {/* Desktop Category Dropdown (hidden normally at top, appears when scrolled down into sticky header) */}
+            <div
+              className={cn(
+                "hidden lg:flex items-center shrink-0 transition-all duration-300 ease-in-out",
+                isScrolled
+                  ? "opacity-100 max-w-[200px] ml-2 lg:ml-4 pointer-events-auto"
+                  : "opacity-0 max-w-0 ml-0 pointer-events-none overflow-hidden"
+              )}
+            >
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button className="gap-2 font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs">
+                  <Button className="gap-2 font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs shrink-0 whitespace-nowrap">
                     <LayoutGrid className="mr-1.5 h-4 w-4" />
                     All Categories
                   </Button>
@@ -660,24 +633,35 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
             </div>
           </div>
 
-          {/* --- Center Group --- */}
-          <div className="flex flex-1 justify-center items-center md:px-4">
+          {/* --- Center / Search Group (Moved to the Right on Desktop) --- */}
+          <div className="flex flex-1 justify-center md:justify-end items-center px-1 sm:px-3 min-w-0">
             {/* Mobile Logo */}
-            <Link href="/" className="flex items-center gap-2 md:hidden">
-              <span className="font-bold font-headline text-xl text-foreground">{companyName}</span>
+            <Link href="/" className="flex items-center justify-center md:hidden min-w-0 py-1">
+              {displayLogo ? (
+                <Image
+                  src={displayLogo}
+                  alt={`${companyName} Logo`}
+                  width={140}
+                  height={36}
+                  priority
+                  className="h-8 w-auto max-w-[130px] sm:max-w-[150px] object-contain"
+                  data-ai-hint="mobile logo"
+                />
+              ) : (
+                <span className="font-bold text-base sm:text-lg text-foreground truncate max-w-[150px]">
+                  {companyName}
+                </span>
+              )}
             </Link>
 
-            {/* Desktop Search */}
-            <div className="w-full max-w-2xl hidden md:block">
-              <form className="relative" onSubmit={handleSearchSubmit}>
-                {searchInput}
-                {searchButton}
-              </form>
+            {/* Desktop Live Search - shifted right */}
+            <div className="w-full max-w-lg lg:max-w-xl xl:max-w-2xl hidden md:block ml-auto">
+              <LiveSearch isMobile={false} placeholder="Search products, brands..." />
             </div>
           </div>
 
           {/* --- Right Group --- */}
-          <div className="flex flex-shrink-0 items-center justify-end gap-2.5 md:gap-3">
+          <div className="flex shrink-0 items-center justify-end gap-2.5 md:gap-3 pl-1 sm:pl-2">
             <ClientOnly fallback={
               <div className={cn("hidden md:inline-flex items-center justify-center", headerActionButtonClass)}>
                 <Heart className="h-5 w-5" />
@@ -710,12 +694,9 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
           </div>
         </div>
 
-        {/* Mobile Search Bar */}
+        {/* Mobile Live Search Bar */}
         <div className="container mx-auto px-4 py-3 border-t relative md:hidden">
-          <form className="relative" onSubmit={handleSearchSubmit}>
-            {searchInput}
-            {searchButton}
-          </form>
+          <LiveSearch isMobile={true} placeholder="Search products, brands..." />
         </div>
       </header>
     </>

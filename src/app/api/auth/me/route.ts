@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
           cookieStore.set('session', sessionCookie, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
             maxAge: expiresIn / 1000,
             path: '/',
           });
@@ -30,8 +31,12 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json(user);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Internal error' }, { status: 500 });
+    return NextResponse.json({
+      uid: user.uid,
+      email: user.email,
+      role: user.role,
+    });
+  } catch {
+    return NextResponse.json({ error: 'Internal error' }, { status: 500 });
   }
 }

@@ -1,15 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendSMTPEmail, sendWhatsAppMessage, sendSMSNotification, getNotificationSettings } from '@/lib/notifications';
+import { requireAdmin } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { isMaskedSecret } from '@/lib/crypto';
+import { assertSafePublicUrl } from '@/lib/security-server';
 
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'notifications-test', 20, 60_000);
+  if (limited) return limited;
+
   try {
+    const admin = await requireAdmin(req);
+    if (!admin) {
+      return NextResponse.json({ success: false, message: 'Unauthorized. Admin privileges required.' }, { status: 401 });
+    }
+
     const body = await req.json();
     const { channel, recipient, customSettings } = body;
 
     const settings = await getNotificationSettings();
 
     if (channel === 'smtp') {
-      const smtpConfig = customSettings?.smtp || settings.smtp;
+      const incomingSmtp = customSettings?.smtp || {};
+      const smtpConfig = { ...settings.smtp, ...incomingSmtp };
+      if (isMaskedSecret(incomingSmtp.pass)) {
+        smtpConfig.pass = settings.smtp.pass;
+      }
       if (!recipient) {
         return NextResponse.json({ success: false, message: 'Please provide a test recipient email address' }, { status: 400 });
       }
@@ -29,7 +45,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(res);
 
     } else if (channel === 'whatsapp') {
-      const whatsappConfig = customSettings?.whatsapp || settings.whatsapp;
+      const incomingWa = customSettings?.whatsapp || {};
+      const whatsappConfig = { ...settings.whatsapp, ...incomingWa };
+      if (isMaskedSecret(incomingWa.apiKey)) {
+        whatsappConfig.apiKey = settings.whatsapp.apiKey;
+      }
+      if (isMaskedSecret(incomingWa.accountSid)) {
+        whatsappConfig.accountSid = settings.whatsapp.accountSid;
+      }
+      if (whatsappConfig.apiUrl) {
+        await assertSafePublicUrl(whatsappConfig.apiUrl, { allowLocalhost: false });
+      }
       if (!recipient) {
         return NextResponse.json({ success: false, message: 'Please provide a test WhatsApp phone number' }, { status: 400 });
       }
@@ -42,7 +68,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(res);
 
     } else if (channel === 'sms') {
-      const smsConfig = customSettings?.sms || settings.sms;
+      const incomingSms = customSettings?.sms || {};
+      const smsConfig = { ...settings.sms, ...incomingSms };
+      if (isMaskedSecret(incomingSms.apiKey)) {
+        smsConfig.apiKey = settings.sms.apiKey;
+      }
+      if (smsConfig.apiUrl) {
+        await assertSafePublicUrl(smsConfig.apiUrl, { allowLocalhost: false });
+      }
       if (!recipient) {
         return NextResponse.json({ success: false, message: 'Please provide a test phone number' }, { status: 400 });
       }

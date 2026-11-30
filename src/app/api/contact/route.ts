@@ -2,42 +2,56 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getMongoDb } from '@/lib/mongodb';
 import { getDesignatedAdminEmail, sendContactNotificationEmail } from '@/lib/mail';
 import { requireAdmin } from '@/lib/server-auth';
+import { enforceRateLimit, getClientIp } from '@/lib/rate-limit';
+import { verifyHmacToken } from '@/lib/crypto';
 import { ObjectId } from 'mongodb';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * POST /api/contact
- * Handles contact form submissions with math captcha validation and admin notification email.
+ * Handles contact form submissions with server-signed math captcha validation and admin notification email.
  */
 export async function POST(req: NextRequest) {
+  const limited = enforceRateLimit(req, 'contact-submit', 5, 60_000);
+  if (limited) return limited;
+
   try {
     const body = await req.json();
-    const { name, email, phone, subject, message, captchaAnswer, captchaExpected } = body;
+    const { name, email, phone, subject, message, captchaAnswer, challengeToken } = body;
 
     // 1. Validate required fields
-    if (!name || typeof name !== 'string' || !name.trim()) {
-      return NextResponse.json({ success: false, error: 'Name is required.' }, { status: 400 });
+    if (!name || typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
+      return NextResponse.json({ success: false, error: 'Name is required (max 120 characters).' }, { status: 400 });
     }
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    if (!email || typeof email !== 'string' || !email.includes('@') || email.trim().length > 160) {
       return NextResponse.json({ success: false, error: 'A valid email address is required.' }, { status: 400 });
     }
-    if (!subject || typeof subject !== 'string' || !subject.trim()) {
-      return NextResponse.json({ success: false, error: 'Inquiry subject is required.' }, { status: 400 });
+    if (!subject || typeof subject !== 'string' || !subject.trim() || subject.trim().length > 200) {
+      return NextResponse.json({ success: false, error: 'Inquiry subject is required (max 200 characters).' }, { status: 400 });
     }
-    if (!message || typeof message !== 'string' || message.trim().length < 5) {
-      return NextResponse.json({ success: false, error: 'Message must be at least 5 characters long.' }, { status: 400 });
+    if (!message || typeof message !== 'string' || message.trim().length < 5 || message.trim().length > 4000) {
+      return NextResponse.json({ success: false, error: 'Message must be between 5 and 4000 characters.' }, { status: 400 });
     }
 
-    // 2. Validate Math Captcha
-    if (captchaAnswer === undefined || captchaExpected === undefined) {
+    // 2. Validate Signed Server Math Captcha Challenge
+    if (captchaAnswer === undefined || !challengeToken || typeof challengeToken !== 'string') {
       return NextResponse.json({ success: false, error: 'Please solve the security math challenge.' }, { status: 400 });
     }
 
-    const parsedAnswer = Number(String(captchaAnswer).trim());
-    const parsedExpected = Number(String(captchaExpected).trim());
+    const decodedChallenge = verifyHmacToken<{ answer: number; exp: number; nonce: string }>(challengeToken);
+    if (!decodedChallenge || typeof decodedChallenge.exp !== 'number' || decodedChallenge.exp < Date.now()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Security verification expired. Please refresh the captcha and try again.',
+        },
+        { status: 400 }
+      );
+    }
 
-    if (isNaN(parsedAnswer) || isNaN(parsedExpected) || parsedAnswer !== parsedExpected) {
+    const parsedAnswer = Number(String(captchaAnswer).trim());
+    if (isNaN(parsedAnswer) || parsedAnswer !== decodedChallenge.answer) {
       return NextResponse.json(
         {
           success: false,
@@ -48,21 +62,21 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Resolve designated admin email from General Settings
-    const { email: designatedEmail, storeName } = await getDesignatedAdminEmail();
+    const { email: designatedEmail } = await getDesignatedAdminEmail();
 
     // 4. Save to Database
     const db = await getMongoDb();
     const messageDoc = {
       name: name.trim(),
       email: email.trim().toLowerCase(),
-      phone: phone ? phone.trim() : '',
+      phone: typeof phone === 'string' ? phone.trim().slice(0, 40) : '',
       subject: subject.trim(),
       message: message.trim(),
       status: 'unread', // 'unread' | 'read' | 'replied'
       createdAt: new Date().toISOString(),
       adminRecipient: designatedEmail,
-      ip: req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown',
-      userAgent: req.headers.get('user-agent') || 'unknown',
+      ip: getClientIp(req),
+      userAgent: (req.headers.get('user-agent') || 'unknown').slice(0, 300),
     };
 
     let insertedId = '';
@@ -101,7 +115,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       message: `Thank you, ${messageDoc.name}! Your message has been received. Our team will review your inquiry and get back to you shortly.`,
-      notificationSentTo: designatedEmail,
     });
   } catch (error: any) {
     console.error('Error processing contact form:', error);
@@ -175,8 +188,8 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const { id, status } = await req.json();
-    if (!id || !status) {
-      return NextResponse.json({ success: false, error: 'ID and status are required' }, { status: 400 });
+    if (!id || !status || !ObjectId.isValid(String(id))) {
+      return NextResponse.json({ success: false, error: 'Valid ID and status are required' }, { status: 400 });
     }
 
     const db = await getMongoDb();
@@ -207,8 +220,8 @@ export async function DELETE(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
-    if (!id) {
-      return NextResponse.json({ success: false, error: 'ID required' }, { status: 400 });
+    if (!id || !ObjectId.isValid(id)) {
+      return NextResponse.json({ success: false, error: 'Valid ID required' }, { status: 400 });
     }
 
     const db = await getMongoDb();

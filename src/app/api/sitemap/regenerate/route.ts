@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generateSitemapXml } from '@/lib/sitemap-generator';
+import { requireAdmin } from '@/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const admin = await requireAdmin(req);
+  if (!admin) {
+    return NextResponse.json(
+      { success: false, error: 'Unauthorized. Admin privileges required.' },
+      { status: 401 }
+    );
+  }
+
   try {
     const result = await generateSitemapXml();
     return NextResponse.json({

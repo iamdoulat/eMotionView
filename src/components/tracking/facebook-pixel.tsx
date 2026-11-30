@@ -1,11 +1,13 @@
 import Script from 'next/script';
+import { isValidFbPixelId } from '@/lib/security';
 
 interface FacebookPixelProps {
     pixelId: string;
 }
 
 export function FacebookPixel({ pixelId }: FacebookPixelProps) {
-    if (!pixelId) return null;
+    if (!pixelId || !isValidFbPixelId(pixelId)) return null;
+    const safePixelId = pixelId.trim();
 
     return (
         <>
@@ -23,7 +25,7 @@ export function FacebookPixel({ pixelId }: FacebookPixelProps) {
             t.src=v;s=b.getElementsByTagName(e)[0];
             s.parentNode.insertBefore(t,s)}(window, document,'script',
             'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '${pixelId}');
+            fbq('init', '${safePixelId}');
             fbq('track', 'PageView');
           `,
                 }}
@@ -33,7 +35,7 @@ export function FacebookPixel({ pixelId }: FacebookPixelProps) {
                     height="1"
                     width="1"
                     style={{ display: 'none' }}
-                    src={`https://www.facebook.com/tr?id=${pixelId}&ev=PageView&noscript=1`}
+                    src={`https://www.facebook.com/tr?id=${encodeURIComponent(safePixelId)}&ev=PageView&noscript=1`}
                     alt=""
                 />
             </noscript>

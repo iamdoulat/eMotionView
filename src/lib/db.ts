@@ -11,22 +11,16 @@ async function getMongo() {
 
 const API = '/api/data';
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (typeof window !== 'undefined') {
-    try {
-      const { auth } = await import('@/lib/firebase');
-      if (auth?.currentUser) {
-        const token = await auth.currentUser.getIdToken();
-        if (token) {
-          headers['Authorization'] = `Bearer ${token}`;
-        }
-      }
-    } catch {}
+export async function getAuthHeaders(): Promise<Record<string, string>> {
+  if (typeof window === 'undefined') {
+    return { 'Content-Type': 'application/json' };
   }
-  return headers;
+  try {
+    const { getAuthHeaders: fetchHeaders } = await import('@/lib/client-auth');
+    return await fetchHeaders();
+  } catch {
+    return { 'Content-Type': 'application/json' };
+  }
 }
 
 async function apiGet(collection: string, id?: string, queryParams?: Record<string, string>): Promise<any> {
@@ -365,7 +359,6 @@ async function updateDoc(ref: DocRef, data: any): Promise<void> {
 }
 
 function onSnapshot(ref: DocRef, callback: (snapshot: any) => void, errorCallback?: (error: any) => void): () => void {
-  let intervalId: ReturnType<typeof setInterval>;
   let cancelled = false;
 
   const poll = async () => {
@@ -400,7 +393,7 @@ function onSnapshot(ref: DocRef, callback: (snapshot: any) => void, errorCallbac
   };
 
   poll();
-  intervalId = setInterval(poll, 3000);
+  const intervalId = setInterval(poll, 3000);
   return () => { cancelled = true; clearInterval(intervalId); };
 }
 
@@ -430,7 +423,7 @@ function rewriteUrl(item: any): any {
     if (typeof item === 'string' && item.includes('.r2.cloudflarestorage.com')) {
         try {
             const urlObj = new URL(item);
-            let parts = urlObj.pathname.split('/').filter(Boolean);
+            const parts = urlObj.pathname.split('/').filter(Boolean);
             if (urlObj.hostname.split('.').length <= 4) {
                 // Bucket name is in the path, so remove the first part
                 parts.shift();
@@ -478,9 +471,11 @@ async function getDocByField(collectionName: string, field: string, value: any):
       return null;
     }
   }
-  const docs = await apiGet(collectionName);
-  const found = Array.isArray(docs) ? docs.find((d: any) => d[field] === value) : null;
-  return found || null;
+  const docs = await apiGet(collectionName, undefined, {
+    filters: JSON.stringify([{ field, op: '==', value }]),
+    maxLimit: '1',
+  });
+  return Array.isArray(docs) && docs.length > 0 ? docs[0] : null;
 }
 
 export {

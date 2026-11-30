@@ -7,6 +7,7 @@ import { z } from "zod";
 import Image from "next/image";
 import Link from "next/link";
 import type { Category } from "@/lib/placeholder-data";
+import { sanitizeClientHtml } from "@/lib/security";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -1003,7 +1004,7 @@ export default function CategoriesPage() {
                               [&_a]:text-primary [&_a]:underline
                               [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1
                               [&_li]:text-xs [&_li]:text-black dark:[&_li]:text-neutral-100"
-                            dangerouslySetInnerHTML={{ __html: currentDescription }}
+                            dangerouslySetInnerHTML={{ __html: sanitizeClientHtml(currentDescription) }}
                           />
                         ) : (
                           <p className="text-xs text-muted-foreground italic py-6 text-center">
