@@ -15,10 +15,23 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import { db } from '@/lib/db';
-import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { 
+  signInWithEmailAndPassword, 
+  GoogleAuthProvider, 
+  signInWithPopup,
+  sendPasswordResetEmail 
+} from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 import { doc, setDoc, getDoc } from '@/lib/db';
 import { getSafeRedirectPath } from '@/lib/security';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 const formSchema = z.object({
   email: z.string().email({ message: 'Please enter a valid email address.' }),
@@ -31,6 +44,10 @@ function SignInForm() {
   const redirectParam = searchParams.get('redirect');
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [isForgotOpen, setIsForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [isSendingReset, setIsSendingReset] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState(false);
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -39,6 +56,50 @@ function SignInForm() {
       password: '',
     },
   });
+
+  async function handleSendPasswordReset(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanEmail = forgotEmail.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      toast({
+        variant: 'destructive',
+        title: 'Invalid Email',
+        description: 'Please provide a valid email address.',
+      });
+      return;
+    }
+
+    setIsSendingReset(true);
+    try {
+      // 1. Send native Firebase Auth reset email
+      try {
+        await sendPasswordResetEmail(auth, cleanEmail);
+      } catch (clientErr) {
+        // Fallback gracefully to server API
+      }
+
+      // 2. Dispatch via server API with custom store branding & SMTP
+      await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+
+      setResetSuccess(true);
+      toast({
+        title: 'Reset Link Dispatched',
+        description: `If an account exists with ${cleanEmail}, instructions have been sent.`,
+      });
+    } catch {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Could not send reset link. Please try again later.',
+      });
+    } finally {
+      setIsSendingReset(false);
+    }
+  }
 
   async function resolveTargetUrl(defaultUrl: string) {
     if (redirectParam) return getSafeRedirectPath(redirectParam, defaultUrl);
@@ -184,7 +245,8 @@ function SignInForm() {
   }
 
   return (
-    <Card>
+    <>
+      <Card>
       <CardHeader className="text-center">
         <CardTitle className="font-headline text-2xl">Sign In to eMotionView</CardTitle>
         <CardDescription>Enter your credentials to access your account</CardDescription>
@@ -212,9 +274,18 @@ function SignInForm() {
                 <FormItem>
                   <div className="flex items-center justify-between">
                     <FormLabel>Password</FormLabel>
-                    <Link href="#" className="text-sm text-primary hover:underline">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const currentEmail = form.getValues('email');
+                        if (currentEmail) setForgotEmail(currentEmail);
+                        setResetSuccess(false);
+                        setIsForgotOpen(true);
+                      }}
+                      className="text-sm text-primary hover:underline font-medium cursor-pointer"
+                    >
                       Forgot password?
-                    </Link>
+                    </button>
                   </div>
                   <FormControl>
                     <div className="relative">
@@ -278,6 +349,78 @@ function SignInForm() {
         </form>
       </Form>
     </Card>
+
+      <Dialog open={isForgotOpen} onOpenChange={setIsForgotOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset Your Password</DialogTitle>
+            <DialogDescription>
+              Enter your account&apos;s registered email address and we&apos;ll send you instructions to reset your password.
+            </DialogDescription>
+          </DialogHeader>
+
+          {resetSuccess ? (
+            <div className="space-y-4 py-2">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200/80 p-4 text-emerald-800 text-sm space-y-1">
+                <p className="font-semibold text-emerald-900">Check Your Inbox</p>
+                <p className="text-xs text-emerald-700 leading-relaxed">
+                  A password reset email has been dispatched to <strong>{forgotEmail}</strong>. If an account is associated with this email, you will receive a reset link shortly.
+                </p>
+              </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    setIsForgotOpen(false);
+                    setResetSuccess(false);
+                  }}
+                  className="w-full rounded-xl"
+                >
+                  Done
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <form onSubmit={handleSendPasswordReset} className="space-y-4 py-2">
+              <div className="space-y-2">
+                <label htmlFor="reset-email" className="text-xs font-semibold text-foreground/80">
+                  Email Address
+                </label>
+                <Input
+                  id="reset-email"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  className="rounded-xl h-10"
+                  required
+                />
+              </div>
+
+              <DialogFooter className="gap-2 sm:gap-0 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsForgotOpen(false)}
+                  disabled={isSendingReset}
+                  className="rounded-xl"
+                >
+                  Cancel
+                </Button>
+                <Button 
+                  type="submit" 
+                  disabled={isSendingReset || !forgotEmail}
+                  className="rounded-xl"
+                >
+                  {isSendingReset && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Send Reset Link
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
