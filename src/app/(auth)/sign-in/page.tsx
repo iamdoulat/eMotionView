@@ -142,9 +142,10 @@ function SignInForm() {
         await auth.signOut();
         throw new Error('Failed to create session');
       }
-    } catch (error) {
+    } catch (error: any) {
+      console.error('Sign-in error details:', error?.code, error?.message, error);
       let description = 'An unexpected error occurred. Please try again.';
-      if (error instanceof FirebaseError) {
+      if (error instanceof FirebaseError || error?.code) {
         switch (error.code) {
           case 'auth/user-not-found':
           case 'auth/wrong-password':
@@ -154,8 +155,20 @@ function SignInForm() {
           case 'auth/invalid-email':
             description = 'Please enter a valid email address.';
             break;
+          case 'auth/unauthorized-domain':
+            description = 'Domain not authorized. Please add this domain to Firebase Console > Authentication > Settings > Authorized domains.';
+            break;
+          case 'auth/invalid-api-key':
+            description = 'Invalid Firebase API Key. Please ensure NEXT_PUBLIC_FIREBASE_API_KEY is configured in Coolify as a Build Variable.';
+            break;
+          case 'auth/too-many-requests':
+            description = 'Access temporarily disabled due to many failed login attempts. Please reset password or try again later.';
+            break;
+          case 'auth/network-request-failed':
+            description = 'Network connection to authentication service failed.';
+            break;
           default:
-            description = 'Login failed. Please try again later.'
+            description = error?.message || 'Login failed. Please try again later.';
             break;
         }
       } else if (error instanceof Error && error.message === 'Failed to create session') {
