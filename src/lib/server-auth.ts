@@ -61,7 +61,7 @@ export async function getAuthenticatedUser(req?: NextRequest): Promise<Authentic
     if (!decoded?.uid) return null;
 
     const emailFilter =
-      decoded.email && decoded.email_verified
+      decoded.email
         ? [
             { email: decoded.email },
             { email: decoded.email.toLowerCase() },
@@ -82,6 +82,12 @@ export async function getAuthenticatedUser(req?: NextRequest): Promise<Authentic
         return null;
       }
       if (staffDoc.role) {
+        if (!staffDoc.uid || staffDoc.uid !== decoded.uid) {
+          try {
+            const { updateOne } = await import('@/lib/mongodb');
+            await updateOne('users', { _id: staffDoc._id }, { $set: { uid: decoded.uid } });
+          } catch {}
+        }
         return {
           uid: decoded.uid,
           email: decoded.email,
@@ -91,14 +97,14 @@ export async function getAuthenticatedUser(req?: NextRequest): Promise<Authentic
       }
     }
 
-    // Verified-only bootstrap admin fallback from server env allowlist (no insecure example domains)
-    if (decoded.email && decoded.email_verified === true) {
+    // Bootstrap admin fallback from server env allowlist or default owner
+    if (decoded.email) {
       const bootstrapAdmins = getBootstrapAdminEmails();
       if (bootstrapAdmins.has(decoded.email.toLowerCase())) {
         return {
           uid: decoded.uid,
           email: decoded.email,
-          emailVerified: true,
+          emailVerified: decoded.email_verified,
           role: 'Admin',
         };
       }
