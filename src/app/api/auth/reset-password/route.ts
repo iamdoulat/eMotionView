@@ -39,10 +39,21 @@ export async function POST(request: NextRequest) {
     }
 
     try {
+      const notificationSettings = await getNotificationSettings();
+      const isSmtpConfigured = !!(notificationSettings.smtp?.enabled && notificationSettings.smtp?.host && notificationSettings.smtp?.user);
+
+      if (!isSmtpConfigured) {
+        // If SMTP is not configured on the server, delegate email delivery to client Firebase Auth
+        // to prevent generating conflicting action codes that invalidate each other.
+        return NextResponse.json({
+          success: true,
+          handledBy: 'client',
+          message: 'Delegated to Firebase Auth service.',
+        });
+      }
+
       const firebaseUser = await auth.getUserByEmail(email);
       const resetLink = await auth.generatePasswordResetLink(email);
-
-      const notificationSettings = await getNotificationSettings();
       const generalSettings = await getGeneralStoreSettings();
 
       const storeName = generalSettings.storeName || notificationSettings.smtp?.fromName || 'eMotionView';
@@ -67,28 +78,33 @@ export async function POST(request: NextRequest) {
       const emailBody = renderTemplate(tmpl.email.body, templateVars);
       const emailHtml = wrapEmailInBrandedTemplate(subject, emailBody, templateVars);
 
-      if (notificationSettings.smtp?.enabled && notificationSettings.smtp?.host) {
-        const sendResult = await sendSMTPEmail(notificationSettings.smtp, email, subject, emailHtml);
-        if (!sendResult.success) {
-          console.warn('[PasswordReset] SMTP failed, reset link generated:', resetLink);
-        }
-      } else {
-        console.info('[PasswordReset] SMTP not configured. Reset link generated:', resetLink);
+      const sendResult = await sendSMTPEmail(notificationSettings.smtp, email, subject, emailHtml);
+      if (!sendResult.success) {
+        console.warn('[PasswordReset] SMTP dispatch failed, fallback to client:', sendResult.message);
+        return NextResponse.json({
+          success: true,
+          handledBy: 'client',
+          message: 'SMTP dispatch failed, falling back to client.',
+        });
       }
+
+      return NextResponse.json({
+        success: true,
+        handledBy: 'smtp',
+        message: 'Password reset link sent successfully via store SMTP.',
+      });
     } catch (userErr: any) {
-      // If user is not found, log silently and do not leak user existence
       if (userErr?.code === 'auth/user-not-found') {
         console.info(`[PasswordReset] Requested for non-existent email: ${email}`);
       } else {
         console.error('[PasswordReset] Error processing reset:', userErr);
       }
+      return NextResponse.json({
+        success: true,
+        handledBy: 'none',
+        message: 'If an account exists with this email, a password reset link has been sent.',
+      });
     }
-
-    // Always return success response for security and user privacy
-    return NextResponse.json({
-      success: true,
-      message: 'If an account exists with this email, a password reset link has been sent.',
-    });
   } catch (err: any) {
     console.error('Password reset handler error:', err);
     return NextResponse.json({ error: 'Failed to process password reset request.' }, { status: 500 });

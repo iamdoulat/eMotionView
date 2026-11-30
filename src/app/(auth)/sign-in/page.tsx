@@ -71,19 +71,23 @@ function SignInForm() {
 
     setIsSendingReset(true);
     try {
-      // 1. Send native Firebase Auth reset email
-      try {
-        await sendPasswordResetEmail(auth, cleanEmail);
-      } catch (clientErr) {
-        // Fallback gracefully to server API
-      }
-
-      // 2. Dispatch via server API with custom store branding & SMTP
-      await fetch('/api/auth/reset-password', {
+      const res = await fetch('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleanEmail }),
       });
+
+      const data = await res.json().catch(() => null);
+
+      // Only dispatch client-side reset if server SMTP is not configured,
+      // avoiding duplicate action codes that invalidate each other in Firebase.
+      if (data?.handledBy === 'client') {
+        try {
+          await sendPasswordResetEmail(auth, cleanEmail);
+        } catch (clientErr) {
+          console.warn('Client password reset fallback error:', clientErr);
+        }
+      }
 
       setResetSuccess(true);
       toast({
