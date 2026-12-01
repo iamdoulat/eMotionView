@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ import { useCurrency } from '@/hooks/use-currency';
 import { useShipping } from '@/hooks/use-shipping';
 import { useWishlist } from '@/hooks/use-wishlist';
 import { useToast } from '@/hooks/use-toast';
+import { trackViewCart } from '@/lib/tracking';
 
 function normalizeCartImage(src?: string): string {
   if (!src) return 'https://placehold.co/80x80.png';
@@ -46,10 +48,18 @@ function normalizeCartImage(src?: string): string {
 
 export default function CartPage() {
   const { cart, updateQuantity, removeFromCart, clearCart, subtotal, isInitialized } = useCart();
-  const { formatPrice } = useCurrency();
+  const { formatPrice, currency } = useCurrency();
   const { methods, shippingCost } = useShipping(subtotal);
   const { addToWishlist } = useWishlist();
   const { toast } = useToast();
+  const hasTrackedCartRef = useRef(false);
+
+  useEffect(() => {
+    if (isInitialized && cart.length > 0 && !hasTrackedCartRef.current) {
+      hasTrackedCartRef.current = true;
+      trackViewCart(cart, subtotal, currency || 'BDT');
+    }
+  }, [isInitialized, cart, subtotal, currency]);
 
   const shipping = cart.length > 0 ? shippingCost : 0;
   const total = subtotal + shipping;

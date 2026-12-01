@@ -1,8 +1,10 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { findOne } from '@/lib/mongodb';
+import { getCachedCmsPage } from '@/lib/public-data';
 import { sanitizeServerHtml } from '@/lib/security-server';
 import { Breadcrumb } from '@/components/breadcrumb';
+
+export const revalidate = 120;
 
 const DEFAULT_STATIC_PAGES: Record<string, { title: string; defaultContent: string }> = {
   'privacy-policy': {
@@ -67,13 +69,7 @@ const DEFAULT_STATIC_PAGES: Record<string, { title: string; defaultContent: stri
 };
 
 async function getPageData(slugKey: string) {
-  let doc: any = null;
-  try {
-    doc = await findOne('pages', { _id: slugKey } as any);
-    if (!doc) {
-      doc = await findOne('pages', { slug: slugKey } as any);
-    }
-  } catch {}
+  const doc = await getCachedCmsPage(slugKey);
 
   if (doc) {
     return {

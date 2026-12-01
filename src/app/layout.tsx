@@ -8,12 +8,21 @@ import { Footer } from '@/components/layout/footer';
 import { Toaster } from "@/components/ui/toaster";
 import { MobileNavbar } from '@/components/layout/mobile-navbar';
 import { VisitorTracker } from '@/components/visitor-tracker';
-import { doc, getDoc } from '@/lib/db';
-import { db } from '@/lib/db';
-import { GoogleTagManager } from '@/components/tracking/google-tag-manager';
+import {
+  getCachedCategories,
+  getCachedGeneralSettings,
+  getCachedTopbarSettings,
+  getCachedTrackingSettings,
+} from '@/lib/public-data';
+import { GoogleTagManager, GoogleTagManagerNoScript } from '@/components/tracking/google-tag-manager';
 import { GoogleAnalytics } from '@/components/tracking/google-analytics';
+import { GoogleAds } from '@/components/tracking/google-ads';
 import { FacebookPixel } from '@/components/tracking/facebook-pixel';
+import { TikTokPixel } from '@/components/tracking/tiktok-pixel';
+import { CustomHeadCode, CustomBodyOrFooterCode } from '@/components/tracking/custom-code-inserter';
+import { RoutePageViewTracker } from '@/components/tracking/route-page-view-tracker';
 import { DataLayerProvider } from '@/components/tracking/data-layer';
+import { NavigationLoader } from '@/components/navigation-loader';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -27,13 +36,7 @@ const spaceGrotesk = Space_Grotesk({
 
 
 export async function generateMetadata(): Promise<Metadata> {
-  let generalSettings: any = {};
-  try {
-    const snap = await getDoc(doc(db, 'settings/general'));
-    if (snap.exists()) {
-      generalSettings = snap.data();
-    }
-  } catch {}
+  const generalSettings: any = await getCachedGeneralSettings().catch(() => ({}));
 
   const siteTitle = generalSettings.browserTitle || generalSettings.storeName || generalSettings.companyName || 'eMotionView';
   const siteDesc = generalSettings.seoDescription || generalSettings.storeDescription || 'AI-Powered Product Recommendations';
@@ -41,6 +44,15 @@ export async function generateMetadata(): Promise<Metadata> {
     ? generalSettings.seoKeywords.split(',').map((k: string) => k.trim()).filter(Boolean)
     : undefined;
   const faviconUrl = generalSettings.favicon || '/favicon.ico';
+  const pwaAppName =
+    (typeof generalSettings.pwaAppName === 'string' && generalSettings.pwaAppName.trim()) ||
+    generalSettings.storeName ||
+    generalSettings.companyName ||
+    'eMotionView';
+  const pwaLogo =
+    typeof generalSettings.pwaLogo === 'string' && generalSettings.pwaLogo.trim()
+      ? generalSettings.pwaLogo.trim()
+      : '';
   const ogImg = generalSettings.ogImage;
   const robots = generalSettings.robotsIndex === false
     ? { index: false, follow: false }
@@ -61,15 +73,23 @@ export async function generateMetadata(): Promise<Metadata> {
     description: siteDesc,
     keywords,
     robots,
-    manifest: '/manifest.json',
+    manifest: '/manifest.webmanifest',
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: 'default',
+      title: pwaAppName,
+    },
     icons: {
       icon: [
         { url: faviconUrl, sizes: 'any' },
+        ...(pwaLogo ? [{ url: pwaLogo, sizes: '192x192' }, { url: pwaLogo, sizes: '512x512' }] : []),
         { url: '/icon.png', type: 'image/png', sizes: '32x32' },
         { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
         { url: '/icon-512.png', type: 'image/png', sizes: '512x512' },
       ],
-      apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
+      apple: pwaLogo
+        ? [{ url: pwaLogo, sizes: '180x180' }]
+        : [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
     },
     openGraph: {
       title: siteTitle,
@@ -95,8 +115,19 @@ const defaultTrackingSettings = {
   gtmEnabled: false,
   gaId: '',
   gaEnabled: false,
+  googleAdsId: '',
+  googleAdsConversionLabel: '',
+  googleAdsEnabled: false,
   fbPixelId: '',
   fbPixelEnabled: false,
+  tiktokPixelId: '',
+  tiktokPixelEnabled: false,
+  customHeadCode: '',
+  customHeadEnabled: false,
+  customBodyCode: '',
+  customBodyEnabled: false,
+  customFooterCode: '',
+  customFooterEnabled: false,
 };
 
 export default async function RootLayout({
@@ -106,18 +137,29 @@ export default async function RootLayout({
 }>) {
   let settings = defaultSettings;
   let trackingSettings = defaultTrackingSettings;
+  let initialTopbarSettings: any = null;
+  let initialCategories: { name: string; href: string }[] = [];
 
   try {
-    const [settingsSnap, trackingSnap] = await Promise.all([
-      getDoc(doc(db, 'settings/general')),
-      getDoc(doc(db, 'settings/tracking')),
+    const [generalData, trackingData, topbarData, categoriesData] = await Promise.all([
+      getCachedGeneralSettings(),
+      getCachedTrackingSettings(),
+      getCachedTopbarSettings(),
+      getCachedCategories(),
     ]);
-    if (settingsSnap.exists()) {
-      settings = { ...defaultSettings, ...settingsSnap.data() };
+    if (generalData && Object.keys(generalData).length > 0) {
+      settings = { ...defaultSettings, ...generalData };
     }
-    if (trackingSnap.exists()) {
-      trackingSettings = { ...defaultTrackingSettings, ...trackingSnap.data() };
+    if (trackingData && Object.keys(trackingData).length > 0) {
+      trackingSettings = { ...defaultTrackingSettings, ...trackingData };
     }
+    initialTopbarSettings = topbarData;
+    initialCategories = (categoriesData || [])
+      .filter((c) => c.showInMenu !== false)
+      .map((c) => ({
+        name: c.name,
+        href: `/category/${c.permalink}`,
+      }));
   } catch (error) {
     console.warn("Could not fetch layout settings. Using default values.", error);
   }
@@ -135,22 +177,62 @@ export default async function RootLayout({
           <GoogleTagManager gtmId={trackingSettings.gtmId} />
         )}
 
-        {/* Google Analytics */}
+        {/* Google Analytics 4 */}
         {trackingSettings.gaEnabled && trackingSettings.gaId && (
           <GoogleAnalytics gaId={trackingSettings.gaId} />
         )}
 
-        {/* Facebook Pixel */}
+        {/* Google Ads Conversion Tag */}
+        {trackingSettings.googleAdsEnabled && trackingSettings.googleAdsId && (
+          <GoogleAds
+            adsId={trackingSettings.googleAdsId}
+            conversionLabel={trackingSettings.googleAdsConversionLabel}
+            gaAlreadyLoaded={Boolean(trackingSettings.gaEnabled && trackingSettings.gaId)}
+          />
+        )}
+
+        {/* Meta Pixel (Facebook Ads) */}
         {trackingSettings.fbPixelEnabled && trackingSettings.fbPixelId && (
           <FacebookPixel pixelId={trackingSettings.fbPixelId} />
         )}
+
+        {/* TikTok Pixel */}
+        {trackingSettings.tiktokPixelEnabled && trackingSettings.tiktokPixelId && (
+          <TikTokPixel pixelId={trackingSettings.tiktokPixelId} />
+        )}
+
+        {/* Custom Header Code */}
+        <CustomHeadCode
+          code={trackingSettings.customHeadCode}
+          enabled={trackingSettings.customHeadEnabled}
+        />
+
         {settings.favicon && (
           <link rel="icon" href={settings.favicon} sizes="any" />
         )}
       </head>
       <body className="font-body antialiased min-h-screen flex flex-col" suppressHydrationWarning>
+        {/* Google Tag Manager Noscript (Top of Body) */}
+        {trackingSettings.gtmEnabled && trackingSettings.gtmId && (
+          <GoogleTagManagerNoScript gtmId={trackingSettings.gtmId} />
+        )}
+
+        {/* Custom Body (Top) Code */}
+        <CustomBodyOrFooterCode
+          slot="body"
+          code={trackingSettings.customBodyCode}
+          enabled={trackingSettings.customBodyEnabled}
+        />
+
         <DataLayerProvider>
-          <Header logoUrl={settings.logo} companyName={(settings as any).storeName || settings.companyName} />
+          <RoutePageViewTracker />
+          <NavigationLoader />
+          <Header
+            logoUrl={settings.logo}
+            companyName={(settings as any).storeName || settings.companyName}
+            initialTopbarSettings={initialTopbarSettings}
+            initialCategories={initialCategories}
+          />
           <main className="flex-1 pb-6 md:pb-0">
             <VisitorTracker>{children}</VisitorTracker>
           </main>
@@ -158,6 +240,13 @@ export default async function RootLayout({
           <MobileNavbar />
           <Toaster />
         </DataLayerProvider>
+
+        {/* Custom Footer (Bottom) Code */}
+        <CustomBodyOrFooterCode
+          slot="footer"
+          code={trackingSettings.customFooterCode}
+          enabled={trackingSettings.customFooterEnabled}
+        />
       </body>
     </html>
   );

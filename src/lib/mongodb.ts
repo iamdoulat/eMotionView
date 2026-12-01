@@ -21,6 +21,13 @@ async function ensureIndexes(db: Db): Promise<void> {
   try {
     await Promise.all([
       db.collection('products').createIndex({ permalink: 1 }),
+      db.collection('products').createIndex({ categories: 1 }),
+      db.collection('products').createIndex({ brand: 1 }),
+      db.collection('products').createIndex({ supplier: 1 }),
+      db.collection('products').createIndex({ createdAt: -1 }),
+      db.collection('categories').createIndex({ permalink: 1 }),
+      db.collection('brands').createIndex({ permalink: 1 }),
+      db.collection('suppliers').createIndex({ permalink: 1 }),
       db.collection('orders').createIndex({ userId: 1 }),
       db.collection('orders').createIndex({ orderNumber: 1 }),
       db.collection('reviews').createIndex({ productId: 1, status: 1 }),
@@ -86,6 +93,8 @@ export async function getMongoClient(): Promise<MongoClient> {
       const initialConfig = getEnvConfig();
       const client = new MongoClient(initialConfig.uri, {
         serverSelectionTimeoutMS: 2000,
+        maxPoolSize: 20,
+        minPoolSize: 2,
       });
       await client.connect();
       cachedClient = client;
@@ -97,6 +106,8 @@ export async function getMongoClient(): Promise<MongoClient> {
         cachedClient = null;
         const newClient = new MongoClient(dbConfig.uri, {
           serverSelectionTimeoutMS: 2000,
+          maxPoolSize: 20,
+          minPoolSize: 2,
         });
         await newClient.connect();
         cachedClient = newClient;
@@ -175,10 +186,16 @@ export async function findOne(collectionName: string, filter: MongoFilter<Docume
   return normalizeMongoDoc(doc);
 }
 
-export async function findMany(collectionName: string, filter: MongoFilter<Document> = {}, sort?: MongoSort, limitCount?: number) {
+export async function findMany(
+  collectionName: string,
+  filter: MongoFilter<Document> = {},
+  sort?: MongoSort,
+  limitCount?: number,
+  projection?: Record<string, 0 | 1>
+) {
   const db = await getMongoDb();
   const normalized = normalizeMongoFilter(filter);
-  let cursor = db.collection(collectionName).find(normalized);
+  let cursor = db.collection(collectionName).find(normalized, projection ? { projection } : undefined);
   if (sort) cursor = cursor.sort(sort);
   if (limitCount !== undefined) cursor = cursor.limit(limitCount);
   const docs = await cursor.toArray();

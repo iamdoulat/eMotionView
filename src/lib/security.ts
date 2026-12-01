@@ -69,6 +69,14 @@ export function isValidFbPixelId(id: string): boolean {
   return /^\d{5,25}$/.test(id.trim());
 }
 
+export function isValidGoogleAdsId(id: string): boolean {
+  return /^AW-\d{6,15}$/i.test(id.trim());
+}
+
+export function isValidTiktokPixelId(id: string): boolean {
+  return /^[A-Za-z0-9_-]{8,40}$/.test(id.trim());
+}
+
 /**
  * Lightweight universal HTML sanitizer for client previews and fallback sanitization
  * (server pages also run full AST sanitization via sanitize-server.ts).

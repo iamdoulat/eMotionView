@@ -6,6 +6,7 @@ import { auth } from '@/lib/firebase';
 import type { Product } from '@/lib/placeholder-data';
 import { getAuthHeaders } from '@/lib/client-auth';
 import { useToast } from './use-toast';
+import { trackAddToWishlist } from '@/lib/tracking';
 
 export function useWishlist() {
   const [wishlistProductIds, setWishlistProductIds] = useState<string[]>([]);
@@ -112,6 +113,7 @@ export function useWishlist() {
       if (!res.ok) throw new Error('Failed to update wishlist');
       setWishlistProductIds(newIds);
       setWishlistItems(prev => [...prev, product]);
+      trackAddToWishlist(product);
       toast({
         title: "Added to Wishlist",
         description: product.name,

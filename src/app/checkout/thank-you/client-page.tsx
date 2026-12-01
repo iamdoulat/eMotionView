@@ -36,6 +36,7 @@ import { doc, getDoc, db } from '@/lib/db';
 import { useCurrency } from '@/hooks/use-currency';
 import { useAuth } from '@/hooks/use-auth';
 import { getOrderTransactionId } from '@/lib/trx-id';
+import { trackPurchase, trackThankYouPage } from '@/lib/tracking';
 
 export function ThankYouClientPage() {
     const searchParams = useSearchParams();
@@ -61,7 +62,10 @@ export function ThankYouClientPage() {
                 const orderRef = doc(db, 'orders', orderId);
                 const orderSnap = await getDoc(orderRef);
                 if (orderSnap.exists()) {
-                    setOrder({ id: orderSnap.id, ...orderSnap.data() } as Order);
+                    const loadedOrder = { id: orderSnap.id, ...orderSnap.data() } as Order;
+                    setOrder(loadedOrder);
+                    trackPurchase(loadedOrder);
+                    trackThankYouPage(loadedOrder);
                 } else {
                     setOrder(null);
                 }

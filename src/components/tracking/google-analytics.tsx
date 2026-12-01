@@ -22,7 +22,8 @@ export function GoogleAnalytics({ gaId }: GoogleAnalyticsProps) {
                 dangerouslySetInnerHTML={{
                     __html: `
             window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
+            window.gtag = window.gtag || function(){dataLayer.push(arguments);};
+            window.__eMV_gaId = '${safeGaId}';
             gtag('js', new Date());
             gtag('config', '${safeGaId}', {
               page_path: window.location.pathname,

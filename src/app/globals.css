@@ -65,9 +65,15 @@
   }
   html {
     overflow-x: clip;
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground selection:bg-primary/15 selection:text-primary;
     overflow-x: clip;
     width: 100%;
   }
@@ -118,6 +124,31 @@
   50% {
     transform: translateY(-3.5px);
   }
+}
+
+@keyframes nav-progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(-10%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-nav-progress {
+  animation: nav-progress-indeterminate 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Hide scrollbars cleanly where horizontal pill/thumbnail scrolling is used */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .animate-feature-float {

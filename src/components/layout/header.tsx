@@ -111,12 +111,28 @@ function TopbarAnnouncements({
 interface HeaderProps {
   logoUrl?: string;
   companyName?: string;
+  initialTopbarSettings?: Partial<TopbarSettings> | null;
+  initialCategories?: { name: string; href: string }[];
 }
 
-export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
+export function Header({
+  logoUrl,
+  companyName = "eMotionView",
+  initialTopbarSettings,
+  initialCategories,
+}: HeaderProps) {
   const displayLogo = (logoUrl && !logoUrl.includes('placehold.co')) ? logoUrl : (logoUrl || '/logo.png');
   const [isScrolled, setIsScrolled] = useState(false);
-  const [topbarSettings, setTopbarSettings] = useState<TopbarSettings>(defaultTopbarSettings);
+  const [topbarSettings, setTopbarSettings] = useState<TopbarSettings>(() =>
+    initialTopbarSettings
+      ? {
+          ...defaultTopbarSettings,
+          ...initialTopbarSettings,
+          announcements: initialTopbarSettings.announcements || defaultTopbarSettings.announcements,
+          customLinks: initialTopbarSettings.customLinks || defaultTopbarSettings.customLinks,
+        }
+      : defaultTopbarSettings
+  );
   const { user, role, isLoading: isAuthLoading } = useAuth();
   const isAdmin = Boolean(role && ['admin', 'manager', 'staff'].includes(role.toLowerCase()));
   const router = useRouter();
@@ -125,28 +141,34 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
   // Header state
   const searchWrapperRef = useRef<HTMLElement>(null);
 
-  const [categories, setCategories] = useState<{ name: string; href: string }[]>(categoryLinks);
+  const [categories, setCategories] = useState<{ name: string; href: string }[]>(() =>
+    initialCategories && initialCategories.length > 0 ? initialCategories : categoryLinks
+  );
 
   useEffect(() => {
-    fetch('/api/data/categories')
-      .then(res => res.ok ? res.json() : [])
-      .then((data: any[]) => {
-        if (Array.isArray(data) && data.length > 0) {
-          const dynamicLinks = data
-            .filter((c: any) => c.showInMenu !== false)
-            .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
-            .map((c: any) => ({
-              name: c.name,
-              href: `/category/${c.permalink}`,
-            }));
-          if (dynamicLinks.length > 0) {
-            setCategories(dynamicLinks);
+    // Skip redundant client fetches when SSR layout already injected hydrated categories/topbar settings
+    if (!initialCategories || initialCategories.length === 0) {
+      fetch('/api/data/categories')
+        .then(res => res.ok ? res.json() : [])
+        .then((data: any[]) => {
+          if (Array.isArray(data) && data.length > 0) {
+            const dynamicLinks = data
+              .filter((c: any) => c.showInMenu !== false)
+              .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
+              .map((c: any) => ({
+                name: c.name,
+                href: `/category/${c.permalink}`,
+              }));
+            if (dynamicLinks.length > 0) {
+              setCategories(dynamicLinks);
+            }
           }
-        }
-      })
-      .catch(() => { });
+        })
+        .catch(() => { });
+    }
 
-    // Fetch topbar settings
+    if (initialTopbarSettings) return;
+
     let isMounted = true;
     const fetchTopbarSettings = async () => {
       try {
@@ -169,7 +191,7 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [initialCategories, initialTopbarSettings]);
 
   useEffect(() => {
     let ticking = false;
@@ -588,7 +610,7 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
             </Sheet>
 
             {/* Desktop Logo */}
-            <Link href="/" className="hidden items-center gap-2 md:flex shrink-0">
+            <Link href="/" className="hidden items-center gap-2 md:flex shrink-0 dark:bg-white/95 dark:px-2.5 dark:py-1 dark:rounded-lg transition-colors">
               {displayLogo ? (
                 <Image
                   src={displayLogo}
@@ -617,7 +639,7 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
             >
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button className="gap-2 font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-xs shrink-0 whitespace-nowrap">
+                  <Button className="gap-2 font-semibold bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 text-white shadow-xs shrink-0 whitespace-nowrap">
                     <LayoutGrid className="mr-1.5 h-4 w-4" />
                     All Categories
                   </Button>
@@ -636,7 +658,7 @@ export function Header({ logoUrl, companyName = "eMotionView" }: HeaderProps) {
           {/* --- Center / Search Group (Moved to the Right on Desktop) --- */}
           <div className="flex flex-1 justify-center md:justify-end items-center px-1 sm:px-3 min-w-0">
             {/* Mobile Logo */}
-            <Link href="/" className="flex items-center justify-center md:hidden min-w-0 py-1">
+            <Link href="/" className="flex items-center justify-center md:hidden min-w-0 py-1 dark:bg-white/95 dark:px-2 dark:rounded-lg">
               {displayLogo ? (
                 <Image
                   src={displayLogo}

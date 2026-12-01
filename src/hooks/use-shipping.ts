@@ -32,12 +32,16 @@ export function useShipping(subtotal: number = 0) {
                         m.isEnabled
                     );
 
+                    const currentStillValid = selectedMethod
+                        ? availableMethods.some((m: ShippingMethod) => m.id === selectedMethod.id)
+                        : false;
+
                     if (freeShippingMethod) {
                         if (selectedMethod?.id !== freeShippingMethod.id) {
                             setSelectedMethod(freeShippingMethod);
                         }
-                    } else if (availableMethods.length > 0 && !selectedMethod) {
-                        setSelectedMethod(availableMethods[0]);
+                    } else if (!currentStillValid) {
+                        setSelectedMethod(availableMethods.length > 0 ? availableMethods[0] : null);
                     }
                 } else {
                     const defaultMethod: ShippingMethod = {

@@ -2,23 +2,24 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
+import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ProductCard } from '@/components/product-card';
-import type { Product, Category } from '@/lib/placeholder-data';
+import type { Category } from '@/lib/placeholder-data';
 import { defaultHeroBanners, defaultHomepageSections } from '@/lib/placeholder-data';
-import { Card, CardContent } from '@/components/ui/card';
 import { CategoryMenu } from '@/components/category-menu';
-import { Carousel, CarouselContent, CarouselItem } from '@/components/ui/carousel';
-import { collection, getDocs, limit, query, where, doc, getDoc, docToJSON } from '@/lib/db';
-import { db } from '@/lib/db';
-import { enrichProductsWithReviews } from '@/lib/product-utils';
+import {
+  getCachedCategories,
+  getCachedHomepageContent,
+  getCachedHomepageProducts,
+} from '@/lib/public-data';
 import { cn } from '@/lib/utils';
 import { HomepageCarousel } from '@/components/homepage-carousel';
 import { ExploreCategoriesCarousel } from '@/components/explore-categories-carousel';
 import { HomeFeaturesBar } from '@/components/home-features-bar';
 import { HomeAboutSection } from '@/components/home-about-section';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
 const BannerImage = ({ banner, className, width = 800, height = 400 }: { banner: { image: string, link?: string, name?: string }, className?: string, width?: number, height?: number }) => {
     const bannerContent = (
@@ -27,46 +28,29 @@ const BannerImage = ({ banner, className, width = 800, height = 400 }: { banner:
             alt={banner.name || 'Promotional Banner'}
             width={width}
             height={height}
-            className="w-full h-auto object-cover"
+            className="w-full h-auto object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
             data-ai-hint="promotional banner"
         />
     );
 
     if (banner.link) {
         return (
-            <Link href={banner.link} className={cn("block rounded-lg overflow-hidden group transition-all duration-300 ease-in-out hover:-translate-y-1 hover:shadow-xl", className)}>
+            <Link href={banner.link} className={cn("block rounded-xl overflow-hidden group border border-border/50 transition-all duration-300 ease-in-out hover:-translate-y-1 hover:shadow-xl", className)}>
                 {bannerContent}
             </Link>
         );
     }
     
-    return <div className={cn("block rounded-lg overflow-hidden", className)}>{bannerContent}</div>
+    return <div className={cn("block rounded-xl overflow-hidden border border-border/50", className)}>{bannerContent}</div>
 };
 
 
 export default async function HomePage() {
-  const productsCollection = collection(db, 'products');
-  const allProductsSnapshot = await getDocs(productsCollection);
-  let allProducts = allProductsSnapshot.docs.map(docToJSON) as Product[];
-  
-  allProducts = await enrichProductsWithReviews(allProducts);
-
-  // Fetch homepage settings from Firestore, with a fallback for public users
-  let settings: { [key: string]: any } | null = null;
-  let allCategories: Category[] = [];
-  try {
-    const settingsRef = doc(db, 'public_content', 'homepage');
-    const categoriesSnapshot = await getDocs(collection(db, 'categories'));
-
-    const settingsSnap = await getDoc(settingsRef);
-    if (settingsSnap.exists()) {
-      settings = docToJSON(settingsSnap);
-    }
-    allCategories = categoriesSnapshot.docs.map(docToJSON) as Category[];
-
-  } catch (error) {
-    console.warn("Could not load homepage settings, likely due to permissions. Falling back to default layout.");
-  }
+  const [allProducts, settings, allCategories] = await Promise.all([
+    getCachedHomepageProducts(),
+    getCachedHomepageContent().catch(() => null),
+    getCachedCategories().catch(() => [] as Category[]),
+  ]);
   
   const heroBanners = settings?.heroBanners || defaultHeroBanners;
   const sections = settings?.sections || defaultHomepageSections;
@@ -203,14 +187,20 @@ export default async function HomePage() {
                 if (!permalink) return null;
 
                 return (
-                    <section key={section.id} className="container mx-auto px-4 py-2 md:py-4">
-                        <div className="rounded-xl border border-border/80 bg-card px-4 py-3 sm:px-6 sm:py-3.5 shadow-2xs flex items-center justify-between gap-4 mb-4 sm:mb-6">
-                            <h2 className="font-headline text-base sm:text-lg md:text-xl font-bold tracking-tight text-foreground">{section.name}</h2>
-                            <Button asChild variant="outline" size="sm" className="h-7 sm:h-8 px-3.5 text-xs font-semibold rounded-full border-primary text-primary hover:bg-primary hover:text-primary-foreground transition-colors shrink-0">
-                                <Link href={permalink}>See All</Link>
+                    <section key={section.id} className="container mx-auto px-4 py-3 md:py-5">
+                        <div className="rounded-xl border border-border/80 bg-card/90 backdrop-blur-xs px-4 py-3 sm:px-6 sm:py-3.5 shadow-xs flex items-center justify-between gap-4 mb-5 sm:mb-6">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <span aria-hidden="true" className="h-5 w-1.5 rounded-full bg-gradient-to-b from-primary to-blue-500 shrink-0" />
+                                <h2 className="font-headline text-base sm:text-lg md:text-xl font-bold tracking-tight text-foreground truncate">{section.name}</h2>
+                            </div>
+                            <Button asChild variant="outline" size="sm" className="h-8 px-3.5 text-xs font-semibold rounded-full border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground hover:border-primary transition-all duration-200 shrink-0 group">
+                                <Link href={permalink} className="inline-flex items-center gap-1">
+                                    <span>See All</span>
+                                    <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                                </Link>
                             </Button>
                         </div>
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6 xl:gap-x-6">
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6 xl:gap-x-5">
                             {products.slice(0, 6).map((product, index) => (
                                 <div key={product.id} className={index >= 4 ? "hidden md:block" : ""}>
                                     <ProductCard product={product} />

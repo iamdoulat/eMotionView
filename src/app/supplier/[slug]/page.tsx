@@ -1,31 +1,30 @@
 
+import type { Metadata } from 'next';
 import { ProductCard } from '@/components/product-card';
-import type { Product, Supplier } from '@/lib/placeholder-data';
-import { collection, getDocs, query, where, limit, docToJSON } from '@/lib/db';
-import { db } from '@/lib/db';
-import { enrichProductsWithReviews } from '@/lib/product-utils';
+import { getCachedSupplierPageData } from '@/lib/public-data';
 import { notFound } from 'next/navigation';
 import { Breadcrumb } from '@/components/breadcrumb';
 
+export const revalidate = 60;
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const data = await getCachedSupplierPageData(slug);
+  if (!data?.supplier) return { title: 'Supplier Not Found' };
+  return {
+    title: data.supplier.name,
+  };
+}
+
 export default async function SupplierPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const data = await getCachedSupplierPageData(slug);
 
-  const suppliersCollection = collection(db, 'suppliers');
-  const supplierQuery = query(suppliersCollection, where("permalink", "==", slug), limit(1));
-  const supplierSnapshot = await getDocs(supplierQuery);
-
-  if (supplierSnapshot.empty) {
+  if (!data?.supplier) {
     notFound();
   }
-  
-  const supplier = docToJSON(supplierSnapshot.docs[0]) as Supplier;
 
-  const productsCollection = collection(db, 'products');
-  const productsQuery = query(productsCollection, where("supplier", "==", supplier.name));
-  const productsSnapshot = await getDocs(productsQuery);
-  let products = productsSnapshot.docs.map(docToJSON) as Product[];
-  
-  products = await enrichProductsWithReviews(products);
+  const { supplier, products } = data;
   
   return (
     <div className="container mx-auto px-4 py-8">

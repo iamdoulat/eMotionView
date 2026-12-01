@@ -5,7 +5,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
-import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from '@/components/ui/carousel';
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from '@/components/ui/carousel';
 import type { HeroBanner } from '@/lib/placeholder-data';
 import Autoplay from "embla-carousel-autoplay";
 import { cn } from '@/lib/utils';
@@ -41,7 +41,7 @@ export function HomepageCarousel({ banners }: HomepageCarouselProps) {
     }, [api]);
 
     return (
-        <div className="w-full relative">
+        <div className="w-full relative group/carousel">
             <Carousel
                 setApi={setApi}
                 opts={{ loop: true }}
@@ -51,7 +51,7 @@ export function HomepageCarousel({ banners }: HomepageCarouselProps) {
                         stopOnInteraction: true,
                     }),
                 ]}
-                className="w-full rounded-lg overflow-hidden"
+                className="w-full rounded-xl overflow-hidden border border-border/60 shadow-xs"
             >
                 <CarouselContent>
                     {banners.map((banner, index) => (
@@ -67,9 +67,9 @@ export function HomepageCarousel({ banners }: HomepageCarouselProps) {
                                     priority={banner.id === banners[0].id}
                                 />
                                 { (banner.headline || banner.subheadline || banner.buttonText) &&
-                                <div className="absolute inset-0 p-8 md:p-16 flex flex-col justify-center items-start bg-black/20">
+                                <div className="absolute inset-0 p-8 md:p-16 flex flex-col justify-center items-start bg-black/25">
                                     {banner.headline && (
-                                        <h1 className="font-headline text-3xl font-bold tracking-tight text-white sm:text-5xl max-w-md">
+                                        <h1 className="font-headline text-3xl font-bold tracking-tight text-white sm:text-5xl max-w-md drop-shadow-sm">
                                             {banner.headline}
                                         </h1>
                                     )}
@@ -80,7 +80,7 @@ export function HomepageCarousel({ banners }: HomepageCarouselProps) {
                                     )}
                                     {banner.buttonText && banner.link && (
                                         <div className="mt-6">
-                                            <Button asChild size="lg">
+                                            <Button asChild size="lg" className="rounded-full shadow-md">
                                                 <Link href={banner.link}>{banner.buttonText}</Link>
                                             </Button>
                                         </div>
@@ -91,15 +91,21 @@ export function HomepageCarousel({ banners }: HomepageCarouselProps) {
                         </CarouselItem>
                     ))}
                 </CarouselContent>
+                {banners.length > 1 && (
+                    <>
+                        <CarouselPrevious className="left-3 hidden sm:flex opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-200 bg-background/80 backdrop-blur-sm border-border/70 hover:bg-background" />
+                        <CarouselNext className="right-3 hidden sm:flex opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-200 bg-background/80 backdrop-blur-sm border-border/70 hover:bg-background" />
+                    </>
+                )}
             </Carousel>
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2">
+            <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 flex gap-2 bg-black/25 backdrop-blur-xs px-2.5 py-1.5 rounded-full">
                 {banners.map((_, index) => (
                     <button
                         key={index}
                         onClick={() => scrollTo(index)}
                         className={cn(
-                            "h-2 w-2 rounded-full transition-all",
-                            current === index ? "w-4 bg-primary" : "bg-muted-foreground/50 hover:bg-muted-foreground"
+                            "h-2 rounded-full transition-all duration-300",
+                            current === index ? "w-5 bg-white shadow-xs" : "w-2 bg-white/50 hover:bg-white/80"
                         )}
                         aria-label={`Go to slide ${index + 1}`}
                     />

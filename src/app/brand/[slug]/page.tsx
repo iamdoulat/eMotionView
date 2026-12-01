@@ -1,33 +1,31 @@
 
+import type { Metadata } from 'next';
 import { ProductCard } from '@/components/product-card';
-import type { Product, Brand } from '@/lib/placeholder-data';
-import { collection, getDocs, query, where, limit, docToJSON } from '@/lib/db';
-import { db } from '@/lib/db';
-import { enrichProductsWithReviews } from '@/lib/product-utils';
+import { getCachedBrandPageData } from '@/lib/public-data';
 import { notFound } from 'next/navigation';
 import { Breadcrumb } from '@/components/breadcrumb';
 
+export const revalidate = 60;
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const data = await getCachedBrandPageData(slug);
+  if (!data?.brand) return { title: 'Brand Not Found' };
+  return {
+    title: data.brand.name,
+    description: `Explore authentic ${data.brand.name} products.`,
+  };
+}
+
 export default async function BrandPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const data = await getCachedBrandPageData(slug);
 
-  // Find the brand by its permalink
-  const brandsCollection = collection(db, 'brands');
-  const brandQuery = query(brandsCollection, where("permalink", "==", slug), limit(1));
-  const brandSnapshot = await getDocs(brandQuery);
-
-  if (brandSnapshot.empty) {
+  if (!data?.brand) {
     notFound();
   }
-  
-  const brand = docToJSON(brandSnapshot.docs[0]) as Brand;
 
-  // Fetch products that belong to this brand
-  const productsCollection = collection(db, 'products');
-  const productsQuery = query(productsCollection, where("brand", "==", brand.name));
-  const productsSnapshot = await getDocs(productsQuery);
-  let products = productsSnapshot.docs.map(docToJSON) as Product[];
-  
-  products = await enrichProductsWithReviews(products);
+  const { brand, products } = data;
   
   return (
     <div className="container mx-auto px-4 py-8">

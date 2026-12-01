@@ -48,7 +48,8 @@ import {
   CheckCircle2,
   Cpu,
   RefreshCw,
-  Pencil
+  Pencil,
+  Smartphone
 } from "lucide-react";
 import { doc, getDoc, setDoc } from '@/lib/db';
 import { uploadFile, getFileUrl } from '@/lib/r2';
@@ -63,6 +64,9 @@ const generalSettingsSchema = z.object({
   storeDescription: z.string().optional().default(''),
   logo: z.string().optional().default(''),
   favicon: z.string().optional().default(''),
+  pwaAppName: z.string().optional().default(''),
+  pwaShortName: z.string().optional().default(''),
+  pwaLogo: z.string().optional().default(''),
   address: z.string().min(1, 'Address is required'),
   phone: z.string().min(1, 'Phone number is required'),
   email: z.string().email('A valid email is required'),
@@ -178,6 +182,9 @@ const defaultSettings: GeneralSettingsFormData = {
   storeDescription: 'Your premier destination for authentic smartwatches, audio gear, phones, and modern smart lifestyle gadgets in Bangladesh.',
   logo: '/api/r2/proxy?key=general%2F1780921429643-motion-logo.webp',
   favicon: '/api/r2/proxy?key=general%2Ffavicon-1795715649669.ico',
+  pwaAppName: 'eMotionView',
+  pwaShortName: 'eMotionView',
+  pwaLogo: '/icon-512.png',
   address: '10/25 Eastern Plaza, Hatirpool, Dhaka-1205',
   phone: '09677460460',
   email: 'motionview22@gmail.com.bd',
@@ -225,6 +232,7 @@ export default function GeneralSettingsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingFavicon, setIsUploadingFavicon] = useState(false);
+  const [isUploadingPwaLogo, setIsUploadingPwaLogo] = useState(false);
   const [isUploadingOg, setIsUploadingOg] = useState(false);
   const [activeTab, setActiveTab] = useState('store');
   const [selectedProviderTab, setSelectedProviderTab] = useState<string>('OpenAI');
@@ -446,8 +454,11 @@ export default function GeneralSettingsPage() {
 
   const currentLogo = watch('logo');
   const currentFavicon = watch('favicon');
+  const currentPwaLogo = watch('pwaLogo');
   const currentOgImage = watch('ogImage');
   const currentStoreName = watch('storeName') || 'eMotionView';
+  const currentPwaAppName = watch('pwaAppName') || currentStoreName;
+  const currentPwaShortName = watch('pwaShortName') || currentPwaAppName;
   const currentBrowserTitle = watch('browserTitle') || 'eMotionView | Smart Gadgets & Lifestyle Store';
   const currentSeoDescription = watch('seoDescription') || '';
   const currentCanonicalUrl = watch('canonicalUrl') || 'https://emotionview.com.bd';
@@ -591,7 +602,7 @@ export default function GeneralSettingsPage() {
 
   const handleFileUpload = async (
     file: File,
-    type: 'logo' | 'favicon' | 'ogImage',
+    type: 'logo' | 'favicon' | 'ogImage' | 'pwaLogo',
     setUploading: (v: boolean) => void
   ) => {
     setUploading(true);
@@ -960,6 +971,135 @@ export default function GeneralSettingsPage() {
                           onChange={(e) => setValue('favicon', e.target.value, { shouldDirty: true })}
                           className="text-xs h-8"
                         />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Progressive Web App (PWA) */}
+                <div className="space-y-4 p-5 rounded-lg border bg-card">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="h-9 w-9 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center shrink-0">
+                        <Smartphone className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <Label className="text-base font-semibold">Progressive Web App (PWA)</Label>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Configure the installable App Name and App Icon shown on Android, iOS, and Desktop home screens.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {currentPwaLogo && (currentPwaLogo.includes('/api/r2/') || currentPwaLogo.includes('r2.')) && (
+                        <Badge variant="outline" className="border-blue-600/40 text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/30 text-[10px] flex items-center">
+                          <Cloud className="h-3 w-3 mr-1" /> R2 Storage
+                        </Badge>
+                      )}
+                      <Badge variant="secondary">Installable App</Badge>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-1">
+                    {/* PWA App Name & Short Name */}
+                    <div className="space-y-4">
+                      <FormField
+                        control={form.control}
+                        name="pwaAppName"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>PWA App Name</FormLabel>
+                            <FormControl>
+                              <Input placeholder="e.g. eMotionView" {...field} />
+                            </FormControl>
+                            <FormDescription className="text-xs">
+                              Full application name displayed on the install prompt and splash screen. Defaults to Store Name if blank.
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="pwaShortName"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>PWA Short Name</FormLabel>
+                            <FormControl>
+                              <Input placeholder="e.g. eMotionView" maxLength={20} {...field} />
+                            </FormControl>
+                            <FormDescription className="text-xs">
+                              Compact label shown beneath the app icon on mobile home screens (recommended 12–15 characters).
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                    {/* PWA App Logo Upload & Preview */}
+                    <div className="space-y-3">
+                      <Label className="text-sm font-medium">PWA App Icon / Logo</Label>
+                      <div className="flex flex-col sm:flex-row items-center gap-4 p-4 border rounded-md bg-secondary/30">
+                        {/* Mobile Home Screen Icon Mockup */}
+                        <div className="flex flex-col items-center gap-1.5 shrink-0">
+                          <div className="h-16 w-16 rounded-2xl border bg-background shadow-sm flex items-center justify-center overflow-hidden p-1.5">
+                            {currentPwaLogo ? (
+                              <Image
+                                src={currentPwaLogo}
+                                alt="PWA App Icon"
+                                width={56}
+                                height={56}
+                                className="h-full w-full object-contain rounded-xl"
+                                unoptimized
+                              />
+                            ) : (
+                              <Smartphone className="h-6 w-6 text-muted-foreground" />
+                            )}
+                          </div>
+                          <span className="text-[11px] font-medium text-muted-foreground max-w-[84px] truncate text-center">
+                            {currentPwaShortName}
+                          </span>
+                        </div>
+
+                        <div className="flex-1 w-full space-y-2">
+                          <div className="flex items-center gap-2">
+                            <label className="cursor-pointer">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={isUploadingPwaLogo}
+                                asChild
+                                className="border-purple-600/50 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40"
+                              >
+                                <span>
+                                  {isUploadingPwaLogo ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
+                                  Upload PWA Logo
+                                </span>
+                              </Button>
+                              <input
+                                type="file"
+                                accept="image/png,image/webp,image/jpeg"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) handleFileUpload(file, 'pwaLogo', setIsUploadingPwaLogo);
+                                }}
+                              />
+                            </label>
+                          </div>
+                          <Input
+                            placeholder="PWA Icon URL (/icon-512.png or /api/r2/proxy?key=...)"
+                            value={currentPwaLogo || ''}
+                            onChange={(e) => setValue('pwaLogo', e.target.value, { shouldDirty: true })}
+                            className="text-xs h-8"
+                          />
+                          <p className="text-[11px] text-muted-foreground">
+                            Recommended: Square 512×512 PNG (works for both 192px & 512px install icons).
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </div>

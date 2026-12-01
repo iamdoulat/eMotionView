@@ -29,6 +29,8 @@ import {
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { triggerNavigationLoader } from "@/components/navigation-loader";
+import { trackViewContent } from "@/lib/tracking";
 
 const COLOR_MAP: Record<string, string> = {
   black: "#111827",
@@ -53,8 +55,12 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
   const { toast } = useToast();
   const { addToCart } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
-  const { formatPrice } = useCurrency();
+  const { formatPrice, currency } = useCurrency();
   const router = useRouter();
+
+  useEffect(() => {
+    trackViewContent(product, currency || 'BDT');
+  }, [product, currency]);
 
   const [selectedImage, setSelectedImage] = useState(product.images[0] || "https://placehold.co/600x600.png");
   const [quantity, setQuantity] = useState(1);
@@ -144,6 +150,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
 
   const handleBuyNow = () => {
     addToCart(product, quantity);
+    triggerNavigationLoader();
     router.push("/checkout");
   };
 
@@ -182,6 +189,11 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
     product.originalPrice && product.originalPrice > product.price
       ? product.originalPrice - product.price
       : 0;
+  const hasValidWarranty = Boolean(
+    product.warranty &&
+    product.warranty.trim() &&
+    !/^(not specified|none|n\/a)$/i.test(product.warranty.trim())
+  );
 
   return (
     <>
@@ -210,8 +222,8 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
                     {product.discountPercentage}% OFF
                   </Badge>
                 )}
-                {product.warranty && (
-                  <Badge variant="secondary" className="font-medium text-[11px] shadow-xs px-2 py-0.5 bg-background/80 backdrop-blur-xs text-foreground flex items-center gap-1">
+                {hasValidWarranty && (
+                  <Badge variant="secondary" className="font-medium text-[11px] shadow-xs px-2 py-0.5 bg-background/85 backdrop-blur-xs text-foreground flex items-center gap-1">
                     <ShieldCheck className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
                     Official
                   </Badge>
@@ -317,7 +329,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
               </h1>
 
               {/* Rating & Reviews row */}
-              <div className="mt-2 flex items-center gap-3 text-xs">
+              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
                 <div className="flex items-center gap-1 text-amber-500">
                   {[...Array(5)].map((_, i) => (
                     <Star
@@ -333,14 +345,14 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
                   </span>
                 </div>
                 <span className="w-1 h-1 rounded-full bg-muted-foreground/40" />
-                <a href="#reviews" className="text-muted-foreground hover:text-primary transition-colors underline-offset-2 hover:underline">
+                <a href="#reviews" className="text-muted-foreground hover:text-primary transition-colors underline-offset-2 hover:underline whitespace-nowrap">
                   {product.reviewCount || 0} customer reviews
                 </a>
-                {product.warranty && (
+                {hasValidWarranty && (
                   <>
                     <span className="w-1 h-1 rounded-full bg-muted-foreground/40" />
-                    <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5" />
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1 whitespace-nowrap">
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                       {product.warranty}
                     </span>
                   </>
@@ -348,8 +360,8 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
               </div>
 
               {/* Compact Price Card */}
-              <div className="mt-3.5 p-3.5 rounded-xl bg-primary/5 dark:bg-primary/10 border border-primary/20 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-baseline gap-2.5">
+              <div className="mt-3.5 px-4 py-3 rounded-xl bg-primary/5 dark:bg-primary/10 border border-primary/20 flex flex-wrap items-center justify-between gap-3 w-full sm:w-fit min-w-[260px]">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
                   <span className="text-2xl sm:text-3xl font-extrabold text-primary tracking-tight">
                     {formatPrice(product.price)}
                   </span>
@@ -509,7 +521,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
                     size="lg"
                     disabled={!canPurchase}
                     onClick={handleBuyNow}
-                    className="w-full sm:flex-1 h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-xs sm:text-sm shadow-md active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 sm:px-4"
+                    className="w-full sm:flex-1 h-11 bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 text-white font-semibold text-xs sm:text-sm shadow-md active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl px-2 sm:px-4"
                   >
                     <Zap className="h-4 w-4 fill-current shrink-0" />
                     <span className="truncate">Buy Now</span>
@@ -518,18 +530,18 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
               </div>
 
               {/* Quick Trust Badges Strip */}
-              <div className="grid grid-cols-3 gap-2 pt-1 text-[11px] text-muted-foreground border-t border-border/50">
-                <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-2 text-[11px] sm:text-xs text-muted-foreground border-t border-border/50">
+                <div className="flex items-center gap-1">
                   <Truck className="h-3.5 w-3.5 text-primary shrink-0" />
-                  <span className="truncate">Fast Shipping</span>
+                  <span>Fast Shipping</span>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                  <span className="truncate">100% Authentic</span>
+                  <span>100% Authentic</span>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <RotateCcw className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                  <span className="truncate">7 Days Return</span>
+                  <span>7 Days Return</span>
                 </div>
               </div>
             </div>
@@ -664,7 +676,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
               size="sm"
               disabled={!canPurchase}
               onClick={handleBuyNow}
-              className="h-9 px-5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 rounded-lg"
+              className="h-9 px-5 bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 text-white font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 rounded-lg"
             >
               <Zap className="h-3.5 w-3.5 fill-current" />
               <span>Buy Now</span>

@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { getMongoDb, normalizeMongoFilter } from '@/lib/mongodb';
 import { escapeRegex } from '@/lib/security';
 import { dispatchOrderNotifications } from '@/lib/notifications';
+import { revalidatePublicCache } from '@/lib/public-data';
 import type { AuthenticatedUser } from '@/lib/server-auth';
 import type { Currency, Order, PaymentMethod } from '@/lib/placeholder-data';
 import { generateTransactionId } from '@/lib/trx-id';
@@ -244,6 +245,7 @@ export async function finalizeAndPersistOrder(params: {
       { $inc: { stock: -item.quantity } }
     );
   }
+  revalidatePublicCache('products');
 
   const finalTrxId =
     paymentDetails?.trxID ||

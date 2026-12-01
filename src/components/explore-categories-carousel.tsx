@@ -61,14 +61,14 @@ export function ExploreCategoriesCarousel({ categories }: ExploreCategoriesCarou
               href={`/category/${category.permalink}`}
               className="group text-center block w-full py-1"
             >
-              <div className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 mx-auto rounded-full bg-secondary/40 flex items-center justify-center overflow-hidden border-2 border-border/80 group-hover:border-primary transition-all duration-300 group-hover:shadow-md group-hover:scale-105">
+              <div className="w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 mx-auto rounded-full bg-white flex items-center justify-center overflow-hidden border-2 border-border/80 group-hover:border-primary transition-all duration-300 group-hover:shadow-md group-hover:scale-105 p-1.5">
                 <Image
                   src={category.image}
                   alt={category.name}
                   width={112}
                   height={112}
                   unoptimized
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                  className="w-full h-full object-contain rounded-full group-hover:scale-110 transition-transform duration-300"
                   data-ai-hint="category icon"
                 />
               </div>

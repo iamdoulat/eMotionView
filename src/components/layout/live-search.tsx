@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { useCurrency } from '@/hooks/use-currency';
 import { cn } from '@/lib/utils';
 import { Search, X, Loader2, ArrowRight, Package } from 'lucide-react';
+import { triggerNavigationLoader } from '@/components/navigation-loader';
 
 export interface SearchProductResult {
   id: string;
@@ -119,6 +120,7 @@ export function LiveSearch({
   const handleSelectProduct = useCallback((product: SearchProductResult) => {
     setIsOpen(false);
     onNavigate?.();
+    triggerNavigationLoader();
     router.push(`/products/${product.permalink || product.id}`);
   }, [router, onNavigate]);
 
@@ -134,6 +136,7 @@ export function LiveSearch({
 
     setIsOpen(false);
     onNavigate?.();
+    triggerNavigationLoader();
     router.push(`/products?q=${encodeURIComponent(trimmed)}`);
   };
 

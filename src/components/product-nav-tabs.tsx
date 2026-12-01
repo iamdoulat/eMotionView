@@ -43,8 +43,8 @@ export function ProductNavTabs({ tabs = DEFAULT_TABS }: ProductNavTabsProps) {
     };
 
     const observer = new IntersectionObserver(observerCallback, {
-      rootMargin: "-20% 0px -60% 0px",
-      threshold: [0, 0.2, 0.5, 0.8],
+      rootMargin: "-145px 0px -55% 0px",
+      threshold: [0, 0.15, 0.4, 0.7],
     });
 
     tabs.forEach((tab) => {
@@ -60,8 +60,8 @@ export function ProductNavTabs({ tabs = DEFAULT_TABS }: ProductNavTabsProps) {
     setActiveTab(id);
     const element = document.getElementById(id);
     if (element) {
-      // Smooth scroll with offset for sticky header + tabs navbar
-      const yOffset = -140;
+      // Smooth scroll accounting for desktop/mobile sticky header + tabs navbar
+      const yOffset = typeof window !== "undefined" && window.innerWidth < 768 ? -190 : -142;
       const y = element.getBoundingClientRect().top + window.pageYOffset + yOffset;
       window.scrollTo({ top: y, behavior: "smooth" });
       window.history.replaceState(null, "", `#${id}`);
@@ -69,10 +69,10 @@ export function ProductNavTabs({ tabs = DEFAULT_TABS }: ProductNavTabsProps) {
   };
 
   return (
-    <div className="sticky top-16 md:top-20 z-30 w-full bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85 border-b border-border shadow-xs transition-colors">
+    <div className="sticky top-[128px] md:top-20 z-30 w-full bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85 border-y border-border/80 shadow-xs transition-colors">
       <nav
         aria-label="Product Sections"
-        className="container mx-auto flex items-center gap-2 sm:gap-2.5 overflow-x-auto py-2.5 no-scrollbar"
+        className="flex items-center gap-1.5 sm:gap-2.5 overflow-x-auto py-2.5 px-1 no-scrollbar"
       >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -82,10 +82,10 @@ export function ProductNavTabs({ tabs = DEFAULT_TABS }: ProductNavTabsProps) {
               href={`#${tab.id}`}
               onClick={(e) => handleTabClick(e, tab.id)}
               className={cn(
-                "inline-flex items-center justify-center px-4 py-1.5 rounded-full text-xs sm:text-sm transition-all duration-200 shrink-0 select-none cursor-pointer font-medium",
+                "inline-flex items-center justify-center px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm transition-all duration-200 shrink-0 select-none cursor-pointer font-medium",
                 isActive
-                  ? "bg-primary text-primary-foreground font-semibold shadow-xs scale-102"
-                  : "bg-secondary/40 text-muted-foreground hover:text-foreground hover:bg-secondary/80 border border-border/60"
+                  ? "bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 text-white font-semibold shadow-xs"
+                  : "bg-secondary/50 text-muted-foreground hover:text-foreground hover:bg-secondary/80 border border-border/60"
               )}
             >
               {tab.label}

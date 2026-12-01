@@ -1,30 +1,30 @@
-import type { Product, Category } from '@/lib/placeholder-data';
-import { collection, getDocs, query, where, limit, docToJSON } from '@/lib/db';
-import { db } from '@/lib/db';
-import { enrichProductsWithReviews } from '@/lib/product-utils';
+import type { Metadata } from 'next';
+import { getCachedCategoryPageData } from '@/lib/public-data';
 import { notFound } from 'next/navigation';
 import { Breadcrumb } from '@/components/breadcrumb';
-import { Skeleton } from '@/components/ui/skeleton';
 import { CategoryPageClient } from '@/components/category-page-client';
+
+export const revalidate = 60;
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const data = await getCachedCategoryPageData(slug);
+  if (!data?.category) return { title: 'Category Not Found' };
+  return {
+    title: data.category.name,
+    description: `Browse ${data.category.name} products at the best price.`,
+  };
+}
 
 export default async function CategoryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const categoriesCollection = collection(db, 'categories');
-  const categoryQuery = query(categoriesCollection, where("permalink", "==", slug), limit(1));
-  const categorySnapshot = await getDocs(categoryQuery);
+  const data = await getCachedCategoryPageData(slug);
 
-  if (categorySnapshot.empty) {
+  if (!data?.category) {
     notFound();
   }
-  
-  const category = docToJSON(categorySnapshot.docs[0]) as Category;
 
-  const productsCollection = collection(db, 'products');
-  const productsQuery = query(productsCollection, where("categories", "array-contains", category.name));
-  const productsSnapshot = await getDocs(productsQuery);
-  let products = productsSnapshot.docs.map(docToJSON) as Product[];
-  
-  products = await enrichProductsWithReviews(products);
+  const { category, products } = data;
 
   return (
     <div className="container mx-auto px-4 py-6">

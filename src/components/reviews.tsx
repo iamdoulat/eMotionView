@@ -22,6 +22,16 @@ interface ReviewsProps {
   averageRating: number;
 }
 
+function formatReviewDate(dateValue?: string): string {
+  if (!dateValue) return '';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return String(dateValue);
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const year = d.getUTCFullYear();
+  return `${day}/${month}/${year}`;
+}
+
 export function Reviews({ reviews: approvedReviews, productId }: ReviewsProps) {
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
@@ -170,7 +180,7 @@ export function Reviews({ reviews: approvedReviews, productId }: ReviewsProps) {
                     </Avatar>
                     <div>
                       <CardTitle className="text-base">{review.title}</CardTitle>
-                      <CardDescription>{review.author} on {new Date(review.date).toLocaleDateString()}</CardDescription>
+                      <CardDescription>{review.author} on {formatReviewDate(review.date)}</CardDescription>
                     </div>
                   </div>
                   <div className="flex items-center sm:ml-auto">
@@ -190,7 +200,7 @@ export function Reviews({ reviews: approvedReviews, productId }: ReviewsProps) {
                     <div className="mt-4 ml-4 md:ml-8 pl-4 border-l-2 border-primary bg-secondary/50 rounded-r-lg">
                         <div className="flex items-center gap-2 pt-3">
                             <p className="font-semibold text-sm">Reply from {review.reply.author}</p>
-                            <p className="text-xs text-muted-foreground">on {new Date(review.reply.date).toLocaleDateString()}</p>
+                            <p className="text-xs text-muted-foreground">on {formatReviewDate(review.reply.date)}</p>
                         </div>
                         <p className="text-muted-foreground pb-3 pt-1">{review.reply.text}</p>
                     </div>

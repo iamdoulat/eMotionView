@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useCurrency } from '@/hooks/use-currency';
 import { ChevronLeft, ChevronRight, SlidersHorizontal, X, Filter } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { trackSearch, trackViewItemList } from '@/lib/tracking';
 
 const PRODUCTS_PER_PAGE = 12;
 
@@ -90,6 +91,16 @@ export function ProductsPageClient({ initialProducts }: { initialProducts: Produ
     }
     return "All Products";
   }, [selectedCategories, searchQuery]);
+
+  useEffect(() => {
+    if (initialProducts.length > 0) {
+      trackViewItemList(initialProducts, pageTitle);
+    }
+    const qParam = searchParams.get('q');
+    if (qParam && qParam.trim()) {
+      trackSearch(qParam.trim());
+    }
+  }, [initialProducts, pageTitle, searchParams]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { findOne, updateOne, deleteOne } from '@/lib/mongodb';
 import { getAuthenticatedUser, isAdminRole, requireAdmin } from '@/lib/server-auth';
 import { triggerSitemapRegeneration } from '@/lib/sitemap-generator';
+import { revalidatePublicCache } from '@/lib/public-data';
 import {
   COLLECTION_NAME_RE,
   PUBLIC_ADMIN_SETTINGS_IDS,
@@ -146,6 +147,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
     }
 
     await updateOne(collection, { _id: id } as any, dataToSave, true);
+    revalidatePublicCache(collection, id);
     if (SITEMAP_COLLECTIONS.has(collection)) {
       triggerSitemapRegeneration();
     }
@@ -166,6 +168,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ c
 
   try {
     await deleteOne(collection, { _id: id } as any);
+    revalidatePublicCache(collection, id);
     if (SITEMAP_COLLECTIONS.has(collection)) {
       triggerSitemapRegeneration();
     }

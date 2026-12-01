@@ -14,6 +14,7 @@ import { useCurrency } from '@/hooks/use-currency';
 import { sanitizeClientHtml } from '@/lib/security';
 import { ChevronLeft, ChevronRight, SlidersHorizontal, Filter } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { trackViewItemList } from '@/lib/tracking';
 
 const PRODUCTS_PER_PAGE = 12;
 
@@ -43,6 +44,12 @@ export function CategoryPageClient({ initialProducts, category }: CategoryPageCl
   useEffect(() => {
     setMaxPrice(maxCatalogPrice);
   }, [maxCatalogPrice]);
+
+  useEffect(() => {
+    if (initialProducts.length > 0) {
+      trackViewItemList(initialProducts, category.name);
+    }
+  }, [initialProducts, category.name]);
 
   const brands = useMemo(
     () => [...new Set(initialProducts.map(p => p.brand).filter(Boolean))],

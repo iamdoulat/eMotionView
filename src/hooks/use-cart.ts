@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { Product } from '@/lib/placeholder-data';
+import { trackAddToCart, trackRemoveFromCart } from '@/lib/tracking';
 
 export interface CartItem extends Product {
   quantity: number;
@@ -67,13 +68,18 @@ export function useCart() {
     }
     setCart(updatedCart);
     saveCartToStorage(updatedCart);
+    trackAddToCart(product, quantity);
   };
 
   const removeFromCart = (productId: string) => {
     const currentCart = getCartFromStorage();
+    const removed = currentCart.find(item => item.id === productId);
     const updatedCart = currentCart.filter(item => item.id !== productId);
     setCart(updatedCart);
     saveCartToStorage(updatedCart);
+    if (removed) {
+      trackRemoveFromCart(removed, removed.quantity || 1);
+    }
   };
 
   const updateQuantity = (productId: string, newQuantity: number) => {

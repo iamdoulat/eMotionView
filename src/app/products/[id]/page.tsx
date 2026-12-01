@@ -1,16 +1,13 @@
 
 
-import Image from 'next/image';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Breadcrumb } from '@/components/breadcrumb';
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
-import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { collection, query, where, getDocs, limit, doc, getDoc, type DocumentSnapshot, docToJSON } from '@/lib/db';
-import { db } from '@/lib/db';
-import { stripPublicProductSecrets } from '@/lib/security';
+import { getCachedProductDetail } from '@/lib/public-data';
 import { sanitizeServerHtml } from '@/lib/security-server';
-import type { Product, Review, Category, Brand } from '@/lib/placeholder-data';
+import type { Product, Review, Brand } from '@/lib/placeholder-data';
 import { Reviews } from '@/components/reviews';
 import { ProductDetailsClient } from '@/components/product-details-client';
 import { ProductNavTabs } from '@/components/product-nav-tabs';
@@ -29,59 +26,44 @@ import {
   MessageSquare
 } from 'lucide-react';
 
+export const revalidate = 60;
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id: slug } = await params;
+  const detail = await getCachedProductDetail(slug);
+  if (!detail?.product) {
+    return { title: 'Product Not Found' };
+  }
+  const { product } = detail;
+  const plainDesc = (product.description || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+  return {
+    title: product.name,
+    description: plainDesc || `${product.name} available at best price.`,
+    openGraph: {
+      title: product.name,
+      description: plainDesc || undefined,
+      ...(product.images?.[0] ? { images: [{ url: product.images[0] }] } : {}),
+    },
+  };
+}
+
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: slug } = await params;
-  const productsCollection = collection(db, 'products');
-  let productSnap: DocumentSnapshot | undefined = undefined;
+  const detail = await getCachedProductDetail(slug);
 
-  // Try finding by permalink first
-  const permalinkQuery = query(productsCollection, where("permalink", "==", slug), limit(1));
-  const permalinkSnapshot = await getDocs(permalinkQuery);
-
-  if (!permalinkSnapshot.empty) {
-    productSnap = permalinkSnapshot.docs[0];
-  } else {
-    // If not found by permalink, try by document ID. This can fail if the slug is not a valid doc ID.
-    try {
-      const docRef = doc(db, "products", slug);
-      const docSnap = await getDoc(docRef);
-      if (docSnap.exists()) {
-        productSnap = docSnap;
-      }
-    } catch (error) {
-      console.log(`Could not find product by ID '${slug}', it might not be a valid document ID.`);
-    }
-  }
-
-  if (!productSnap) {
+  if (!detail?.product) {
     notFound();
   }
 
-  const product = docToJSON(productSnap) as Product;
-
-  // Fetch ONLY approved reviews and calculate the most up-to-date rating on the server
-  const reviewsQuery = query(collection(db, 'reviews'), where('productId', '==', product.id), where('status', '==', 'approved'));
-  const reviewsSnapshot = await getDocs(reviewsQuery);
-  const approvedReviews = reviewsSnapshot.docs.map(docToJSON) as Review[];
-
-  const reviewCount = approvedReviews.length;
-  const averageRating = reviewCount > 0
-    ? approvedReviews.reduce((acc, review) => acc + review.rating, 0) / reviewCount
-    : 0;
-
-  // Pass the calculated rating to the client component without exposing paid digital fulfillment secrets
-  const productWithCalculatedRating = stripPublicProductSecrets({
-    ...product,
-    rating: averageRating,
-    reviewCount,
-  }) as Product;
-
-  const categoriesSnapshot = await getDocs(collection(db, 'categories'));
-  const allCategories = categoriesSnapshot.docs.map(docToJSON) as Category[];
-
-  const brandsSnapshot = await getDocs(collection(db, 'brands'));
-  const allBrands = brandsSnapshot.docs.map(docToJSON) as Brand[];
-  const productBrand = allBrands.find(b => b.name === product.brand);
+  const productWithCalculatedRating = detail.product as Product;
+  const product = productWithCalculatedRating;
+  const approvedReviews = (detail.approvedReviews || []) as Review[];
+  const averageRating = detail.averageRating || 0;
+  const productBrand = (detail.productBrand || undefined) as Brand | undefined;
 
 
   return (
@@ -101,8 +83,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
             <ProductDetailsClient product={productWithCalculatedRating} brand={productBrand} />
           </div>
 
-          {/* Right Delivery & Customer Assurance Column */}
-          <div className="lg:col-span-3 hidden lg:block space-y-4">
+          {/* Right Delivery & Customer Assurance Column (also stacked cleanly on mobile/tablet) */}
+          <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4 items-start">
             {/* Delivery & Assurance Card */}
             <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs space-y-4">
               <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -205,7 +187,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 <>
                   <ProductNavTabs tabs={navTabs} />
 
-                  <section id="specification" className="scroll-mt-32 md:scroll-mt-36">
+                  <section id="specification" className="scroll-mt-44 md:scroll-mt-36">
                     <div className="flex items-center gap-2 mb-4">
                       <Sliders className="h-5 w-5 text-primary" />
                       <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Specification</h2>
@@ -231,7 +213,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                     </Card>
                   </section>
 
-                  <section id="description" className="scroll-mt-32 md:scroll-mt-36">
+                  <section id="description" className="scroll-mt-44 md:scroll-mt-36">
                     <div className="flex items-center gap-2 mb-4">
                       <FileText className="h-5 w-5 text-primary" />
                       <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Product Overview & Features</h2>
@@ -246,7 +228,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                     </Card>
                   </section>
 
-                  <section id="questions" className="scroll-mt-32 md:scroll-mt-36">
+                  <section id="questions" className="scroll-mt-44 md:scroll-mt-36">
                     <div className="flex items-center gap-2 mb-4">
                       <HelpCircle className="h-5 w-5 text-primary" />
                       <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Questions & Answers</h2>
@@ -262,7 +244,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                   </section>
 
                   {videoEmbedUrl && (
-                    <section id="video" className="scroll-mt-32 md:scroll-mt-36">
+                    <section id="video" className="scroll-mt-44 md:scroll-mt-36">
                       <div className="flex items-center gap-2 mb-4">
                         <VideoIcon className="h-5 w-5 text-primary" />
                         <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Product Video Showcase</h2>
@@ -287,7 +269,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                     </section>
                   )}
 
-                  <section id="reviews" className="scroll-mt-32 md:scroll-mt-36">
+                  <section id="reviews" className="scroll-mt-44 md:scroll-mt-36">
                     <div className="flex items-center gap-2 mb-4">
                       <MessageSquare className="h-5 w-5 text-primary" />
                       <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Customer Reviews</h2>

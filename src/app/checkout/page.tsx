@@ -41,6 +41,7 @@ import { auth } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { db, doc, setDoc, getDoc, getAuthHeaders } from '@/lib/db';
 import { cn } from '@/lib/utils';
+import { trackInitiateCheckout, trackAddPaymentInfo } from '@/lib/tracking';
 
 interface CountryDialInfo {
   code: string;
@@ -289,6 +290,15 @@ export default function CheckoutPage() {
     }
   }, [isInitialized, user, cart, router, isLoading]);
 
+  useEffect(() => {
+    if (isInitialized && cart.length > 0) {
+      const subtotalVal = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);
+      trackInitiateCheckout(cart, subtotalVal, currency || 'BDT');
+    }
+    // Fire InitiateCheckout once when checkout initializes with items
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isInitialized]);
+
   const handleShippingChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { id, value } = e.target;
     const keyMap = {
@@ -448,6 +458,8 @@ export default function CheckoutPage() {
     }
 
     const fullPhoneNumber = `${selectedCountry.dialCode} ${phoneLocalNumber}`.trim();
+
+    trackAddPaymentInfo(cart, total, paymentMethod, currency || 'BDT');
 
     // Sync updated info to customer profile
     const customerRef = doc(db, 'customers', user.uid);

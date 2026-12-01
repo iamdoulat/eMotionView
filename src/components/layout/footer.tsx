@@ -10,7 +10,7 @@ import {
   MapPin,
   Users
 } from "lucide-react";
-import { doc, getDoc, docToJSON } from '@/lib/db';
+import { getCachedHomepageContent } from '@/lib/public-data';
 import { defaultFooterSettings, type FooterSettings } from '@/lib/placeholder-data';
 
 function getMembershipBadgeImage(member: { id: string; image?: string; name?: string }): string | null {
@@ -54,9 +54,7 @@ const defaultSupportLinks = [
 export async function Footer() {
   let footerSettings: FooterSettings;
   try {
-    const docRef = doc({} as any, 'public_content', 'homepage');
-    const docSnap = await getDoc(docRef);
-    const data = docSnap.exists() ? docToJSON(docSnap) : null;
+    const data = await getCachedHomepageContent();
     if (data?.footer) {
         footerSettings = { 
           ...defaultFooterSettings, 
