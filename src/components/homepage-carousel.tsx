@@ -12,9 +12,10 @@ import { cn } from '@/lib/utils';
 
 interface HomepageCarouselProps {
     banners: HeroBanner[];
+    fullWidth?: boolean;
 }
 
-export function HomepageCarousel({ banners }: HomepageCarouselProps) {
+export function HomepageCarousel({ banners, fullWidth = false }: HomepageCarouselProps) {
     const [api, setApi] = useState<CarouselApi>()
     const [current, setCurrent] = useState(0)
 
@@ -60,9 +61,12 @@ export function HomepageCarousel({ banners }: HomepageCarouselProps) {
                                 <Image
                                     src={banner.image || 'https://placehold.co/900x440.png'}
                                     alt={banner.headline || `Hero Banner ${index + 1}`}
-                                    width={900}
-                                    height={440}
-                                    className="w-full h-auto object-cover"
+                                    width={fullWidth ? 1440 : 900}
+                                    height={fullWidth ? 500 : 440}
+                                    className={cn(
+                                        "w-full h-auto object-cover",
+                                        fullWidth && "max-h-[300px] sm:max-h-[420px] lg:max-h-[520px]"
+                                    )}
                                     data-ai-hint="gadget festival sale"
                                     priority={banner.id === banners[0].id}
                                 />

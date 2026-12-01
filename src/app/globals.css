@@ -151,6 +151,24 @@
   display: none;
 }
 
+/* Homepage Product Grid responsive column counts driven by Admin Settings */
+.hp-auto-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 768px) {
+  .hp-auto-grid {
+    grid-template-columns: repeat(var(--hp-cols-md, 4), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .hp-auto-grid {
+    grid-template-columns: repeat(var(--hp-cols-lg, 6), minmax(0, 1fr));
+  }
+}
+
 .animate-feature-float {
   animation: feature-float 2.8s ease-in-out infinite;
   will-change: transform;

@@ -1,6 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
-import { unstable_cache, revalidateTag } from 'next/cache';
+import { unstable_cache, revalidateTag, revalidatePath } from 'next/cache';
 import { aggregate, findMany, findOne } from '@/lib/mongodb';
 import { sanitizeDocForResponse, rewriteR2Value } from '@/lib/data-api-policy';
 import { stripPublicProductSecrets } from '@/lib/security';
@@ -430,6 +430,7 @@ export function revalidatePublicCache(collection: string, docId?: string) {
         break;
       case 'categories':
         revalidateTag('categories');
+        revalidatePath('/');
         break;
       case 'brands':
         revalidateTag('brands');
@@ -443,6 +444,7 @@ export function revalidatePublicCache(collection: string, docId?: string) {
       case 'public_content':
         revalidateTag('public-content');
         revalidateTag('homepage');
+        revalidatePath('/');
         break;
       case 'pages':
         revalidateTag('pages');

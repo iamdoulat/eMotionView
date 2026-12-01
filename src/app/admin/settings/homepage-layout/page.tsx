@@ -2,7 +2,9 @@
 
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import Image from 'next/image';
 import {
   DndContext,
@@ -23,11 +25,11 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { sanitizeClientHtml } from '@/lib/security';
-import { GripVertical, Loader2, PlusCircle, Edit, Trash2, RotateCcw, Save, Eye, EyeOff, FileCode } from 'lucide-react';
+import { GripVertical, Loader2, PlusCircle, Edit, Trash2, RotateCcw, Save, Eye, EyeOff, FileCode, LayoutGrid, RefreshCw, ExternalLink, Tags } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { collection, doc, getDoc, getDocs, setDoc } from '@/lib/db';
 import { uploadFile, getFileUrl } from '@/lib/r2';
-import { defaultHomepageSections, type Section, predefinedProductGrids, type Category, type PromoBanner, type SingleBanner, defaultFeaturesBar, type FeatureItem, defaultHomepageAboutHtml } from '@/lib/placeholder-data';
+import { defaultHomepageSections, type Section, predefinedProductGrids, type Category, type PromoBanner, type SingleBanner, defaultFeaturesBar, type FeatureItem, defaultHomepageAboutHtml, defaultHomepageProductGridSettings, type HomepageProductGridSettings } from '@/lib/placeholder-data';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -90,6 +92,7 @@ function SortableItem({ id, children }: { id: string, children: React.ReactNode 
 }
 
 export default function HomepageLayoutPage() {
+  const router = useRouter();
   const { toast } = useToast();
   const [sections, setSections] = useState<Section[]>([]);
   const [productCategories, setProductCategories] = useState<Category[]>([]);
@@ -108,6 +111,18 @@ export default function HomepageLayoutPage() {
   const [promoBannerData, setPromoBannerData] = useState<{ link: string, file: File | null }[]>([]);
 
   const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
+
+  // Explore Popular Categories visibility controls
+  const [disabledExploreIds, setDisabledExploreIds] = useState<string[]>([]);
+  const [savedDisabledExploreIds, setSavedDisabledExploreIds] = useState<string[]>([]);
+  const [isSavingExplore, setIsSavingExplore] = useState(false);
+  const [isRefreshingCategories, setIsRefreshingCategories] = useState(false);
+
+  // Homepage Product Grid settings (cards per row, rows, auto/manual sizing)
+  const [productGridSettings, setProductGridSettings] = useState<HomepageProductGridSettings>(defaultHomepageProductGridSettings);
+  const [savedGridSettings, setSavedGridSettings] = useState<HomepageProductGridSettings>(defaultHomepageProductGridSettings);
+  const [isSavingGrid, setIsSavingGrid] = useState(false);
+  const isGridDirty = JSON.stringify(productGridSettings) !== JSON.stringify(savedGridSettings);
 
   // Features bar (animated trust badges on home page)
   const [featuresBar, setFeaturesBar] = useState<FeatureItem[]>(defaultFeaturesBar);
@@ -145,6 +160,17 @@ export default function HomepageLayoutPage() {
           } else {
             setFeaturesBar(defaultFeaturesBar);
           }
+          if (data?.productGridSettings) {
+            const loadedGrid = {
+              ...defaultHomepageProductGridSettings,
+              ...data.productGridSettings,
+            };
+            setProductGridSettings(loadedGrid);
+            setSavedGridSettings(loadedGrid);
+          } else {
+            setProductGridSettings(defaultHomepageProductGridSettings);
+            setSavedGridSettings(defaultHomepageProductGridSettings);
+          }
           if (data?.aboutSection) {
             setAboutContent(data.aboutSection.content ?? defaultHomepageAboutHtml);
             setAboutEnabled(data.aboutSection.enabled !== false);
@@ -163,7 +189,28 @@ export default function HomepageLayoutPage() {
         }
 
         const categoryList = categoriesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Category));
+        const liveIds = new Set(categoryList.map((c) => String(c.id)));
         setProductCategories(categoryList);
+
+        if (sectionsSnap.exists()) {
+          const data = sectionsSnap.data();
+          if (Array.isArray(data?.exploreCategories?.disabledIds)) {
+            const pruned = data.exploreCategories.disabledIds
+              .map((id: any) => String(id))
+              .filter((id: string) => liveIds.has(id));
+            setDisabledExploreIds(pruned);
+            setSavedDisabledExploreIds(pruned);
+          } else {
+            const initialDisabled = categoryList
+              .filter((c) => c.showInMenu === false && !c.isFeatured)
+              .map((c) => String(c.id));
+            setDisabledExploreIds(initialDisabled);
+            setSavedDisabledExploreIds(initialDisabled);
+          }
+        } else {
+          setDisabledExploreIds([]);
+          setSavedDisabledExploreIds([]);
+        }
 
       } catch (error) {
         console.error("Failed to fetch homepage data:", error);
@@ -174,6 +221,68 @@ export default function HomepageLayoutPage() {
     };
     fetchData();
   }, [toast]);
+
+  const refreshCategoriesList = useCallback(async (showToast = false) => {
+    setIsRefreshingCategories(true);
+    try {
+      const categoriesSnap = await getDocs(collection('categories'));
+      const categoryList = categoriesSnap.docs.map((d) => ({ id: d.id, ...d.data() } as Category));
+      const liveIds = new Set(categoryList.map((c) => String(c.id)));
+      setProductCategories(categoryList);
+      // Automatically prune any deleted categories from disabled lists
+      setDisabledExploreIds((prev) => prev.filter((id) => liveIds.has(id)));
+      setSavedDisabledExploreIds((prev) => prev.filter((id) => liveIds.has(id)));
+      if (showToast) {
+        toast({ title: 'Categories Refreshed', description: `Loaded ${categoryList.length} categories.` });
+      }
+    } catch {
+      if (showToast) {
+        toast({ variant: 'destructive', title: 'Refresh Failed', description: 'Could not reload categories list.' });
+      }
+    } finally {
+      setIsRefreshingCategories(false);
+    }
+  }, [toast]);
+
+  // Keep category list automatically synced when returning from /admin/products/categories
+  useEffect(() => {
+    const onFocus = () => {
+      void refreshCategoriesList(false);
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refreshCategoriesList]);
+
+  const sortedExploreCategories = useMemo(() => {
+    return [...productCategories].sort((a, b) => {
+      if (a.isFeatured && !b.isFeatured) return -1;
+      if (!a.isFeatured && b.isFeatured) return 1;
+      const orderA = a.order ?? 0;
+      const orderB = b.order ?? 0;
+      if (orderA !== orderB) return orderA - orderB;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+  }, [productCategories]);
+
+  const liveCategoryIdSet = useMemo(
+    () => new Set(productCategories.map((c) => String(c.id))),
+    [productCategories]
+  );
+
+  const normalizedDisabledExploreIds = useMemo(
+    () => [...new Set(disabledExploreIds.filter((id) => liveCategoryIdSet.has(id)))].sort(),
+    [disabledExploreIds, liveCategoryIdSet]
+  );
+
+  const normalizedSavedExploreIds = useMemo(
+    () => [...new Set(savedDisabledExploreIds.filter((id) => liveCategoryIdSet.has(id)))].sort(),
+    [savedDisabledExploreIds, liveCategoryIdSet]
+  );
+
+  const isExploreDirty =
+    JSON.stringify(normalizedDisabledExploreIds) !== JSON.stringify(normalizedSavedExploreIds);
+
+  const enabledExploreCount = productCategories.length - normalizedDisabledExploreIds.length;
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -186,8 +295,14 @@ export default function HomepageLayoutPage() {
     setIsSaving(true);
     try {
       const docRef = doc({} as any, 'public_content', 'homepage');
-      await setDoc(docRef, { sections: newSections }, { merge: true });
+      await setDoc(docRef, {
+        sections: newSections,
+        productGridSettings,
+        exploreCategories: { disabledIds: normalizedDisabledExploreIds },
+      }, { merge: true });
       setSections(newSections); // Update local state after successful save
+      setSavedDisabledExploreIds(normalizedDisabledExploreIds);
+      router.refresh();
       toast({ title: 'Success', description: successMessage });
     } catch (error) {
       console.error("Error saving layout:", error);
@@ -370,6 +485,75 @@ export default function HomepageLayoutPage() {
     toast({ title: 'Reset to Defaults', description: 'Click "Save Features" to persist default cards.' });
   };
 
+  const handleSaveProductGrid = async () => {
+    setIsSavingGrid(true);
+    try {
+      const sanitized: HomepageProductGridSettings = {
+        sizingMode: productGridSettings.sizingMode === 'manual' ? 'manual' : 'auto',
+        cardsPerRow: Math.max(2, Math.min(8, Number(productGridSettings.cardsPerRow) || 6)),
+        rows: Math.max(1, Math.min(6, Number(productGridSettings.rows) || 1)),
+        cardWidth: Math.max(140, Math.min(440, Number(productGridSettings.cardWidth) || 220)),
+        cardHeight: Math.max(240, Math.min(600, Number(productGridSettings.cardHeight) || 340)),
+      };
+      const docRef = doc({} as any, 'public_content', 'homepage');
+      await setDoc(docRef, { productGridSettings: sanitized }, { merge: true });
+      setProductGridSettings(sanitized);
+      setSavedGridSettings(sanitized);
+      router.refresh();
+      toast({ title: 'Success', description: 'Homepage product grid settings saved successfully.' });
+    } catch (error: any) {
+      console.error('Error saving product grid settings:', error);
+      toast({ variant: 'destructive', title: 'Save Failed', description: error?.message || 'Could not save product grid settings.' });
+    } finally {
+      setIsSavingGrid(false);
+    }
+  };
+
+  const handleResetProductGrid = () => {
+    setProductGridSettings(defaultHomepageProductGridSettings);
+    toast({ title: 'Reset to Defaults', description: 'Click "Save Grid Settings" to persist default values.' });
+  };
+
+  const handleToggleExploreCategory = (categoryId: string, enabled: boolean) => {
+    const idStr = String(categoryId);
+    setDisabledExploreIds((prev) => {
+      if (enabled) {
+        return prev.filter((id) => id !== idStr);
+      }
+      return prev.includes(idStr) ? prev : [...prev, idStr];
+    });
+  };
+
+  const handleEnableAllExplore = () => {
+    setDisabledExploreIds([]);
+  };
+
+  const handleDisableAllExplore = () => {
+    setDisabledExploreIds(productCategories.map((c) => String(c.id)));
+  };
+
+  const handleSaveExploreCategories = async () => {
+    setIsSavingExplore(true);
+    try {
+      const prunedDisabled = normalizedDisabledExploreIds;
+      const docRef = doc({} as any, 'public_content', 'homepage');
+      await setDoc(docRef, { exploreCategories: { disabledIds: prunedDisabled } }, { merge: true });
+      setDisabledExploreIds(prunedDisabled);
+      setSavedDisabledExploreIds(prunedDisabled);
+      router.refresh();
+      toast({ title: 'Success', description: 'Explore Popular Categories visibility saved.' });
+    } catch (error: any) {
+      console.error('Error saving explore categories settings:', error);
+      toast({
+        variant: 'destructive',
+        title: 'Save Failed',
+        description: error?.message || 'Could not save Explore Popular Categories settings.',
+      });
+    } finally {
+      setIsSavingExplore(false);
+    }
+  };
+
   const handleSaveAbout = async () => {
     setIsSavingAbout(true);
     try {
@@ -476,6 +660,480 @@ export default function HomepageLayoutPage() {
           ) : (
             <div className="text-center py-12 text-muted-foreground">No sections found. Add one to get started.</div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Explore Popular Categories Visibility Controls (Before Homepage Product Grid Settings) */}
+      <Card className="mt-8">
+        <CardHeader>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 shrink-0 mt-0.5">
+                <Tags className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <CardTitle>Explore Popular Categories</CardTitle>
+                  <Badge variant="secondary">
+                    {enabledExploreCount} / {productCategories.length} Enabled
+                  </Badge>
+                  {isExploreDirty ? (
+                    <Badge variant="outline" className="border-amber-500/60 text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/30">
+                      Unsaved Changes
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="border-emerald-500/50 text-emerald-600 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30">
+                      Saved
+                    </Badge>
+                  )}
+                </div>
+                <CardDescription className="mt-1">
+                  Enable or disable which categories display in the &ldquo;Explore Popular Categories&rdquo; carousel on the homepage. Automatically syncs when categories are added, edited, or deleted.
+                </CardDescription>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => refreshCategoriesList(true)}
+                disabled={isRefreshingCategories || isSavingExplore}
+              >
+                <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isRefreshingCategories ? 'animate-spin' : ''}`} />
+                Sync Categories
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleEnableAllExplore}
+                disabled={isSavingExplore || productCategories.length === 0}
+              >
+                Enable All
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDisableAllExplore}
+                disabled={isSavingExplore || productCategories.length === 0}
+              >
+                Disable All
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleSaveExploreCategories}
+                disabled={isSavingExplore}
+              >
+                {isSavingExplore ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...
+                  </>
+                ) : (
+                  <>
+                    <Save className="mr-2 h-4 w-4" /> Save Categories
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {isLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[...Array(6)].map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
+            </div>
+          ) : sortedExploreCategories.length === 0 ? (
+            <div className="text-center py-8 border border-dashed rounded-xl text-sm text-muted-foreground space-y-2">
+              <p>No product categories found in database.</p>
+              <Link href="/admin/products/categories" className="inline-flex items-center gap-1 text-primary font-medium hover:underline">
+                Add Categories <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {sortedExploreCategories.map((cat) => {
+                const catId = String(cat.id);
+                const isEnabled = !disabledExploreIds.includes(catId);
+                const thumb = (cat.image && cat.image.trim()) || (cat.banner && cat.banner.trim()) || 'https://placehold.co/96x96.png';
+
+                return (
+                  <div
+                    key={catId}
+                    className={`flex items-center justify-between gap-3 p-3 rounded-xl border transition-colors ${
+                      isEnabled
+                        ? 'bg-card border-border/80'
+                        : 'bg-muted/30 border-border/50 opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-11 w-11 rounded-full border bg-background overflow-hidden flex items-center justify-center shrink-0 p-1">
+                        <Image
+                          src={thumb}
+                          alt={cat.name}
+                          width={40}
+                          height={40}
+                          unoptimized
+                          className="h-full w-full object-contain rounded-full"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-sm font-medium truncate">{cat.name}</p>
+                          {cat.isFeatured && (
+                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                              Featured
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground truncate">/{cat.permalink}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`text-xs font-medium ${isEnabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                        {isEnabled ? 'Visible' : 'Hidden'}
+                      </span>
+                      <Switch
+                        checked={isEnabled}
+                        onCheckedChange={(checked) => handleToggleExploreCategory(catId, checked)}
+                        aria-label={`Toggle ${cat.name} in Explore Popular Categories`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t text-xs text-muted-foreground">
+            <span>
+              Want to add, rename, change icon, or delete categories?{' '}
+              <Link href="/admin/products/categories" className="inline-flex items-center gap-1 text-primary font-semibold hover:underline">
+                Manage Product Categories <ExternalLink className="h-3 w-3" />
+              </Link>
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSaveExploreCategories}
+              disabled={isSavingExplore}
+              className="self-end sm:self-auto"
+            >
+              {isSavingExplore ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...
+                </>
+              ) : (
+                <>
+                  <Save className="mr-2 h-4 w-4" /> Save Categories
+                </>
+              )}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Homepage Product Grid Settings (Before Homepage Feature Cards) */}
+      <Card className="mt-8">
+        <CardHeader>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 shrink-0 mt-0.5">
+                <LayoutGrid className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <CardTitle>Homepage Product Grid Settings</CardTitle>
+                  {isGridDirty ? (
+                    <Badge variant="outline" className="border-amber-500/60 text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/30">
+                      Unsaved Changes
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="border-emerald-500/50 text-emerald-600 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30">
+                      Saved
+                    </Badge>
+                  )}
+                </div>
+                <CardDescription className="mt-1">
+                  Control how many product cards and lines appear per grid section, and choose between automatic column-based sizing or manual card dimensions.
+                </CardDescription>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleResetProductGrid}
+                disabled={isSavingGrid}
+              >
+                <RotateCcw className="mr-2 h-4 w-4" /> Reset to Defaults
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleSaveProductGrid}
+                disabled={isSavingGrid}
+              >
+                {isSavingGrid ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...
+                  </>
+                ) : (
+                  <>
+                    <Save className="mr-2 h-4 w-4" /> Save Grid Settings
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Sizing Mode Selector */}
+          <div className="space-y-2">
+            <Label className="text-sm font-semibold">Card Size & Layout Mode</Label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setProductGridSettings((prev) => ({ ...prev, sizingMode: 'auto' }))}
+                className={`text-left p-4 rounded-xl border transition-all ${
+                  productGridSettings.sizingMode === 'auto'
+                    ? 'border-purple-600 bg-purple-50/70 dark:bg-purple-950/30 ring-2 ring-purple-600/20'
+                    : 'border-border hover:border-purple-300 bg-background'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-sm">Auto Size (Cards per Line)</span>
+                  <Badge variant={productGridSettings.sizingMode === 'auto' ? 'default' : 'secondary'}>
+                    {productGridSettings.sizingMode === 'auto' ? 'Active' : 'Select'}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  Choose how many cards to show per line (e.g., 5 or 6). The system automatically adjusts card width and height to fit each screen.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setProductGridSettings((prev) => ({ ...prev, sizingMode: 'manual' }))}
+                className={`text-left p-4 rounded-xl border transition-all ${
+                  productGridSettings.sizingMode === 'manual'
+                    ? 'border-purple-600 bg-purple-50/70 dark:bg-purple-950/30 ring-2 ring-purple-600/20'
+                    : 'border-border hover:border-purple-300 bg-background'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-sm">Manual Size (Width &amp; Height)</span>
+                  <Badge variant={productGridSettings.sizingMode === 'manual' ? 'default' : 'secondary'}>
+                    {productGridSettings.sizingMode === 'manual' ? 'Active' : 'Select'}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  Set exact card width and height in pixels. The system automatically decides how many cards fit per line based on the visitor&apos;s screen width.
+                </p>
+              </button>
+            </div>
+          </div>
+
+          <Separator />
+
+          {productGridSettings.sizingMode === 'auto' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-3">
+                <Label htmlFor="grid-cards-per-row">Cards per Line (Desktop)</Label>
+                <div className="flex flex-wrap gap-2">
+                  {[2, 3, 4, 5, 6, 7, 8].map((count) => (
+                    <Button
+                      key={count}
+                      type="button"
+                      size="sm"
+                      variant={productGridSettings.cardsPerRow === count ? 'default' : 'outline'}
+                      className={productGridSettings.cardsPerRow === count ? 'bg-purple-700 hover:bg-purple-800 text-white' : ''}
+                      onClick={() => setProductGridSettings((prev) => ({ ...prev, cardsPerRow: count }))}
+                    >
+                      {count}
+                    </Button>
+                  ))}
+                </div>
+                <Input
+                  id="grid-cards-per-row"
+                  type="number"
+                  min={2}
+                  max={8}
+                  value={productGridSettings.cardsPerRow || ''}
+                  onChange={(e) =>
+                    setProductGridSettings((prev) => ({
+                      ...prev,
+                      cardsPerRow: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0,
+                    }))
+                  }
+                  onBlur={() =>
+                    setProductGridSettings((prev) => ({
+                      ...prev,
+                      cardsPerRow: Math.max(2, Math.min(8, Number(prev.cardsPerRow) || 6)),
+                    }))
+                  }
+                  className="max-w-[140px]"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Card width &amp; height scale automatically for {productGridSettings.cardsPerRow} cards per row on desktop screens.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <Label htmlFor="grid-rows-auto">Number of Lines (Rows)</Label>
+                <div className="flex flex-wrap gap-2">
+                  {[1, 2, 3, 4, 5, 6].map((r) => (
+                    <Button
+                      key={r}
+                      type="button"
+                      size="sm"
+                      variant={productGridSettings.rows === r ? 'default' : 'outline'}
+                      className={productGridSettings.rows === r ? 'bg-purple-700 hover:bg-purple-800 text-white' : ''}
+                      onClick={() => setProductGridSettings((prev) => ({ ...prev, rows: r }))}
+                    >
+                      {r} {r === 1 ? 'Line' : 'Lines'}
+                    </Button>
+                  ))}
+                </div>
+                <Input
+                  id="grid-rows-auto"
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={productGridSettings.rows || ''}
+                  onChange={(e) =>
+                    setProductGridSettings((prev) => ({
+                      ...prev,
+                      rows: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0,
+                    }))
+                  }
+                  onBlur={() =>
+                    setProductGridSettings((prev) => ({
+                      ...prev,
+                      rows: Math.max(1, Math.min(6, Number(prev.rows) || 1)),
+                    }))
+                  }
+                  className="max-w-[140px]"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Total products shown per section on desktop: <strong>{productGridSettings.cardsPerRow * productGridSettings.rows}</strong> cards.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                <div className="space-y-2">
+                  <Label htmlFor="grid-card-width">Card Width (px)</Label>
+                  <Input
+                    id="grid-card-width"
+                    type="number"
+                    min={140}
+                    max={440}
+                    step={5}
+                    value={productGridSettings.cardWidth || ''}
+                    onChange={(e) =>
+                      setProductGridSettings((prev) => ({
+                        ...prev,
+                        cardWidth: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0,
+                      }))
+                    }
+                    onBlur={() =>
+                      setProductGridSettings((prev) => ({
+                        ...prev,
+                        cardWidth: Math.max(140, Math.min(440, Number(prev.cardWidth) || 220)),
+                      }))
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">Range: 140px – 440px (default 220px)</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="grid-card-height">Card Height (px)</Label>
+                  <Input
+                    id="grid-card-height"
+                    type="number"
+                    min={240}
+                    max={600}
+                    step={5}
+                    value={productGridSettings.cardHeight || ''}
+                    onChange={(e) =>
+                      setProductGridSettings((prev) => ({
+                        ...prev,
+                        cardHeight: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0,
+                      }))
+                    }
+                    onBlur={() =>
+                      setProductGridSettings((prev) => ({
+                        ...prev,
+                        cardHeight: Math.max(240, Math.min(600, Number(prev.cardHeight) || 340)),
+                      }))
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">Range: 240px – 600px (default 340px)</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="grid-rows-manual">Number of Lines (Rows)</Label>
+                  <Input
+                    id="grid-rows-manual"
+                    type="number"
+                    min={1}
+                    max={6}
+                    value={productGridSettings.rows || ''}
+                    onChange={(e) =>
+                      setProductGridSettings((prev) => ({
+                        ...prev,
+                        rows: e.target.value === '' ? 0 : parseInt(e.target.value, 10) || 0,
+                      }))
+                    }
+                    onBlur={() =>
+                      setProductGridSettings((prev) => ({
+                        ...prev,
+                        rows: Math.max(1, Math.min(6, Number(prev.rows) || 1)),
+                      }))
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">Lines displayed per section (1 – 6)</p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border bg-muted/30 p-3.5 text-xs text-muted-foreground flex flex-wrap items-center gap-x-6 gap-y-2">
+                <span>
+                  <strong className="text-foreground">1920px Wide Desktop:</strong>{' '}
+                  {Math.max(1, Math.floor((1504 + 20) / (Math.max(140, productGridSettings.cardWidth || 220) + 20)))} cards/line ({Math.max(1, Math.floor((1504 + 20) / (Math.max(140, productGridSettings.cardWidth || 220) + 20))) * Math.max(1, productGridSettings.rows || 1)} total)
+                </span>
+                <span>
+                  <strong className="text-foreground">1440px Laptop:</strong>{' '}
+                  {Math.max(1, Math.floor((1248 + 16) / (Math.max(140, productGridSettings.cardWidth || 220) + 16)))} cards/line ({Math.max(1, Math.floor((1248 + 16) / (Math.max(140, productGridSettings.cardWidth || 220) + 16))) * Math.max(1, productGridSettings.rows || 1)} total)
+                </span>
+                <span>
+                  <strong className="text-foreground">390px Mobile:</strong>{' '}
+                  {Math.max(1, Math.floor((358 + 12) / (Math.max(140, productGridSettings.cardWidth || 220) + 12)))} cards/line ({Math.max(1, Math.floor((358 + 12) / (Math.max(140, productGridSettings.cardWidth || 220) + 12))) * Math.max(1, productGridSettings.rows || 1)} total)
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t">
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSaveProductGrid}
+              disabled={isSavingGrid}
+            >
+              {isSavingGrid ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...
+                </>
+              ) : (
+                <>
+                  <Save className="mr-2 h-4 w-4" /> Save Grid Settings
+                </>
+              )}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 

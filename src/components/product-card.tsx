@@ -22,9 +22,10 @@ import { trackViewContent } from '@/lib/tracking';
 
 interface ProductCardProps {
   product: Product;
+  cardHeight?: number;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, cardHeight }: ProductCardProps) {
   const { addToCart } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const { formatPrice } = useCurrency();
@@ -111,7 +112,10 @@ export function ProductCard({ product }: ProductCardProps) {
         trackViewContent(product);
       }
     }}>
-      <Card className="group overflow-hidden rounded-xl border border-border/80 shadow-xs hover:shadow-xl hover:border-primary/30 hover:-translate-y-1 transition-all duration-300 flex flex-col h-full bg-card">
+      <Card
+        className="group overflow-hidden rounded-xl border border-border/80 shadow-xs hover:shadow-xl hover:border-primary/30 hover:-translate-y-1 transition-all duration-300 flex flex-col h-full bg-card"
+        style={cardHeight ? { height: `${cardHeight}px` } : undefined}
+      >
         <CardHeader className="p-0 border-b border-border/60 bg-card/80">
           <div className="flex items-center justify-between gap-2 px-2.5 pt-2.5 pb-1">
             <div className="min-h-[22px] flex items-center gap-1">
@@ -159,7 +163,13 @@ export function ProductCard({ product }: ProductCardProps) {
               className="block w-full px-2.5 pb-2.5 text-left cursor-pointer focus:outline-none group/img"
               aria-label={`Quick view ${product.name}`}
             >
-              <div className="relative aspect-square rounded-lg bg-secondary/25 overflow-hidden">
+              <div
+                className={cn(
+                  "relative rounded-lg bg-secondary/25 overflow-hidden",
+                  !cardHeight && "aspect-square"
+                )}
+                style={cardHeight ? { height: `${Math.max(100, cardHeight - 165)}px` } : undefined}
+              >
                 <Image
                   src={primaryImage}
                   alt={product.name}
@@ -176,7 +186,7 @@ export function ProductCard({ product }: ProductCardProps) {
             </button>
           </DialogTrigger>
         </CardHeader>
-        <CardContent className="p-3.5 flex-grow flex flex-col">
+        <CardContent className={cn("p-3.5 flex-grow flex flex-col min-h-0", cardHeight && "p-3")}>
           <h3 className="text-sm font-medium h-10 line-clamp-2 leading-snug">
             <Link href={productUrl} className="hover:text-primary transition-colors">
               {product.name}

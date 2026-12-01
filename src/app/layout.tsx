@@ -169,7 +169,11 @@ export default async function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');else document.documentElement.classList.remove('dark');}catch(e){};if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){for(var i=0;i<r.length;i++){r[i].update();}});}})();`,
+            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');else document.documentElement.classList.remove('dark');}catch(e){};try{if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){for(var i=0;i<r.length;i++){var u=(r[i].active&&r[i].active.scriptURL)||(r[i].installing&&r[i].installing.scriptURL)||(r[i].waiting&&r[i].waiting.scriptURL)||'';${
+              process.env.NODE_ENV !== 'production'
+                ? "r[i].unregister().catch(function(){});"
+                : "if(u.indexOf('/firebase-messaging-sw.js')!==-1){r[i].unregister().catch(function(){});}else if(u.indexOf('/sw.js')!==-1){r[i].update().catch(function(){});}"
+            }}}).catch(function(){});}}catch(e){}})();`,
           }}
         />
         {/* Google Tag Manager */}

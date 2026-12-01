@@ -8,7 +8,7 @@ import { useRouter, usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { Search, ShoppingCart, Menu, Phone, User, Heart, LayoutGrid, LogOut, MapPin, X, ChevronRight, ShieldCheck, Check } from "lucide-react"
+import { Search, ShoppingCart, Menu, Phone, User, Heart, LayoutGrid, LogOut, MapPin, X, ChevronRight, ChevronDown, ShieldCheck, Check } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -633,21 +633,29 @@ export function Header({
               className={cn(
                 "hidden lg:flex items-center shrink-0 transition-all duration-300 ease-in-out",
                 isScrolled
-                  ? "opacity-100 max-w-[200px] ml-2 lg:ml-4 pointer-events-auto"
+                  ? "opacity-100 max-w-[240px] ml-2 lg:ml-4 pointer-events-auto"
                   : "opacity-0 max-w-0 ml-0 pointer-events-none overflow-hidden"
               )}
             >
-              <DropdownMenu>
+              <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
-                  <Button className="gap-2 font-semibold bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 text-white shadow-xs shrink-0 whitespace-nowrap">
-                    <LayoutGrid className="mr-1.5 h-4 w-4" />
-                    All Categories
+                  <Button className="group gap-1.5 font-semibold bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 text-white shadow-xs shrink-0 whitespace-nowrap transition-all duration-200 active:scale-[0.98]">
+                    <LayoutGrid className="h-4 w-4 shrink-0" />
+                    <span>All Categories</span>
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-64 max-h-96 overflow-y-auto">
+                <DropdownMenuContent
+                  align="start"
+                  sideOffset={8}
+                  className="w-64 max-h-96 overflow-y-auto rounded-xl border border-border/80 bg-card/95 backdrop-blur-md p-1.5 shadow-xl duration-200"
+                >
                   {categories.map((link) => (
-                    <DropdownMenuItem key={link.name} asChild>
-                      <Link href={link.href}>{link.name}</Link>
+                    <DropdownMenuItem key={link.name} asChild className="rounded-lg px-3 py-2 text-sm font-medium cursor-pointer transition-colors focus:bg-primary/10 focus:text-primary">
+                      <Link href={link.href} className="flex items-center justify-between w-full">
+                        <span className="truncate">{link.name}</span>
+                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
+                      </Link>
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>

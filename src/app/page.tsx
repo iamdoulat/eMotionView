@@ -4,7 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ProductCard } from '@/components/product-card';
+import { HomepageProductGrid } from '@/components/homepage-product-grid';
 import type { Category } from '@/lib/placeholder-data';
 import { defaultHeroBanners, defaultHomepageSections } from '@/lib/placeholder-data';
 import { CategoryMenu } from '@/components/category-menu';
@@ -15,6 +15,7 @@ import {
 } from '@/lib/public-data';
 import { cn } from '@/lib/utils';
 import { HomepageCarousel } from '@/components/homepage-carousel';
+import { HeroAllCategoriesButton } from '@/components/hero-all-categories-button';
 import { ExploreCategoriesCarousel } from '@/components/explore-categories-carousel';
 import { HomeFeaturesBar } from '@/components/home-features-bar';
 import { HomeAboutSection } from '@/components/home-about-section';
@@ -54,6 +55,7 @@ export default async function HomePage() {
   
   const heroBanners = settings?.heroBanners || defaultHeroBanners;
   const sections = settings?.sections || defaultHomepageSections;
+  const heroVersion = settings?.heroVersion === 'v2' ? 'v2' : 'v1';
 
   // Primary Menu displayed right before Hero poster
   const primaryMenu = (settings?.primaryMenu && Array.isArray(settings.primaryMenu) && settings.primaryMenu.length > 0)
@@ -65,6 +67,35 @@ export default async function HomePage() {
         { id: "pm-4", href: "/recommendations", label: "AI Finder" },
         { id: "pm-5", href: "/track-order", label: "Support" },
       ];
+
+  const heroCategoryItems = (allCategories || [])
+    .filter((c) => c.showInMenu !== false)
+    .slice(0, 50)
+    .map((c) => ({
+      id: String(c.id),
+      name: c.name,
+      permalink: c.permalink || '',
+    }));
+
+  const primaryMenuLinks = primaryMenu.map((link: any) => (
+    <Link
+      key={link.id || link.label}
+      href={link.href}
+      target={link.target || '_self'}
+      className="inline-flex items-center px-3 py-1 rounded-lg border border-blue-500/50 dark:border-blue-400/50 bg-background/80 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 hover:border-blue-600 text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-all duration-200 shadow-2xs text-xs sm:text-sm font-medium"
+    >
+      {link.label}
+    </Link>
+  ));
+
+  const primaryMenuNav = (
+    <nav className="hidden md:flex items-center gap-2.5 -mt-[1px] mb-[15px] flex-wrap">
+      {heroVersion === 'v2' && (
+        <HeroAllCategoriesButton categories={heroCategoryItems} />
+      )}
+      {primaryMenuLinks}
+    </nav>
+  );
 
 
   const getProductsForGrid = (categoryName: string) => {
@@ -83,29 +114,24 @@ export default async function HomePage() {
       {/* Hero Section */}
       <section className="bg-background">
         <div className="container mx-auto px-4 py-3">
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-stretch">
-                <div className="hidden lg:block lg:col-span-1 relative min-h-0">
-                    <div className="absolute inset-0">
-                        <CategoryMenu className="h-full" />
-                    </div>
-                </div>
-                <div className="lg:col-span-3 flex flex-col">
-                  <nav className="hidden md:flex items-center gap-2.5 -mt-[1px] mb-[15px] flex-wrap">
-                    {primaryMenu.map((link: any) => (
-                      <Link
-                        key={link.id || link.label}
-                        href={link.href}
-                        target={link.target || '_self'}
-                        className="inline-flex items-center px-3 py-1 rounded-lg border border-blue-500/50 dark:border-blue-400/50 bg-background/80 hover:bg-blue-50/70 dark:hover:bg-blue-950/40 hover:border-blue-600 text-foreground hover:text-blue-600 dark:hover:text-blue-400 transition-all duration-200 shadow-2xs text-xs sm:text-sm font-medium"
-                      >
-                        {link.label}
-                      </Link>
-                    ))}
-                  </nav>
-                  
-                  <HomepageCarousel banners={heroBanners} />
-                </div>
+          {heroVersion === 'v2' ? (
+            <div className="flex flex-col">
+              {primaryMenuNav}
+              <HomepageCarousel banners={heroBanners} fullWidth />
             </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-stretch">
+              <div className="hidden lg:block lg:col-span-1 relative min-h-0">
+                <div className="absolute inset-0">
+                  <CategoryMenu className="h-full" />
+                </div>
+              </div>
+              <div className="lg:col-span-3 flex flex-col">
+                {primaryMenuNav}
+                <HomepageCarousel banners={heroBanners} />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -117,9 +143,18 @@ export default async function HomePage() {
                 let resolvedCategories: any[] = [];
 
                 if (allCategories && allCategories.length > 0) {
+                    const hasExploreConfig = Array.isArray(settings?.exploreCategories?.disabledIds);
+                    const disabledExploreIds = new Set<string>(
+                        hasExploreConfig ? settings!.exploreCategories.disabledIds : []
+                    );
                     // Sort categories: featured categories first, then display order, then alphabetically
                     const sortedCategories = [...allCategories]
-                        .filter(c => c.showInMenu !== false || c.isFeatured)
+                        .filter(c => {
+                            if (hasExploreConfig) {
+                                return !disabledExploreIds.has(String(c.id));
+                            }
+                            return c.showInMenu !== false || c.isFeatured;
+                        })
                         .sort((a, b) => {
                             if (a.isFeatured && !b.isFeatured) return -1;
                             if (!a.isFeatured && b.isFeatured) return 1;
@@ -200,13 +235,10 @@ export default async function HomePage() {
                                 </Link>
                             </Button>
                         </div>
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-6 xl:gap-x-5">
-                            {products.slice(0, 6).map((product, index) => (
-                                <div key={product.id} className={index >= 4 ? "hidden md:block" : ""}>
-                                    <ProductCard product={product} />
-                                </div>
-                            ))}
-                        </div>
+                        <HomepageProductGrid
+                            products={products}
+                            gridSettings={settings?.productGridSettings}
+                        />
                     </section>
                 );
 

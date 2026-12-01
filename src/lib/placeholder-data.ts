@@ -900,6 +900,28 @@ export const defaultFeaturesBar: FeatureItem[] = [
   },
 ];
 
+export type HomepageHeroVersion = 'v1' | 'v2';
+
+export type ExploreCategoriesSettings = {
+  disabledIds: string[];
+};
+
+export type HomepageProductGridSettings = {
+  sizingMode: 'auto' | 'manual';
+  cardsPerRow: number;
+  rows: number;
+  cardWidth: number;
+  cardHeight: number;
+};
+
+export const defaultHomepageProductGridSettings: HomepageProductGridSettings = {
+  sizingMode: 'auto',
+  cardsPerRow: 6,
+  rows: 1,
+  cardWidth: 220,
+  cardHeight: 340,
+};
+
 export const defaultTopbarSettings: TopbarSettings = {
   enabled: true,
   announcements: [
