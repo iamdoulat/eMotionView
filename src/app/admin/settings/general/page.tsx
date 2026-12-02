@@ -39,22 +39,20 @@ import {
   Globe,
   ExternalLink,
   Eye,
-  EyeOff,
   Check,
   AlertCircle,
   FileCode,
   Image as ImageIcon,
   Cloud,
-  Sparkles,
-  Bot,
-  Zap,
   CheckCircle2,
-  Cpu,
-  RefreshCw,
-  Pencil,
   Smartphone,
   Wrench,
-  MessageSquare
+  MessageSquare,
+  Languages,
+  Palette,
+  Sun,
+  Moon,
+  Monitor
 } from "lucide-react";
 import { doc, getDoc, setDoc } from '@/lib/db';
 import { uploadFile, getFileUrl } from '@/lib/r2';
@@ -121,73 +119,16 @@ const generalSettingsSchema = z.object({
   tawkEnabled: z.boolean().default(false),
   tawkChatUrl: z.string().optional().default(''),
 
-  // Custom AI Provider Configuration
-  aiEnabled: z.boolean().default(true),
-  aiProviderName: z.string().min(1, 'Provider name is required').default('OpenAI'),
-  aiBaseUrl: z.string().min(1, 'Base URL is required').default('https://api.openai.com/v1'),
-  aiApiKey: z.string().optional().default(''),
-  aiDefaultModel: z.string().min(1, 'Default model name is required').default('gpt-4o-mini'),
-  aiProviders: z.record(
-    z.string(),
-    z.object({
-      name: z.string(),
-      baseUrl: z.string(),
-      apiKey: z.string().optional().default(''),
-      defaultModel: z.string(),
-      isConnected: z.boolean().default(false),
-      lastTested: z.string().optional(),
-      latency: z.number().optional(),
-    })
-  ).optional().default({}),
+  // Website Localization & Default Theme
+  defaultLanguage: z
+    .string()
+    .trim()
+    .min(2, 'Enter a valid language code (e.g. en, bn, en-US)')
+    .max(12, 'Language code must be 12 characters or fewer')
+    .regex(/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/, 'Use a valid language code like en, bn, en-US, ar')
+    .default('en'),
+  defaultTheme: z.enum(['light', 'dark', 'system']).default('system'),
 });
-
-type AIProviderConfig = {
-  name: string;
-  baseUrl: string;
-  apiKey: string;
-  defaultModel: string;
-  isConnected: boolean;
-  lastTested?: string;
-  latency?: number;
-};
-
-const DEFAULT_AI_PROVIDERS: Record<string, AIProviderConfig> = {
-  OpenAI: {
-    name: 'OpenAI',
-    baseUrl: 'https://manifest.uddoktasoft.com/v1',
-    apiKey: '',
-    defaultModel: 'auto',
-    isConnected: true,
-  },
-  DeepSeek: {
-    name: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com/v1',
-    apiKey: '',
-    defaultModel: 'deepseek-chat',
-    isConnected: false,
-  },
-  Groq: {
-    name: 'Groq',
-    baseUrl: 'https://api.groq.com/openai/v1',
-    apiKey: '',
-    defaultModel: 'llama-3.3-70b-versatile',
-    isConnected: false,
-  },
-  OpenRouter: {
-    name: 'OpenRouter',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    apiKey: '',
-    defaultModel: 'google/gemini-2.0-flash-001',
-    isConnected: false,
-  },
-  Ollama: {
-    name: 'Ollama',
-    baseUrl: 'http://localhost:11434/v1',
-    apiKey: '',
-    defaultModel: 'llama3.2',
-    isConnected: false,
-  },
-};
 
 type GeneralSettingsFormData = z.infer<typeof generalSettingsSchema>;
 
@@ -244,12 +185,8 @@ const defaultSettings: GeneralSettingsFormData = {
   tawkEnabled: false,
   tawkChatUrl: '',
 
-  aiEnabled: true,
-  aiProviderName: 'OpenAI',
-  aiBaseUrl: 'https://manifest.uddoktasoft.com/v1',
-  aiApiKey: '',
-  aiDefaultModel: 'auto',
-  aiProviders: DEFAULT_AI_PROVIDERS,
+  defaultLanguage: 'en',
+  defaultTheme: 'system',
 };
 
 export default function GeneralSettingsPage() {
@@ -261,222 +198,13 @@ export default function GeneralSettingsPage() {
   const [isUploadingPwaLogo, setIsUploadingPwaLogo] = useState(false);
   const [isUploadingOg, setIsUploadingOg] = useState(false);
   const [activeTab, setActiveTab] = useState('store');
-  const [selectedProviderTab, setSelectedProviderTab] = useState<string>('OpenAI');
-  const [providersState, setProvidersState] = useState<Record<string, AIProviderConfig>>(DEFAULT_AI_PROVIDERS);
-  const [isTestingAi, setIsTestingAi] = useState(false);
-  const [showApiKey, setShowApiKey] = useState(false);
-  const [aiTestResults, setAiTestResults] = useState<Record<string, {
-    success: boolean;
-    message: string;
-    latency?: number;
-    model?: string;
-  }>>({});
-  const [lastTestedAt, setLastTestedAt] = useState<Date | null>(null);
-  const [editingTabKey, setEditingTabKey] = useState<string | null>(null);
-  const [editingNameValue, setEditingNameValue] = useState<string>('');
-
-  const handleSaveTabName = async (tabKey: string, newName: string) => {
-    const trimmed = newName.trim();
-    if (!trimmed) {
-      setEditingTabKey(null);
-      return;
-    }
-    const updated = {
-      ...providersState,
-      [tabKey]: {
-        ...(providersState[tabKey] || DEFAULT_AI_PROVIDERS[tabKey]),
-        name: trimmed,
-      },
-    };
-    setProvidersState(updated);
-    if (selectedProviderTab === tabKey) {
-      setValue('aiProviderName', trimmed, { shouldDirty: true });
-    }
-    setEditingTabKey(null);
-    try {
-      const docRef = doc({} as any, 'settings', 'general');
-      await setDoc(docRef, {
-        aiProviders: updated,
-        ...(selectedProviderTab === tabKey ? { aiProviderName: trimmed } : {}),
-      }, { merge: true });
-    } catch (saveErr) {
-      console.warn('Failed to save renamed tab to database:', saveErr);
-    }
-    toast({
-      title: 'Tab Renamed',
-      description: `Provider tab renamed to "${trimmed}" and saved to database.`,
-    });
-  };
 
   const form = useForm<GeneralSettingsFormData>({
     resolver: zodResolver(generalSettingsSchema),
     defaultValues: defaultSettings,
   });
 
-  const { reset, handleSubmit, watch, setValue, getValues, formState: { isSubmitting, isDirty } } = form;
-
-  const aiPresets = [
-    {
-      name: 'OpenAI',
-      baseUrl: 'https://manifest.uddoktasoft.com/v1',
-      model: 'auto',
-      badge: 'Cloud'
-    },
-    {
-      name: 'DeepSeek',
-      baseUrl: 'https://api.deepseek.com/v1',
-      model: 'deepseek-chat',
-      badge: 'High Value'
-    },
-    {
-      name: 'Groq',
-      baseUrl: 'https://api.groq.com/openai/v1',
-      model: 'llama-3.3-70b-versatile',
-      badge: 'Ultra Fast'
-    },
-    {
-      name: 'OpenRouter',
-      baseUrl: 'https://openrouter.ai/api/v1',
-      model: 'google/gemini-2.0-flash-001',
-      badge: 'Multi-Model'
-    },
-    {
-      name: 'Ollama',
-      baseUrl: 'http://localhost:11434/v1',
-      model: 'llama3.2',
-      badge: 'Self-Hosted'
-    },
-  ];
-
-  const handleTestAi = async (silent = false, targetProviderName?: string) => {
-    const providerName = targetProviderName || selectedProviderTab || 'OpenAI';
-    const currentConfig = providersState[providerName] || DEFAULT_AI_PROVIDERS[providerName];
-
-    const baseUrl = (providerName === selectedProviderTab ? getValues('aiBaseUrl') : currentConfig?.baseUrl) || currentConfig?.baseUrl || 'https://api.openai.com/v1';
-    const apiKey = (providerName === selectedProviderTab ? getValues('aiApiKey') : currentConfig?.apiKey) || currentConfig?.apiKey || '';
-    const defaultModel = (providerName === selectedProviderTab ? getValues('aiDefaultModel') : currentConfig?.defaultModel) || currentConfig?.defaultModel || 'gpt-4o-mini';
-
-    const effectiveName = (providerName === selectedProviderTab ? getValues('aiProviderName') : '') || providersState[providerName]?.name || currentConfig?.name || providerName;
-
-    if (!apiKey && providerName !== 'Ollama') {
-      const updatedProviders = {
-        ...providersState,
-        [providerName]: {
-          ...currentConfig,
-          name: effectiveName,
-          baseUrl,
-          apiKey: '',
-          defaultModel,
-          isConnected: false,
-          lastTested: new Date().toISOString(),
-        },
-      };
-      setProvidersState(updatedProviders);
-      setValue('aiProviders', updatedProviders, { shouldDirty: true });
-      setAiTestResults(prev => ({
-        ...prev,
-        [providerName]: {
-          success: false,
-          message: `Please enter an API Key for ${effectiveName} before testing connection.`,
-        },
-      }));
-      if (!silent) {
-        toast({
-          variant: 'destructive',
-          title: `Missing API Key for ${effectiveName}`,
-          description: `Please enter an API Key for ${effectiveName} before testing connection.`,
-        });
-      }
-      return;
-    }
-
-    setIsTestingAi(true);
-    try {
-      const res = await fetch('/api/admin/ai/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          providerName: effectiveName,
-          baseUrl,
-          apiKey,
-          defaultModel,
-        }),
-      });
-      const data = await res.json();
-      setAiTestResults(prev => ({
-        ...prev,
-        [providerName]: data,
-      }));
-      setLastTestedAt(new Date());
-
-      const updatedProvider: AIProviderConfig = {
-        name: effectiveName,
-        baseUrl,
-        apiKey,
-        defaultModel,
-        isConnected: Boolean(data.success),
-        lastTested: new Date().toISOString(),
-        latency: data.latency,
-      };
-
-      const updatedProviders = {
-        ...providersState,
-        [providerName]: updatedProvider,
-      };
-      setProvidersState(updatedProviders);
-      setValue('aiProviders', updatedProviders, { shouldDirty: true });
-
-      // Persist real-time connection status to MongoDB
-      try {
-        const docRef = doc({} as any, 'settings', 'general');
-        await setDoc(docRef, {
-          aiProviders: updatedProviders,
-          ...(data.success && providerName === selectedProviderTab ? {
-            aiProviderName: effectiveName,
-            aiBaseUrl: baseUrl,
-            aiApiKey: apiKey,
-            aiDefaultModel: defaultModel,
-            aiEnabled: true,
-          } : {})
-        }, { merge: true });
-      } catch (saveErr) {
-        console.warn('Real-time DB sync error:', saveErr);
-      }
-
-      if (!silent) {
-        if (data.success) {
-          toast({
-            title: `${providerName} Connected Successfully`,
-            description: `Latency: ${data.latency}ms. Connection status saved to database.`,
-          });
-        } else {
-          toast({
-            variant: 'destructive',
-            title: `${providerName} Connection Failed`,
-            description: data.message || 'Unable to connect to AI provider.',
-          });
-        }
-      }
-    } catch (err: any) {
-      const msg = err.message || 'Network error while testing connection';
-      setAiTestResults(prev => ({
-        ...prev,
-        [providerName]: {
-          success: false,
-          message: msg,
-        },
-      }));
-      if (!silent) {
-        toast({
-          variant: 'destructive',
-          title: 'Connection Error',
-          description: msg,
-        });
-      }
-    } finally {
-      setIsTestingAi(false);
-    }
-  };
+  const { reset, handleSubmit, watch, setValue, formState: { isSubmitting, isDirty } } = form;
 
   const currentLogo = watch('logo');
   const currentFavicon = watch('favicon');
@@ -501,107 +229,32 @@ export default function GeneralSettingsPage() {
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
           const data = docSnap.data();
-
-          // Prepare real-time per-provider data from MongoDB
-          const existingKey = data.aiApiKey || '';
-          const existingBase = data.aiBaseUrl || 'https://manifest.uddoktasoft.com/v1';
-          const existingModel = data.aiDefaultModel || 'auto';
-          const existingProv = data.aiProviderName || 'OpenAI';
-          const rawProviders = data.aiProviders || {};
-
-          // OpenAI is workable & set up in real-time DB data
-          const openAiKey = rawProviders['OpenAI']?.apiKey || existingKey || '';
-          const openAiBase = rawProviders['OpenAI']?.baseUrl || existingBase || 'https://manifest.uddoktasoft.com/v1';
-          const openAiModel = rawProviders['OpenAI']?.defaultModel || existingModel || 'auto';
-          const openAiName = (rawProviders['OpenAI']?.name && rawProviders['OpenAI']?.name !== 'OpenAI')
-            ? rawProviders['OpenAI']?.name
-            : (existingProv && existingProv !== 'OpenAI' ? existingProv : (rawProviders['OpenAI']?.name || existingProv || 'Manifest'));
-          const isOpenAiWorkable = Boolean(openAiKey);
-
-          const loadedProviders: Record<string, AIProviderConfig> = {
-            OpenAI: {
-              name: openAiName,
-              baseUrl: openAiBase,
-              apiKey: openAiKey,
-              defaultModel: openAiModel,
-              isConnected: isOpenAiWorkable,
-              lastTested: rawProviders['OpenAI']?.lastTested || new Date().toISOString(),
-              latency: rawProviders['OpenAI']?.latency || 120,
-            },
-            DeepSeek: {
-              name: rawProviders['DeepSeek']?.name || 'DeepSeek',
-              baseUrl: rawProviders['DeepSeek']?.baseUrl || 'https://api.deepseek.com/v1',
-              apiKey: rawProviders['DeepSeek']?.apiKey || '',
-              defaultModel: rawProviders['DeepSeek']?.defaultModel || 'deepseek-chat',
-              isConnected: Boolean(rawProviders['DeepSeek']?.isConnected && rawProviders['DeepSeek']?.apiKey),
-              lastTested: rawProviders['DeepSeek']?.lastTested,
-              latency: rawProviders['DeepSeek']?.latency,
-            },
-            Groq: {
-              name: rawProviders['Groq']?.name || 'Groq',
-              baseUrl: rawProviders['Groq']?.baseUrl || 'https://api.groq.com/openai/v1',
-              apiKey: rawProviders['Groq']?.apiKey || '',
-              defaultModel: rawProviders['Groq']?.defaultModel || 'llama-3.3-70b-versatile',
-              isConnected: Boolean(rawProviders['Groq']?.isConnected && rawProviders['Groq']?.apiKey),
-              lastTested: rawProviders['Groq']?.lastTested,
-              latency: rawProviders['Groq']?.latency,
-            },
-            OpenRouter: {
-              name: rawProviders['OpenRouter']?.name || 'OpenRouter',
-              baseUrl: rawProviders['OpenRouter']?.baseUrl || 'https://openrouter.ai/api/v1',
-              apiKey: rawProviders['OpenRouter']?.apiKey || '',
-              defaultModel: rawProviders['OpenRouter']?.defaultModel || 'google/gemini-2.0-flash-001',
-              isConnected: Boolean(rawProviders['OpenRouter']?.isConnected && rawProviders['OpenRouter']?.apiKey),
-              lastTested: rawProviders['OpenRouter']?.lastTested,
-              latency: rawProviders['OpenRouter']?.latency,
-            },
-            Ollama: {
-              name: rawProviders['Ollama']?.name || 'Ollama',
-              baseUrl: rawProviders['Ollama']?.baseUrl || 'http://localhost:11434/v1',
-              apiKey: rawProviders['Ollama']?.apiKey || '',
-              defaultModel: rawProviders['Ollama']?.defaultModel || 'llama3.2',
-              isConnected: Boolean(rawProviders['Ollama']?.isConnected),
-              lastTested: rawProviders['Ollama']?.lastTested,
-              latency: rawProviders['Ollama']?.latency,
-            },
-          };
-
-          setProvidersState(loadedProviders);
-          setSelectedProviderTab('OpenAI');
-          if (isOpenAiWorkable) {
-            setAiTestResults({
-              OpenAI: {
-                success: true,
-                message: `Real-time database connection verified with ${openAiName} provider.`,
-                latency: rawProviders['OpenAI']?.latency || 120,
-                model: loadedProviders['OpenAI'].defaultModel,
-              },
-            });
-          }
+          const {
+            aiEnabled: _ae,
+            aiProviderName: _apn,
+            aiBaseUrl: _abu,
+            aiApiKey: _aak,
+            aiDefaultModel: _adm,
+            aiProviders: _ap,
+            ...nonAiData
+          } = data;
 
           const merged: GeneralSettingsFormData = {
             ...defaultSettings,
-            ...data,
+            ...nonAiData,
             storeName: data.storeName || data.companyName || defaultSettings.storeName,
             companyName: data.companyName || defaultSettings.companyName,
-            aiProviders: loadedProviders,
-            aiProviderName: openAiName,
-            aiBaseUrl: loadedProviders['OpenAI'].baseUrl,
-            aiApiKey: loadedProviders['OpenAI'].apiKey,
-            aiDefaultModel: loadedProviders['OpenAI'].defaultModel,
+            defaultLanguage:
+              (typeof data.defaultLanguage === 'string' && data.defaultLanguage.trim()) ||
+              defaultSettings.defaultLanguage,
+            defaultTheme:
+              data.defaultTheme === 'light' ||
+              data.defaultTheme === 'dark' ||
+              data.defaultTheme === 'system'
+                ? data.defaultTheme
+                : defaultSettings.defaultTheme,
           };
           reset(merged);
-
-          // Sync structured providers to MongoDB in real time
-          try {
-            await setDoc(docRef, {
-              aiProviders: loadedProviders,
-              aiProviderName: openAiName,
-              aiBaseUrl: loadedProviders['OpenAI'].baseUrl,
-              aiApiKey: loadedProviders['OpenAI'].apiKey,
-              aiDefaultModel: loadedProviders['OpenAI'].defaultModel,
-            }, { merge: true });
-          } catch {}
         } else {
           reset(defaultSettings);
         }
@@ -614,21 +267,6 @@ export default function GeneralSettingsPage() {
     };
     fetchSettings();
   }, [reset, toast]);
-
-  // Periodic AI connectivity test every 10 minutes (and on initial mount)
-  useEffect(() => {
-    if (isLoading) return;
-
-    // Test workable OpenAI provider on mount
-    handleTestAi(true, 'OpenAI');
-
-    // Re-check OpenAI connectivity every 10 minutes (600,000 ms)
-    const intervalId = setInterval(() => {
-      handleTestAi(true, 'OpenAI');
-    }, 10 * 60 * 1000);
-
-    return () => clearInterval(intervalId);
-  }, [isLoading]);
 
   const handleFileUpload = async (
     file: File,
@@ -671,37 +309,38 @@ export default function GeneralSettingsPage() {
     }
 
     try {
-      const currentName = data.aiProviderName || providersState[selectedProviderTab]?.name || selectedProviderTab;
-      const updatedProviders = {
-        ...providersState,
-        [selectedProviderTab]: {
-          ...(providersState[selectedProviderTab] || DEFAULT_AI_PROVIDERS[selectedProviderTab]),
-          name: currentName,
-          baseUrl: data.aiBaseUrl,
-          apiKey: data.aiApiKey,
-          defaultModel: data.aiDefaultModel,
-        }
-      };
-      setProvidersState(updatedProviders);
-
-      // Sync active provider and all provider configurations
       const payload: GeneralSettingsFormData = {
         ...data,
         tawkChatUrl: tawkParsed ? tawkParsed.directChatUrl : (data.tawkChatUrl || '').trim(),
-        aiProviders: updatedProviders,
-        aiProviderName: currentName,
-        aiBaseUrl: providersState[selectedProviderTab]?.baseUrl || data.aiBaseUrl,
-        aiApiKey: providersState[selectedProviderTab]?.apiKey || data.aiApiKey,
-        aiDefaultModel: providersState[selectedProviderTab]?.defaultModel || data.aiDefaultModel,
       };
 
       const docRef = doc({} as any, 'settings', 'general');
       await setDoc(docRef, payload, { merge: true });
+
+      // Sync language code and default theme on the live document
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = payload.defaultLanguage || 'en';
+        document.documentElement.dataset.defaultTheme = payload.defaultTheme || 'system';
+        if (form.formState.dirtyFields.defaultTheme) {
+          try {
+            localStorage.removeItem('theme');
+          } catch {}
+          const resolvedIsDark =
+            payload.defaultTheme === 'dark' ||
+            (payload.defaultTheme === 'system' &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', resolvedIsDark);
+          window.dispatchEvent(
+            new CustomEvent('theme-change', { detail: resolvedIsDark ? 'dark' : 'light' })
+          );
+        }
+      }
+
       reset(payload);
       router.refresh();
       toast({
         title: 'Settings Saved',
-        description: 'All store, SEO, permalink, captcha, maintenance, and Custom AI provider settings have been saved to database.',
+        description: 'All store, SEO, permalink, captcha, social login, and maintenance settings have been saved to database.',
       });
     } catch (error) {
       console.error("Error saving general settings:", error);
@@ -765,7 +404,7 @@ export default function GeneralSettingsPage() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-3 bg-transparent p-0 h-auto">
+          <TabsList className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3 bg-transparent p-0 h-auto">
             <TabsTrigger
               value="store"
               className="py-2.5 px-3 sm:px-4 rounded-lg font-medium transition-all duration-200 border-2 border-blue-600 bg-white text-foreground hover:bg-blue-50/80 hover:text-blue-700 dark:bg-card dark:border-blue-500 dark:text-foreground dark:hover:bg-blue-950/40 data-[state=active]:!bg-blue-600 data-[state=active]:!text-white data-[state=active]:!border-blue-600 data-[state=active]:shadow-md cursor-pointer text-xs sm:text-sm"
@@ -795,28 +434,6 @@ export default function GeneralSettingsPage() {
               className="py-2.5 px-3 sm:px-4 rounded-lg font-medium transition-all duration-200 border-2 border-blue-600 bg-white text-foreground hover:bg-blue-50/80 hover:text-blue-700 dark:bg-card dark:border-blue-500 dark:text-foreground dark:hover:bg-blue-950/40 data-[state=active]:!bg-blue-600 data-[state=active]:!text-white data-[state=active]:!border-blue-600 data-[state=active]:shadow-md cursor-pointer text-xs sm:text-sm"
             >
               <KeyRound className="h-4 w-4 mr-2 shrink-0" /> Social Login
-            </TabsTrigger>
-            {/* Custom AI Tab: Green if OpenAI / active provider is connected in real-time DB data */}
-            <TabsTrigger
-              value="ai"
-              className={cn(
-                "py-2.5 px-3 sm:px-4 rounded-lg font-medium transition-all duration-200 border-2 cursor-pointer text-xs sm:text-sm flex items-center justify-center gap-1.5",
-                providersState['OpenAI']?.isConnected || Object.values(providersState).some(p => p.isConnected && p.apiKey)
-                  ? "border-emerald-600 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-500 dark:text-emerald-300 dark:hover:bg-emerald-900/50 data-[state=active]:!bg-emerald-600 data-[state=active]:!text-white data-[state=active]:!border-emerald-600 shadow-xs"
-                  : "border-red-600 bg-red-50/70 text-red-800 hover:bg-red-100 hover:text-red-900 dark:bg-red-950/40 dark:border-red-500 dark:text-red-300 dark:hover:bg-red-900/50 data-[state=active]:!bg-red-600 data-[state=active]:!text-white data-[state=active]:!border-red-600 shadow-xs"
-              )}
-            >
-              <Sparkles className="h-4 w-4 shrink-0" />
-              <span>Custom AI</span>
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full shrink-0 ml-0.5",
-                  providersState['OpenAI']?.isConnected || Object.values(providersState).some(p => p.isConnected && p.apiKey)
-                    ? "bg-emerald-500 ring-2 ring-emerald-300 dark:ring-emerald-700 animate-pulse"
-                    : "bg-red-500 ring-2 ring-red-300 dark:ring-red-700"
-                )}
-                title={providersState['OpenAI']?.isConnected ? "OpenAI Connected (Real-time DB Verified)" : "Disconnected / Offline"}
-              />
             </TabsTrigger>
           </TabsList>
 
@@ -1217,6 +834,173 @@ export default function GeneralSettingsPage() {
                       </FormItem>
                     )}
                   />
+                </div>
+
+                <Separator />
+
+                {/* Website Language & Default Theme */}
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-base font-semibold flex items-center gap-2">
+                      <Palette className="h-4 w-4 text-primary" />
+                      <span>Website Language &amp; Default Theme</span>
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Configure the default HTML document language code and initial theme appearance for visitors.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                    {/* Default Language Code */}
+                    <div className="space-y-4 p-5 rounded-lg border bg-card">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="h-8 w-8 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                            <Languages className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <Label className="text-sm font-semibold">Default Website Language</Label>
+                            <p className="text-xs text-muted-foreground">Sets the HTML lang attribute for browsers &amp; SEO</p>
+                          </div>
+                        </div>
+                        <Badge variant="outline" className="font-mono text-[11px] shrink-0">
+                          lang=&quot;{watch('defaultLanguage') || 'en'}&quot;
+                        </Badge>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="language-preset" className="text-xs font-medium text-muted-foreground">
+                            Quick Select Language
+                          </Label>
+                          <Select
+                            value={
+                              ['en', 'bn', 'en-US', 'ar', 'hi', 'ur', 'es', 'fr', 'de', 'ms', 'id', 'ja', 'ko', 'zh'].includes(
+                                watch('defaultLanguage') || ''
+                              )
+                                ? watch('defaultLanguage')
+                                : 'custom'
+                            }
+                            onValueChange={(val) => {
+                              if (val !== 'custom') {
+                                setValue('defaultLanguage', val, { shouldValidate: true, shouldDirty: true });
+                              }
+                            }}
+                          >
+                            <SelectTrigger id="language-preset" className="h-9 text-xs sm:text-sm">
+                              <SelectValue placeholder="Choose language" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="en">en — English</SelectItem>
+                              <SelectItem value="bn">bn — Bengali (বাংলা)</SelectItem>
+                              <SelectItem value="en-US">en-US — English (US)</SelectItem>
+                              <SelectItem value="ar">ar — Arabic (العربية)</SelectItem>
+                              <SelectItem value="hi">hi — Hindi (हिन्दी)</SelectItem>
+                              <SelectItem value="ur">ur — Urdu (اردو)</SelectItem>
+                              <SelectItem value="es">es — Spanish</SelectItem>
+                              <SelectItem value="fr">fr — French</SelectItem>
+                              <SelectItem value="de">de — German</SelectItem>
+                              <SelectItem value="ms">ms — Malay</SelectItem>
+                              <SelectItem value="id">id — Indonesian</SelectItem>
+                              <SelectItem value="ja">ja — Japanese</SelectItem>
+                              <SelectItem value="ko">ko — Korean</SelectItem>
+                              <SelectItem value="zh">zh — Chinese</SelectItem>
+                              <SelectItem value="custom">Custom ISO Code...</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <FormField
+                          control={form.control}
+                          name="defaultLanguage"
+                          render={({ field }) => (
+                            <FormItem className="space-y-1.5">
+                              <FormLabel className="text-xs font-medium text-muted-foreground">
+                                Language Code (ISO / BCP-47)
+                              </FormLabel>
+                              <FormControl>
+                                <Input placeholder="en" className="h-9 font-mono text-xs sm:text-sm" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Default Theme Color Mode */}
+                    <div className="space-y-4 p-5 rounded-lg border bg-card">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="h-8 w-8 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                            <Palette className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <Label className="text-sm font-semibold">Default Theme Color</Label>
+                            <p className="text-xs text-muted-foreground">Initial color mode before manual visitor toggle</p>
+                          </div>
+                        </div>
+                        <Badge variant="outline" className="capitalize text-[11px] shrink-0">
+                          {watch('defaultTheme') || 'system'}
+                        </Badge>
+                      </div>
+
+                      <FormField
+                        control={form.control}
+                        name="defaultTheme"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormControl>
+                              <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Default Theme Color">
+                                {[
+                                  {
+                                    value: 'light' as const,
+                                    label: 'Light',
+                                    desc: 'Bright canvas',
+                                    Icon: Sun,
+                                  },
+                                  {
+                                    value: 'dark' as const,
+                                    label: 'Dark',
+                                    desc: 'Dark canvas',
+                                    Icon: Moon,
+                                  },
+                                  {
+                                    value: 'system' as const,
+                                    label: 'System',
+                                    desc: 'Follow OS',
+                                    Icon: Monitor,
+                                  },
+                                ].map(({ value, label, desc, Icon }) => {
+                                  const isSelected = field.value === value;
+                                  return (
+                                    <button
+                                      key={value}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={isSelected}
+                                      onClick={() => field.onChange(value)}
+                                      className={cn(
+                                        'flex flex-col items-center justify-center gap-1.5 rounded-lg border p-3 text-center transition-all cursor-pointer',
+                                        isSelected
+                                          ? 'border-primary bg-primary/10 text-primary ring-1 ring-primary/30 shadow-xs'
+                                          : 'border-border bg-background hover:bg-muted/60 text-foreground'
+                                      )}
+                                    >
+                                      <Icon className="h-4 w-4 shrink-0" />
+                                      <span className="text-xs font-semibold leading-none">{label}</span>
+                                      <span className="text-[10px] text-muted-foreground leading-none">{desc}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <Separator />
@@ -2078,486 +1862,6 @@ export default function GeneralSettingsPage() {
                       />
                     </div>
                   )}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* TAB 6: Custom AI Provider */}
-          <TabsContent value="ai" className="space-y-6">
-            <Card className="border shadow-xs">
-              <CardHeader className="bg-gradient-to-r from-blue-50/50 via-indigo-50/30 to-transparent dark:from-blue-950/20 dark:via-indigo-950/10 dark:to-transparent border-b">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <CardTitle className="text-xl flex items-center gap-2">
-                      <Sparkles className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                      Custom AI Provider Configuration
-                    </CardTitle>
-                    <CardDescription>
-                      Configure an OpenAI-compatible LLM provider to power application-wide AI features, such as instant product data extraction from external URLs.
-                    </CardDescription>
-                  </div>
-                  <FormField
-                    control={form.control}
-                    name="aiEnabled"
-                    render={({ field }) => (
-                      <div className="flex items-center gap-3 bg-background px-3 py-1.5 rounded-lg border shadow-2xs shrink-0">
-                        <Label htmlFor="ai-enabled-toggle" className="text-sm font-medium cursor-pointer">
-                          {field.value ? 'AI Active' : 'AI Disabled'}
-                        </Label>
-                        <FormControl>
-                          <Switch
-                            id="ai-enabled-toggle"
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
-                        </FormControl>
-                      </div>
-                    )}
-                  />
-                </div>
-              </CardHeader>
-              <CardContent className="p-6 space-y-6">
-                {/* AI Provider Tabs (Real-Time Database Status per Provider) */}
-                <div className="space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                    <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                      <Cpu className="h-3.5 w-3.5" /> AI Provider Tabs
-                    </Label>
-                    <div className="flex items-center gap-2 text-xs">
-                      {providersState[selectedProviderTab]?.isConnected ? (
-                        <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
-                          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                          {providersState[selectedProviderTab]?.name || selectedProviderTab} Tab: Connected (Green)
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1.5 text-red-600 dark:text-red-400 font-semibold">
-                          <span className="h-2 w-2 rounded-full bg-red-500" />
-                          {providersState[selectedProviderTab]?.name || selectedProviderTab} Tab: Not Connected (Red)
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Provider Tabs Bar */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
-                    {aiPresets.map((preset) => {
-                      const pConfig = providersState[preset.name] || DEFAULT_AI_PROVIDERS[preset.name];
-                      const displayName = pConfig?.name || preset.name;
-                      const isConnected = Boolean(pConfig?.isConnected && (pConfig?.apiKey || preset.name === 'Ollama' && pConfig?.isConnected));
-                      const isSelected = (selectedProviderTab || 'OpenAI').toLowerCase() === preset.name.toLowerCase();
-
-                      return (
-                        <div
-                          key={preset.name}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => {
-                            setSelectedProviderTab(preset.name);
-                            const targetConfig = providersState[preset.name] || DEFAULT_AI_PROVIDERS[preset.name];
-                            setValue('aiProviderName', targetConfig.name || preset.name, { shouldDirty: true });
-                            setValue('aiBaseUrl', targetConfig.baseUrl, { shouldDirty: true });
-                            setValue('aiApiKey', targetConfig.apiKey, { shouldDirty: true });
-                            setValue('aiDefaultModel', targetConfig.defaultModel, { shouldDirty: true });
-                            toast({
-                              title: `${displayName} Tab Selected`,
-                              description: isConnected
-                                ? `Provider is configured and connected.`
-                                : `Provider is not connected. Enter an API key and click "Test AI Connection".`,
-                            });
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              setSelectedProviderTab(preset.name);
-                              const targetConfig = providersState[preset.name] || DEFAULT_AI_PROVIDERS[preset.name];
-                              setValue('aiProviderName', targetConfig.name || preset.name, { shouldDirty: true });
-                              setValue('aiBaseUrl', targetConfig.baseUrl, { shouldDirty: true });
-                              setValue('aiApiKey', targetConfig.apiKey, { shouldDirty: true });
-                              setValue('aiDefaultModel', targetConfig.defaultModel, { shouldDirty: true });
-                            }
-                          }}
-                          className={cn(
-                            "p-3 rounded-xl border-2 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2 shadow-2xs relative group select-none",
-                            isConnected
-                              ? isSelected
-                                ? "border-emerald-600 bg-emerald-600 text-white shadow-md ring-2 ring-emerald-300 dark:ring-emerald-700"
-                                : "border-emerald-500/70 bg-emerald-50/70 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300 hover:bg-emerald-100/70"
-                              : isSelected
-                                ? "border-red-600 bg-red-600 text-white shadow-md ring-2 ring-red-300 dark:ring-red-700"
-                                : "border-red-300/70 bg-red-50/50 text-red-800 dark:bg-red-950/20 dark:text-red-400 hover:bg-red-100/50"
-                          )}
-                        >
-                          <div className="flex items-center justify-between w-full gap-1">
-                            {editingTabKey === preset.name ? (
-                              <div className="flex items-center gap-1 w-full" onClick={(e) => e.stopPropagation()}>
-                                <input
-                                  type="text"
-                                  autoFocus
-                                  value={editingNameValue}
-                                  onChange={(e) => setEditingNameValue(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault();
-                                      handleSaveTabName(preset.name, editingNameValue);
-                                    } else if (e.key === 'Escape') {
-                                      setEditingTabKey(null);
-                                    }
-                                  }}
-                                  onBlur={() => handleSaveTabName(preset.name, editingNameValue)}
-                                  className="text-xs font-bold px-1.5 py-0.5 rounded bg-white text-black border border-blue-500 w-full focus:outline-hidden"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleSaveTabName(preset.name, editingNameValue)}
-                                  className="p-1 hover:bg-black/10 rounded shrink-0 cursor-pointer"
-                                  title="Save Name"
-                                >
-                                  <Check className="h-3 w-3" />
-                                </button>
-                              </div>
-                            ) : (
-                              <>
-                                <span className="font-bold text-sm tracking-tight flex items-center gap-1.5 truncate">
-                                  <Zap className="h-3.5 w-3.5 shrink-0" />
-                                  <span className="truncate" title={displayName}>{displayName}</span>
-                                  <span
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setEditingTabKey(preset.name);
-                                      setEditingNameValue(displayName);
-                                    }}
-                                    title="Click to rename this tab"
-                                    className={cn(
-                                      "p-0.5 rounded transition-opacity cursor-pointer shrink-0 inline-flex items-center hover:bg-black/15 dark:hover:bg-white/15",
-                                      isSelected ? "text-white opacity-80 hover:opacity-100" : "text-muted-foreground opacity-40 hover:opacity-100"
-                                    )}
-                                  >
-                                    <Pencil className="h-3 w-3" />
-                                  </span>
-                                </span>
-                                {isConnected ? (
-                                  <CheckCircle2 className={cn("h-4 w-4 shrink-0", isSelected ? "text-white" : "text-emerald-600 dark:text-emerald-400")} />
-                                ) : (
-                                  <AlertCircle className={cn("h-4 w-4 shrink-0", isSelected ? "text-white" : "text-red-500 dark:text-red-400")} />
-                                )}
-                              </>
-                            )}
-                          </div>
-                          <div className={cn("text-[11px] truncate font-mono", isSelected ? "text-white/90" : "opacity-80")}>
-                            {pConfig?.defaultModel || preset.model}
-                          </div>
-                          <div className={cn(
-                            "flex items-center justify-between pt-1 border-t text-[10px]",
-                            isSelected ? "border-white/20 text-white/90" : "border-current/20 opacity-80"
-                          )}>
-                            <span>{preset.badge}</span>
-                            <span className="font-bold uppercase tracking-wider">
-                              {isConnected ? "Connected" : "Not Connected"}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
-                    <Pencil className="h-3 w-3 text-muted-foreground shrink-0" />
-                    <span>Click the pencil icon on any tab or edit the <strong>Provider Name</strong> field below to rename it. Changes update in real time.</span>
-                  </p>
-                </div>
-
-                <Separator />
-
-                {/* Main Settings Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Provider Name */}
-                  <FormField
-                    control={form.control}
-                    name="aiProviderName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="flex items-center gap-1.5">
-                          <Bot className="h-4 w-4 text-primary" />
-                          Provider Name
-                        </FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="e.g. OpenAI, Manifest, DeepSeek, Groq, Ollama"
-                            {...field}
-                            value={field.value ?? providersState[selectedProviderTab]?.name ?? ''}
-                            onChange={(e) => {
-                              const newName = e.target.value;
-                              field.onChange(e);
-                              setProvidersState((prev) => ({
-                                ...prev,
-                                [selectedProviderTab]: {
-                                  ...(prev[selectedProviderTab] || DEFAULT_AI_PROVIDERS[selectedProviderTab]),
-                                  name: newName,
-                                },
-                              }));
-                            }}
-                            onBlur={async (e) => {
-                              field.onBlur();
-                              const newName = e.target.value.trim();
-                              if (newName) {
-                                try {
-                                  const docRef = doc({} as any, 'settings', 'general');
-                                  await setDoc(docRef, {
-                                    aiProviderName: newName,
-                                    aiProviders: {
-                                      ...providersState,
-                                      [selectedProviderTab]: {
-                                        ...(providersState[selectedProviderTab] || DEFAULT_AI_PROVIDERS[selectedProviderTab]),
-                                        name: newName,
-                                      },
-                                    },
-                                  }, { merge: true });
-                                } catch (err) {
-                                  console.warn('Auto-save provider name error:', err);
-                                }
-                              }
-                            }}
-                          />
-                        </FormControl>
-                        <FormDescription>
-                          A custom name for this AI provider tab. Updating this renames the active tab above in real time.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  {/* Default Model */}
-                  <FormField
-                    control={form.control}
-                    name="aiDefaultModel"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="flex items-center gap-1.5">
-                          <Cpu className="h-4 w-4 text-primary" />
-                          Default Model
-                        </FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="e.g. gpt-4o-mini, deepseek-chat, llama-3.3-70b-versatile"
-                            {...field}
-                            onChange={(e) => {
-                              field.onChange(e);
-                              setProvidersState((prev) => ({
-                                ...prev,
-                                [selectedProviderTab]: {
-                                  ...(prev[selectedProviderTab] || DEFAULT_AI_PROVIDERS[selectedProviderTab]),
-                                  defaultModel: e.target.value,
-                                },
-                              }));
-                            }}
-                          />
-                        </FormControl>
-                        <FormDescription>
-                          Model name used for product data extraction and content generation.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  {/* Base URL */}
-                  <FormField
-                    control={form.control}
-                    name="aiBaseUrl"
-                    render={({ field }) => (
-                      <FormItem className="md:col-span-2">
-                        <FormLabel className="flex items-center gap-1.5">
-                          <Globe className="h-4 w-4 text-primary" />
-                          Base URL
-                        </FormLabel>
-                        <FormControl>
-                          <Input
-                            placeholder="https://api.openai.com/v1"
-                            {...field}
-                            onChange={(e) => {
-                              field.onChange(e);
-                              setProvidersState((prev) => ({
-                                ...prev,
-                                [selectedProviderTab]: {
-                                  ...(prev[selectedProviderTab] || DEFAULT_AI_PROVIDERS[selectedProviderTab]),
-                                  baseUrl: e.target.value,
-                                },
-                              }));
-                            }}
-                          />
-                        </FormControl>
-                        <FormDescription>
-                          OpenAI-compatible base API endpoint. Must accept <code>/chat/completions</code> requests.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  {/* API Key */}
-                  <FormField
-                    control={form.control}
-                    name="aiApiKey"
-                    render={({ field }) => (
-                      <FormItem className="md:col-span-2">
-                        <FormLabel className="flex items-center gap-1.5">
-                          <KeyRound className="h-4 w-4 text-primary" />
-                          API Key
-                        </FormLabel>
-                        <div className="relative">
-                          <FormControl>
-                            <Input
-                              type={showApiKey ? "text" : "password"}
-                              placeholder="sk-••••••••••••••••••••••••••••••••"
-                              {...field}
-                              onChange={(e) => {
-                                field.onChange(e);
-                                const newKey = e.target.value;
-                                setProvidersState((prev) => ({
-                                  ...prev,
-                                  [selectedProviderTab]: {
-                                    ...(prev[selectedProviderTab] || DEFAULT_AI_PROVIDERS[selectedProviderTab]),
-                                    apiKey: newKey,
-                                    ...(newKey ? {} : { isConnected: false }),
-                                  },
-                                }));
-                              }}
-                              className="pr-10"
-                            />
-                          </FormControl>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setShowApiKey(!showApiKey)}
-                            className="absolute right-0 top-0 h-full px-3 text-muted-foreground hover:text-foreground"
-                          >
-                            {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                            <span className="sr-only">{showApiKey ? "Hide API key" : "Show API key"}</span>
-                          </Button>
-                        </div>
-                        <FormDescription>
-                          Secret API key for authentication. Leave empty if using local Ollama without auth.
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-
-                {/* Connection Test Section */}
-                {(() => {
-                  const currentConfig = providersState[selectedProviderTab] || DEFAULT_AI_PROVIDERS[selectedProviderTab];
-                  const displayName = currentConfig?.name || selectedProviderTab;
-                  const isSelectedConnected = Boolean(
-                    currentConfig?.isConnected && (currentConfig?.apiKey || (selectedProviderTab === 'Ollama' && currentConfig?.isConnected))
-                  );
-                  const currentResult = aiTestResults[selectedProviderTab];
-
-                  return (
-                    <div className="bg-muted/40 rounded-xl p-4 border space-y-3">
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                        <div>
-                          <h4 className="text-sm font-semibold flex items-center gap-2">
-                            <ShieldCheck className="h-4 w-4 text-primary" />
-                            Test Provider Connection ({displayName})
-                          </h4>
-                          <p className="text-xs text-muted-foreground">
-                            Connectivity is automatically tested every 10 minutes in the background for active providers.
-                          </p>
-                        </div>
-                        <div className="flex flex-col items-end gap-1">
-                          <Button
-                            type="button"
-                            variant={isSelectedConnected ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => handleTestAi(false, selectedProviderTab)}
-                            disabled={isTestingAi}
-                            className={cn(
-                              "gap-2 shrink-0 transition-all font-semibold cursor-pointer",
-                              isSelectedConnected
-                                ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-xs"
-                                : "border-red-500/60 text-red-600 hover:bg-red-50/80 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-950/40"
-                            )}
-                          >
-                            {isTestingAi ? (
-                              <>
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                <span>Testing {displayName}...</span>
-                              </>
-                            ) : isSelectedConnected ? (
-                              <>
-                                <CheckCircle2 className="h-4 w-4 text-white" />
-                                <span>Connected</span>
-                                {currentConfig?.latency !== undefined && (
-                                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-white/20 text-white font-normal">
-                                    {currentConfig.latency}ms
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <Zap className="h-3.5 w-3.5" />
-                                <span>Test AI Connection</span>
-                              </>
-                            )}
-                          </Button>
-                          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                            <RefreshCw className="h-3 w-3 text-muted-foreground shrink-0" />
-                            <span>Auto-tested every 10m</span>
-                            {lastTestedAt && (
-                              <span>• {lastTestedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {isSelectedConnected ? (
-                        <div className="p-3 rounded-lg text-xs flex items-start gap-2.5 border transition-all bg-emerald-50 text-emerald-900 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800">
-                          <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                          <div className="space-y-0.5 flex-1">
-                            <div className="font-semibold flex items-center gap-2">
-                              <span>Connection Verified ({displayName})</span>
-                              {currentConfig?.latency !== undefined && (
-                                <Badge variant="outline" className="text-[10px] py-0 px-1.5 h-4 bg-background border-emerald-300 text-emerald-800 dark:border-emerald-700 dark:text-emerald-300">
-                                  {currentConfig.latency}ms
-                                </Badge>
-                              )}
-                            </div>
-                            <p className="opacity-90">
-                              {currentResult?.message || `Real-time database connection verified for ${displayName}. Status is active and connected.`}
-                            </p>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="p-3 rounded-lg text-xs flex items-start gap-2.5 border transition-all bg-destructive/10 text-destructive border-destructive/20">
-                          <AlertCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
-                          <div className="space-y-0.5 flex-1">
-                            <div className="font-semibold flex items-center gap-2">
-                              <span>Not Connected ({displayName})</span>
-                            </div>
-                            <p className="opacity-90">
-                              {currentResult?.message || `${displayName} is not configured or connected in database. Enter your ${displayName} API key and click "Test AI Connection".`}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {/* Feature Showcase Banner */}
-                <div className="bg-gradient-to-r from-blue-50 via-indigo-50/50 to-purple-50/30 dark:from-blue-950/30 dark:via-indigo-950/20 dark:to-purple-950/10 rounded-xl p-4 border border-blue-100 dark:border-blue-900/40 space-y-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                    How eMotionView Uses Your Custom AI Provider
-                  </h4>
-                  <ul className="text-xs text-muted-foreground space-y-1.5 list-disc list-inside">
-                    <li><strong className="text-foreground">Fetch from External URL:</strong> In the Add Product and Edit Product modals, click <em>&ldquo;Fetch from external url&rdquo;</em> to scrape any web page and automatically fill all product details (title, pricing, specs, features, SKU, and gallery images).</li>
-                    <li><strong className="text-foreground">Universal Compatibility:</strong> Works with standard OpenAI, DeepSeek, Groq, OpenRouter, Mistral, or self-hosted Ollama via the OpenAI Chat Completions API standard.</li>
-                    <li><strong className="text-foreground">No Code Modifications:</strong> Changes to provider and model take effect immediately across all admin operations upon saving.</li>
-                  </ul>
                 </div>
               </CardContent>
             </Card>

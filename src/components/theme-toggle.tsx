@@ -15,6 +15,9 @@ function readInitialTheme(): Theme {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === "dark" || stored === "light") return stored;
+    const siteDefault = document.documentElement.dataset.defaultTheme;
+    if (siteDefault === "dark") return "dark";
+    if (siteDefault === "light") return "light";
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   } catch {
     return "light";

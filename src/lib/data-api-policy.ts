@@ -75,6 +75,8 @@ const PUBLIC_GENERAL_FIELDS = new Set([
   'maintenanceAllowAdminAccess',
   'tawkEnabled',
   'tawkChatUrl',
+  'defaultLanguage',
+  'defaultTheme',
 ]);
 
 export function rewriteR2Value(item: any): any {

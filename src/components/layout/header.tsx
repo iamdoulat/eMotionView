@@ -223,7 +223,7 @@ export function Header({
   const CurrencySwitcher = ({ isMobile = false }: { isMobile?: boolean }) => {
     const { currency, setCurrency } = useCurrency();
     return (
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -333,7 +333,7 @@ export function Header({
 
       if (inHeader) {
         return (
-          <DropdownMenu>
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
@@ -344,18 +344,18 @@ export function Header({
                 <User className="h-5 w-5" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" sideOffset={8} className="w-48 z-[60]">
               {isAdmin && (
                 <DropdownMenuItem asChild>
-                  <Link href="/admin" className="font-semibold text-primary flex items-center">
+                  <Link href="/admin" className="font-semibold text-primary flex items-center cursor-pointer">
                     <ShieldCheck className="mr-2 h-4 w-4" /> Admin Panel
                   </Link>
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem asChild>
-                <Link href="/account">My Account</Link>
+                <Link href="/account" className="cursor-pointer">My Account</Link>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleLogout}>
+              <DropdownMenuItem onClick={handleLogout} className="cursor-pointer">
                 Logout
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -365,7 +365,7 @@ export function Header({
 
       return (
         <div className="flex items-center gap-1 text-sm">
-          <DropdownMenu>
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
@@ -376,7 +376,7 @@ export function Header({
                 <User className="h-4 w-4 mr-1" /> My Account
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" sideOffset={8} className="w-48 z-[60]">
               {isAdmin && (
                 <DropdownMenuItem asChild>
                   <Link href="/admin" className="font-semibold text-primary flex items-center">

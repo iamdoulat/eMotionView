@@ -97,6 +97,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       title: siteTitle,
       description: siteDesc,
+      locale: String(generalSettings.defaultLanguage || 'en').replace('-', '_'),
       ...(ogImg ? { images: [{ url: ogImg }] } : {}),
     },
   };
@@ -111,6 +112,8 @@ const defaultSettings = {
   companyName: 'eMotionView',
   storeName: 'eMotionView',
   favicon: '/favicon.ico',
+  defaultLanguage: 'en',
+  defaultTheme: 'system' as 'light' | 'dark' | 'system',
 };
 
 const defaultTrackingSettings = {
@@ -162,12 +165,27 @@ export default async function RootLayout({
     console.warn("Could not fetch layout settings. Using default values.", error);
   }
 
+  const siteLanguage =
+    typeof (settings as any).defaultLanguage === 'string' && (settings as any).defaultLanguage.trim()
+      ? (settings as any).defaultLanguage.trim()
+      : 'en';
+  const rawDefaultTheme = (settings as any).defaultTheme;
+  const siteDefaultTheme: 'light' | 'dark' | 'system' =
+    rawDefaultTheme === 'light' || rawDefaultTheme === 'dark' || rawDefaultTheme === 'system'
+      ? rawDefaultTheme
+      : 'system';
+
   return (
-    <html lang="en" className={cn("h-full", inter.variable, spaceGrotesk.variable)} suppressHydrationWarning>
+    <html
+      lang={siteLanguage}
+      data-default-theme={siteDefaultTheme}
+      className={cn("h-full", inter.variable, spaceGrotesk.variable)}
+      suppressHydrationWarning
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');var d=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');else document.documentElement.classList.remove('dark');}catch(e){};try{if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){for(var i=0;i<r.length;i++){var u=(r[i].active&&r[i].active.scriptURL)||(r[i].installing&&r[i].installing.scriptURL)||(r[i].waiting&&r[i].waiting.scriptURL)||'';${
+            __html: `(function(){try{var dt=${JSON.stringify(siteDefaultTheme)};var t=localStorage.getItem('theme');var d=t==='dark'||(t!=='light'&&(dt==='dark'||(dt==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches)));if(d)document.documentElement.classList.add('dark');else document.documentElement.classList.remove('dark');}catch(e){};try{if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){for(var i=0;i<r.length;i++){var u=(r[i].active&&r[i].active.scriptURL)||(r[i].installing&&r[i].installing.scriptURL)||(r[i].waiting&&r[i].waiting.scriptURL)||'';${
               process.env.NODE_ENV !== 'production'
                 ? "r[i].unregister().catch(function(){});"
                 : "if(u.indexOf('/firebase-messaging-sw.js')!==-1){r[i].unregister().catch(function(){});}else if(u.indexOf('/sw.js')!==-1){r[i].update().catch(function(){});}"

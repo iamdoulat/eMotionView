@@ -36,6 +36,7 @@ import {
   PanelTop,
   TicketPercent,
   Bell,
+  Sparkles,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -74,6 +75,7 @@ const mainNavItems = [
 
 const settingsNavItems = [
   { href: "/admin/settings/general", label: "General Settings", icon: SlidersHorizontal },
+  { href: "/admin/settings/ai-integration", label: "AI Integration", icon: Sparkles },
   { href: "/admin/settings/invoice", label: "Invoice Templates", icon: FileText },
   { href: "/admin/settings/notifications", label: "Notifications & Alerts", icon: Bell },
   { href: "/admin/settings/payment", label: "Payment Gateway", icon: Tag },

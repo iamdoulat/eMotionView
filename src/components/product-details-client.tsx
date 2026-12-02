@@ -551,6 +551,7 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
 
       {/* DESKTOP STICKY BOTTOM BAR (Triggered on scroll bottom) */}
       <div
+        data-sticky-product-bar="true"
         className={cn(
           "fixed bottom-0 left-0 right-0 z-[95] bg-background/95 backdrop-blur-md border-t border-border shadow-[0_-8px_30px_rgba(0,0,0,0.15)] transition-all duration-300 ease-in-out hidden md:block",
           isStickyVisible

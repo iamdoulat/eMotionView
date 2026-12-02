@@ -1,9 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
-import { 
-  Facebook, 
-  Instagram, 
-  Youtube, 
+import {
+  Facebook,
+  Instagram,
+  Youtube,
   Linkedin,
   Phone,
   Mail,
@@ -56,16 +56,16 @@ export async function Footer() {
   try {
     const data = await getCachedHomepageContent();
     if (data?.footer) {
-        footerSettings = { 
-          ...defaultFooterSettings, 
-          ...data.footer,
-          secondaryMenu: data.secondaryMenu || data.footer.secondaryMenu 
-        };
+      footerSettings = {
+        ...defaultFooterSettings,
+        ...data.footer,
+        secondaryMenu: data.secondaryMenu || data.footer.secondaryMenu
+      };
     } else {
-        footerSettings = { 
-          ...defaultFooterSettings,
-          secondaryMenu: data?.secondaryMenu 
-        };
+      footerSettings = {
+        ...defaultFooterSettings,
+        secondaryMenu: data?.secondaryMenu
+      };
     }
   } catch (error) {
     console.warn("Could not load footer settings, falling back to default.", error);
@@ -87,7 +87,7 @@ export async function Footer() {
 
   // Secondary Menu (Footer Company Column)
   const secondaryMenu = (footerSettings as any).secondaryMenu;
-  const companyLinks: Array<{ label: string; href: string; target?: string; id?: string }> = 
+  const companyLinks: Array<{ label: string; href: string; target?: string; id?: string }> =
     (secondaryMenu && Array.isArray(secondaryMenu) && secondaryMenu.length > 0)
       ? secondaryMenu.filter((m: any) => m.isEnabled !== false)
       : (footerSettings.companyLinks || defaultFooterSettings.companyLinks);
@@ -99,20 +99,20 @@ export async function Footer() {
   return (
     <footer className="border-t border-gray-800">
       <div className="bg-[#1e2128] text-gray-300">
-        <div className="container mx-auto px-4 pt-12 md:pt-16 pb-24 md:pb-28">
-          
+        <div className="footer-inner container mx-auto px-4 pt-12 md:pt-14 pb-[104px] md:pb-6">
+
           {/* Main 4-Column Footer Grid matching target design */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 mb-10">
-            
+
             {/* Column 1: Store Bio, Apps, Social Icons with round border, and Member Of */}
             <div className="space-y-4 lg:col-span-4">
               <Link href="/" className="flex items-center gap-2 mb-4 group">
-                <Image 
-                  src={footerSettings.logo || defaultFooterSettings.logo} 
-                  alt={`${storeName} Logo`} 
-                  width={40} 
-                  height={40} 
-                  className="bg-white rounded-md p-1 shrink-0 object-contain" 
+                <Image
+                  src={footerSettings.logo || defaultFooterSettings.logo}
+                  alt={`${storeName} Logo`}
+                  width={40}
+                  height={40}
+                  className="bg-white rounded-md p-1 shrink-0 object-contain"
                   data-ai-hint="logo globe white"
                 />
                 {showStoreName && (
@@ -124,7 +124,7 @@ export async function Footer() {
               <p className="text-sm max-w-sm text-gray-300/90 leading-relaxed">
                 {footerSettings.description}
               </p>
-              
+
               {/* App store download buttons */}
               {(footerSettings.appStore?.enabled !== false || footerSettings.googlePlay?.enabled !== false) && (
                 <div className="flex flex-wrap gap-3 pt-2">
@@ -145,9 +145,9 @@ export async function Footer() {
               <div className="flex flex-wrap items-center gap-2.5 pt-3">
                 {/* Facebook */}
                 {footerSettings.socialLinks?.facebook && (
-                  <Link 
-                    href={footerSettings.socialLinks.facebook} 
-                    target="_blank" 
+                  <Link
+                    href={footerSettings.socialLinks.facebook}
+                    target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Facebook"
                     className="w-9 h-9 rounded-full border border-gray-600/80 bg-neutral-900/40 hover:border-amber-500 hover:text-amber-500 hover:bg-amber-500/10 flex items-center justify-center text-gray-300 transition-all shadow-xs"
@@ -158,24 +158,24 @@ export async function Footer() {
 
                 {/* X / Twitter */}
                 {footerSettings.socialLinks?.twitter && (
-                  <Link 
-                    href={footerSettings.socialLinks.twitter} 
-                    target="_blank" 
+                  <Link
+                    href={footerSettings.socialLinks.twitter}
+                    target="_blank"
                     rel="noopener noreferrer"
                     aria-label="X (Twitter)"
                     className="w-9 h-9 rounded-full border border-gray-600/80 bg-neutral-900/40 hover:border-amber-500 hover:text-amber-500 hover:bg-amber-500/10 flex items-center justify-center text-gray-300 transition-all shadow-xs"
                   >
                     <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
                     </svg>
                   </Link>
                 )}
 
                 {/* Instagram */}
                 {footerSettings.socialLinks?.instagram && (
-                  <Link 
-                    href={footerSettings.socialLinks.instagram} 
-                    target="_blank" 
+                  <Link
+                    href={footerSettings.socialLinks.instagram}
+                    target="_blank"
                     rel="noopener noreferrer"
                     aria-label="Instagram"
                     className="w-9 h-9 rounded-full border border-gray-600/80 bg-neutral-900/40 hover:border-amber-500 hover:text-amber-500 hover:bg-amber-500/10 flex items-center justify-center text-gray-300 transition-all shadow-xs"
@@ -186,9 +186,9 @@ export async function Footer() {
 
                 {/* LinkedIn */}
                 {footerSettings.socialLinks?.linkedin && (
-                  <Link 
-                    href={footerSettings.socialLinks.linkedin} 
-                    target="_blank" 
+                  <Link
+                    href={footerSettings.socialLinks.linkedin}
+                    target="_blank"
                     rel="noopener noreferrer"
                     aria-label="LinkedIn"
                     className="w-9 h-9 rounded-full border border-gray-600/80 bg-neutral-900/40 hover:border-amber-500 hover:text-amber-500 hover:bg-amber-500/10 flex items-center justify-center text-gray-300 transition-all shadow-xs"
@@ -198,23 +198,23 @@ export async function Footer() {
                 )}
 
                 {/* TikTok */}
-                <Link 
-                  href={footerSettings.socialLinks?.tiktok || "https://tiktok.com"} 
-                  target="_blank" 
+                <Link
+                  href={footerSettings.socialLinks?.tiktok || "https://tiktok.com"}
+                  target="_blank"
                   rel="noopener noreferrer"
                   aria-label="TikTok"
                   className="w-9 h-9 rounded-full border border-gray-600/80 bg-neutral-900/40 hover:border-amber-500 hover:text-amber-500 hover:bg-amber-500/10 flex items-center justify-center text-gray-300 transition-all shadow-xs"
                 >
                   <svg className="h-3.5 w-3.5 fill-current" viewBox="0 0 24 24">
-                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.81 4.47V13a8.27 8.27 0 0 0 5.78 2.29V11.8a4.83 4.83 0 0 1-3.77-4.25V6.69z"/>
+                    <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298-.002.595.042.88.13V9.4a6.33 6.33 0 0 0-1-.08A6.34 6.34 0 0 0 3 15.66a6.34 6.34 0 0 0 10.81 4.47V13a8.27 8.27 0 0 0 5.78 2.29V11.8a4.83 4.83 0 0 1-3.77-4.25V6.69z" />
                   </svg>
                 </Link>
 
                 {/* YouTube */}
                 {footerSettings.socialLinks?.youtube && (
-                  <Link 
-                    href={footerSettings.socialLinks.youtube} 
-                    target="_blank" 
+                  <Link
+                    href={footerSettings.socialLinks.youtube}
+                    target="_blank"
                     rel="noopener noreferrer"
                     aria-label="YouTube"
                     className="w-9 h-9 rounded-full border border-gray-600/80 bg-neutral-900/40 hover:border-amber-500 hover:text-amber-500 hover:bg-amber-500/10 flex items-center justify-center text-gray-300 transition-all shadow-xs"
@@ -235,20 +235,20 @@ export async function Footer() {
                       .map(member => ({ ...member, resolvedImage: getMembershipBadgeImage(member) }))
                       .filter(m => m.resolvedImage)
                       .map(member => (
-                        <Link 
-                          key={member.id} 
-                          href={member.link && member.link !== '#' ? member.link : '#'} 
-                          target="_blank" 
+                        <Link
+                          key={member.id}
+                          href={member.link && member.link !== '#' ? member.link : '#'}
+                          target="_blank"
                           rel="noopener noreferrer"
                           className="hover:opacity-90 transition-opacity"
                         >
-                          <Image 
-                            src={member.resolvedImage!} 
-                            alt={member.name} 
-                            width={100} 
-                            height={36} 
-                            className="h-8 w-auto object-contain rounded border border-gray-700/60 bg-neutral-900/50 p-1" 
-                            data-ai-hint="membership badge" 
+                          <Image
+                            src={member.resolvedImage!}
+                            alt={member.name}
+                            width={100}
+                            height={36}
+                            className="h-8 w-auto object-contain rounded border border-gray-700/60 bg-neutral-900/50 p-1"
+                            data-ai-hint="membership badge"
                           />
                         </Link>
                       ))}
@@ -256,7 +256,7 @@ export async function Footer() {
                 </div>
               )}
             </div>
-            
+
             {/* Column 2: COMPANY */}
             <div className="space-y-4 lg:col-span-2">
               <h4 className="font-headline font-bold text-sm tracking-wider uppercase text-amber-500">
@@ -264,11 +264,11 @@ export async function Footer() {
               </h4>
               <ul className="space-y-2 text-sm">
                 {companyLinks.map(link => (
-                    <li key={link.id || link.label}>
-                      <Link href={link.href} target={link.target || '_self'} className="text-gray-400 hover:text-white transition-colors">
-                        {link.label}
-                      </Link>
-                    </li>
+                  <li key={link.id || link.label}>
+                    <Link href={link.href} target={link.target || '_self'} className="text-gray-400 hover:text-white transition-colors">
+                      {link.label}
+                    </Link>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -280,11 +280,11 @@ export async function Footer() {
               </h4>
               <ul className="space-y-2 text-sm">
                 {supportLinks.map((link: any, idx: number) => (
-                    <li key={link.id || link.label || idx}>
-                      <Link href={link.href} target={link.target || '_self'} className="text-gray-400 hover:text-white transition-colors">
-                        {link.label}
-                      </Link>
-                    </li>
+                  <li key={link.id || link.label || idx}>
+                    <Link href={link.href} target={link.target || '_self'} className="text-gray-400 hover:text-white transition-colors">
+                      {link.label}
+                    </Link>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -341,13 +341,13 @@ export async function Footer() {
           <div className="border-t border-gray-700/80 pt-6">
             <div className="w-full flex justify-center">
               <div className="w-full max-w-5xl">
-                <Image 
-                  src={footerSettings.paymentMethodsImage || defaultFooterSettings.paymentMethodsImage} 
-                  alt="Payment Methods" 
-                  width={1180} 
-                  height={139} 
+                <Image
+                  src={footerSettings.paymentMethodsImage || defaultFooterSettings.paymentMethodsImage}
+                  alt="Payment Methods"
+                  width={1180}
+                  height={139}
                   className="w-full h-auto object-contain"
-                  data-ai-hint="payment methods" 
+                  data-ai-hint="payment methods"
                 />
               </div>
             </div>
@@ -363,14 +363,14 @@ export async function Footer() {
                 ?.map(badge => ({ ...badge, resolvedImage: getSecurityBadgeImage(badge) }))
                 .filter(b => b.resolvedImage)
                 .map(badge => (
-                  <Image 
-                    key={badge.id} 
-                    src={badge.resolvedImage!} 
-                    alt={badge.name} 
-                    width={121} 
-                    height={24} 
-                    className="h-6 w-auto object-contain rounded" 
-                    data-ai-hint="security badge" 
+                  <Image
+                    key={badge.id}
+                    src={badge.resolvedImage!}
+                    alt={badge.name}
+                    width={121}
+                    height={24}
+                    className="h-6 w-auto object-contain rounded"
+                    data-ai-hint="security badge"
                   />
                 ))}
             </div>

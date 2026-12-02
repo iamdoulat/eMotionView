@@ -240,3 +240,9 @@
 .group:hover .animate-feature-float {
   animation-play-state: paused;
 }
+
+@media (min-width: 768px) {
+  body:has([data-sticky-product-bar]) .footer-inner {
+    padding-bottom: 4.75rem;
+  }
+}
