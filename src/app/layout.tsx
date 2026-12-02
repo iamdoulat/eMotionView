@@ -14,6 +14,7 @@ import {
   getCachedTopbarSettings,
   getCachedTrackingSettings,
 } from '@/lib/public-data';
+import { buildCategoryMenuTree, type CategoryMenuItem } from '@/lib/category-hierarchy';
 import { GoogleTagManager, GoogleTagManagerNoScript } from '@/components/tracking/google-tag-manager';
 import { GoogleAnalytics } from '@/components/tracking/google-analytics';
 import { GoogleAds } from '@/components/tracking/google-ads';
@@ -23,6 +24,8 @@ import { CustomHeadCode, CustomBodyOrFooterCode } from '@/components/tracking/cu
 import { RoutePageViewTracker } from '@/components/tracking/route-page-view-tracker';
 import { DataLayerProvider } from '@/components/tracking/data-layer';
 import { NavigationLoader } from '@/components/navigation-loader';
+import { MaintenanceGate } from '@/components/maintenance-gate';
+import { TawkChat } from '@/components/tawk-chat';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -138,7 +141,7 @@ export default async function RootLayout({
   let settings = defaultSettings;
   let trackingSettings = defaultTrackingSettings;
   let initialTopbarSettings: any = null;
-  let initialCategories: { name: string; href: string }[] = [];
+  let initialCategories: CategoryMenuItem[] = [];
 
   try {
     const [generalData, trackingData, topbarData, categoriesData] = await Promise.all([
@@ -154,12 +157,7 @@ export default async function RootLayout({
       trackingSettings = { ...defaultTrackingSettings, ...trackingData };
     }
     initialTopbarSettings = topbarData;
-    initialCategories = (categoriesData || [])
-      .filter((c) => c.showInMenu !== false)
-      .map((c) => ({
-        name: c.name,
-        href: `/category/${c.permalink}`,
-      }));
+    initialCategories = buildCategoryMenuTree(categoriesData || []);
   } catch (error) {
     console.warn("Could not fetch layout settings. Using default values.", error);
   }
@@ -231,17 +229,33 @@ export default async function RootLayout({
         <DataLayerProvider>
           <RoutePageViewTracker />
           <NavigationLoader />
-          <Header
+          <MaintenanceGate
+            maintenanceEnabled={Boolean((settings as any).maintenanceMode)}
+            title={(settings as any).maintenanceTitle}
+            message={(settings as any).maintenanceMessage}
+            estimatedTime={(settings as any).maintenanceEstimatedTime}
+            allowAdminAccess={(settings as any).maintenanceAllowAdminAccess !== false}
+            storeName={(settings as any).storeName || settings.companyName}
             logoUrl={settings.logo}
-            companyName={(settings as any).storeName || settings.companyName}
-            initialTopbarSettings={initialTopbarSettings}
-            initialCategories={initialCategories}
+            phone={(settings as any).phone}
+            email={(settings as any).email}
+          >
+            <Header
+              logoUrl={settings.logo}
+              companyName={(settings as any).storeName || settings.companyName}
+              initialTopbarSettings={initialTopbarSettings}
+              initialCategories={initialCategories}
+            />
+            <main className="flex-1 pb-6 md:pb-0">
+              <VisitorTracker>{children}</VisitorTracker>
+            </main>
+            <Footer />
+            <MobileNavbar />
+          </MaintenanceGate>
+          <TawkChat
+            enabled={Boolean((settings as any).tawkEnabled)}
+            chatUrl={(settings as any).tawkChatUrl || ''}
           />
-          <main className="flex-1 pb-6 md:pb-0">
-            <VisitorTracker>{children}</VisitorTracker>
-          </main>
-          <Footer />
-          <MobileNavbar />
           <Toaster />
         </DataLayerProvider>
 

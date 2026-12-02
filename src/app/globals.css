@@ -169,6 +169,69 @@
   }
 }
 
+/* Maintenance / Under Construction animations */
+@keyframes maintenance-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes maintenance-spin-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes maintenance-wrench-rock {
+  0%, 100% { transform: rotate(-10deg) translateY(0px); }
+  50% { transform: rotate(12deg) translateY(-3px); }
+}
+
+@keyframes maintenance-float {
+  0%, 100% { transform: translateY(0px); opacity: 0.75; }
+  50% { transform: translateY(-6px); opacity: 1; }
+}
+
+@keyframes maintenance-stripes {
+  0% { background-position: 0 0; }
+  100% { background-position: 32px 0; }
+}
+
+.animate-gear-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: maintenance-spin-cw 10s linear infinite;
+}
+
+.animate-gear-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: maintenance-spin-ccw 7s linear infinite;
+}
+
+.animate-wrench-rock {
+  transform-box: fill-box;
+  transform-origin: 65% 65%;
+  animation: maintenance-wrench-rock 2.6s ease-in-out infinite;
+}
+
+.animate-spark-float {
+  animation: maintenance-float 2.4s ease-in-out infinite;
+}
+
+.animate-construction-bar {
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.28) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.28) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 16px 16px;
+  animation: maintenance-stripes 1s linear infinite;
+}
+
 .animate-feature-float {
   animation: feature-float 2.8s ease-in-out infinite;
   will-change: transform;

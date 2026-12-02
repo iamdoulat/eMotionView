@@ -68,6 +68,13 @@ const PUBLIC_GENERAL_FIELDS = new Set([
   'googleClientId',
   'facebookLoginEnabled',
   'facebookAppId',
+  'maintenanceMode',
+  'maintenanceTitle',
+  'maintenanceMessage',
+  'maintenanceEstimatedTime',
+  'maintenanceAllowAdminAccess',
+  'tawkEnabled',
+  'tawkChatUrl',
 ]);
 
 export function rewriteR2Value(item: any): any {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useForm, type SubmitHandler, Controller } from 'react-hook-form';
@@ -24,7 +25,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from '@/components/ui/skeleton';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { cn } from "@/lib/utils";
+import { parseTawkChatUrl } from '@/lib/tawk';
 import {
   Loader2,
   Store,
@@ -49,7 +52,9 @@ import {
   Cpu,
   RefreshCw,
   Pencil,
-  Smartphone
+  Smartphone,
+  Wrench,
+  MessageSquare
 } from "lucide-react";
 import { doc, getDoc, setDoc } from '@/lib/db';
 import { uploadFile, getFileUrl } from '@/lib/r2';
@@ -104,6 +109,17 @@ const generalSettingsSchema = z.object({
   facebookLoginEnabled: z.boolean().default(false),
   facebookAppId: z.string().optional().default(''),
   facebookAppSecret: z.string().optional().default(''),
+
+  // Maintenance Mode
+  maintenanceMode: z.boolean().default(false),
+  maintenanceTitle: z.string().optional().default('Site Under Construction'),
+  maintenanceMessage: z.string().optional().default('We are currently performing scheduled maintenance and upgrading our store. Please check back shortly!'),
+  maintenanceEstimatedTime: z.string().optional().default(''),
+  maintenanceAllowAdminAccess: z.boolean().default(true),
+
+  // Live Chat (Tawk.to)
+  tawkEnabled: z.boolean().default(false),
+  tawkChatUrl: z.string().optional().default(''),
 
   // Custom AI Provider Configuration
   aiEnabled: z.boolean().default(true),
@@ -219,6 +235,15 @@ const defaultSettings: GeneralSettingsFormData = {
   facebookAppId: '',
   facebookAppSecret: '',
 
+  maintenanceMode: false,
+  maintenanceTitle: 'Site Under Construction',
+  maintenanceMessage: 'We are currently performing scheduled maintenance and upgrading our store. Please check back shortly!',
+  maintenanceEstimatedTime: '',
+  maintenanceAllowAdminAccess: true,
+
+  tawkEnabled: false,
+  tawkChatUrl: '',
+
   aiEnabled: true,
   aiProviderName: 'OpenAI',
   aiBaseUrl: 'https://manifest.uddoktasoft.com/v1',
@@ -228,6 +253,7 @@ const defaultSettings: GeneralSettingsFormData = {
 };
 
 export default function GeneralSettingsPage() {
+  const router = useRouter();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(true);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
@@ -457,6 +483,10 @@ export default function GeneralSettingsPage() {
   const currentPwaLogo = watch('pwaLogo');
   const currentOgImage = watch('ogImage');
   const currentStoreName = watch('storeName') || 'eMotionView';
+  const currentMaintenanceMode = watch('maintenanceMode');
+  const currentTawkEnabled = watch('tawkEnabled');
+  const currentTawkChatUrl = watch('tawkChatUrl') || '';
+  const parsedTawk = parseTawkChatUrl(currentTawkChatUrl);
   const currentPwaAppName = watch('pwaAppName') || currentStoreName;
   const currentPwaShortName = watch('pwaShortName') || currentPwaAppName;
   const currentBrowserTitle = watch('browserTitle') || 'eMotionView | Smart Gadgets & Lifestyle Store';
@@ -629,6 +659,17 @@ export default function GeneralSettingsPage() {
   };
 
   const onSubmit: SubmitHandler<GeneralSettingsFormData> = async (data) => {
+    const tawkParsed = parseTawkChatUrl(data.tawkChatUrl);
+    if (data.tawkEnabled && !tawkParsed) {
+      setActiveTab('store');
+      toast({
+        variant: 'destructive',
+        title: 'Invalid Tawk.to Chat URL',
+        description: 'Please enter a valid Tawk.to chat URL (e.g. https://tawk.to/chat/PROPERTY_ID/WIDGET_ID) before enabling Live Chat.',
+      });
+      return;
+    }
+
     try {
       const currentName = data.aiProviderName || providersState[selectedProviderTab]?.name || selectedProviderTab;
       const updatedProviders = {
@@ -646,6 +687,7 @@ export default function GeneralSettingsPage() {
       // Sync active provider and all provider configurations
       const payload: GeneralSettingsFormData = {
         ...data,
+        tawkChatUrl: tawkParsed ? tawkParsed.directChatUrl : (data.tawkChatUrl || '').trim(),
         aiProviders: updatedProviders,
         aiProviderName: currentName,
         aiBaseUrl: providersState[selectedProviderTab]?.baseUrl || data.aiBaseUrl,
@@ -656,9 +698,10 @@ export default function GeneralSettingsPage() {
       const docRef = doc({} as any, 'settings', 'general');
       await setDoc(docRef, payload, { merge: true });
       reset(payload);
+      router.refresh();
       toast({
         title: 'Settings Saved',
-        description: 'All store, SEO, permalink, captcha, and Custom AI provider settings have been saved to database.',
+        description: 'All store, SEO, permalink, captcha, maintenance, and Custom AI provider settings have been saved to database.',
       });
     } catch (error) {
       console.error("Error saving general settings:", error);
@@ -690,9 +733,16 @@ export default function GeneralSettingsPage() {
         {/* Header with White Background */}
         <div className="bg-white dark:bg-card border border-border/80 rounded-xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">General & SEO Settings</h1>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">General &amp; SEO Settings</h1>
+              {currentMaintenanceMode && (
+                <Badge className="bg-amber-500 hover:bg-amber-600 text-amber-950 font-semibold gap-1">
+                  <Wrench className="h-3 w-3" /> Maintenance Mode Active
+                </Badge>
+              )}
+            </div>
             <p className="text-sm text-muted-foreground mt-1">
-              Configure store identity, browser titles, SEO criteria, permalinks, captcha, and social authentication.
+              Configure store identity, maintenance mode, browser titles, SEO criteria, permalinks, captcha, and social authentication.
             </p>
           </div>
           <Button
@@ -1167,6 +1217,256 @@ export default function GeneralSettingsPage() {
                       </FormItem>
                     )}
                   />
+                </div>
+
+                <Separator />
+
+                {/* Maintenance Mode & Live Chat (Tawk.to) */}
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                {/* Maintenance Mode / Site Under Construction */}
+                <div className={cn(
+                  "space-y-4 p-5 rounded-lg border transition-colors",
+                  currentMaintenanceMode
+                    ? "border-amber-500/60 bg-amber-50/40 dark:bg-amber-950/20"
+                    : "bg-card"
+                )}>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <div className={cn(
+                        "h-9 w-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
+                        currentMaintenanceMode
+                          ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                          : "bg-muted text-muted-foreground"
+                      )}>
+                        <Wrench className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Label className="text-base font-semibold">Maintenance Mode (Under Construction)</Label>
+                          <Badge
+                            variant={currentMaintenanceMode ? "default" : "secondary"}
+                            className={currentMaintenanceMode ? "bg-amber-500 text-amber-950 hover:bg-amber-500" : ""}
+                          >
+                            {currentMaintenanceMode ? "Active — Storefront Hidden" : "Off — Storefront Live"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          When enabled, storefront visitors see a dedicated Maintenance / Under Construction page while <code className="font-mono">/admin</code> and <code className="font-mono">/sign-in</code> stay accessible. Click <strong>Save Changes</strong> above to apply.
+                        </p>
+                      </div>
+                    </div>
+                    <FormField
+                      control={form.control}
+                      name="maintenanceMode"
+                      render={({ field }) => (
+                        <FormItem className="flex items-center gap-2 space-y-0 shrink-0">
+                          <FormControl>
+                            <Switch
+                              checked={Boolean(field.value)}
+                              onCheckedChange={field.onChange}
+                              aria-label="Enable Maintenance Mode"
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-border/60">
+                    <FormField
+                      control={form.control}
+                      name="maintenanceTitle"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Maintenance Headline</FormLabel>
+                          <FormControl>
+                            <Input placeholder="Site Under Construction" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="maintenanceEstimatedTime"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Estimated Return Time / Note (optional)</FormLabel>
+                          <FormControl>
+                            <Input placeholder="e.g. Back online within 30 minutes" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="maintenanceMessage"
+                      render={({ field }) => (
+                        <FormItem className="md:col-span-2">
+                          <FormLabel>Visitor Message</FormLabel>
+                          <FormControl>
+                            <Textarea
+                              rows={3}
+                              placeholder="We are currently performing scheduled maintenance and upgrading our store. Please check back shortly!"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="maintenanceAllowAdminAccess"
+                      render={({ field }) => (
+                        <FormItem className="md:col-span-2 flex items-center justify-between rounded-lg border bg-background/80 p-3.5">
+                          <div className="space-y-0.5 pr-4">
+                            <FormLabel className="text-sm font-medium">Allow Logged-in Admins to View Storefront</FormLabel>
+                            <FormDescription className="text-xs">
+                              Admins and staff can browse the live store with a preview banner while visitors see the Under Construction page.
+                            </FormDescription>
+                          </div>
+                          <FormControl>
+                            <Switch
+                              checked={field.value !== false}
+                              onCheckedChange={field.onChange}
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                </div>
+
+                {/* Live Chat (Tawk.to) */}
+                <div
+                  id="live-chat"
+                  className={cn(
+                    "space-y-4 p-5 rounded-lg border transition-colors",
+                    currentTawkEnabled && parsedTawk
+                      ? "border-emerald-500/60 bg-emerald-50/40 dark:bg-emerald-950/20"
+                      : "bg-card"
+                  )}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <div
+                        className={cn(
+                          "h-9 w-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
+                          currentTawkEnabled && parsedTawk
+                            ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                            : "bg-muted text-muted-foreground"
+                        )}
+                      >
+                        <MessageSquare className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Label className="text-base font-semibold">Live Chat (Tawk.to)</Label>
+                          <Badge
+                            variant={currentTawkEnabled && parsedTawk ? "default" : "secondary"}
+                            className={currentTawkEnabled && parsedTawk ? "bg-emerald-600 text-white hover:bg-emerald-600" : ""}
+                          >
+                            {currentTawkEnabled && parsedTawk ? "Connected & Active" : "Disabled"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          Connect your Tawk.to chat URL to enable real-time support on the storefront. Click <strong>Save Changes</strong> above to apply.
+                        </p>
+                      </div>
+                    </div>
+                    <FormField
+                      control={form.control}
+                      name="tawkEnabled"
+                      render={({ field }) => (
+                        <FormItem className="flex items-center gap-2 space-y-0 shrink-0">
+                          <FormControl>
+                            <Switch
+                              checked={Boolean(field.value)}
+                              onCheckedChange={field.onChange}
+                              aria-label="Enable Tawk.to Live Chat"
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <div className="space-y-4 pt-2 border-t border-border/60">
+                    <FormField
+                      control={form.control}
+                      name="tawkChatUrl"
+                      render={({ field }) => (
+                        <FormItem>
+                          <div className="flex items-center justify-between gap-2">
+                            <FormLabel>Tawk.to Chat URL / Embed Link</FormLabel>
+                            <a
+                              href="https://dashboard.tawk.to"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            >
+                              Tawk.to Dashboard <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
+                          <FormControl>
+                            <Input
+                              placeholder="https://tawk.to/chat/PROPERTY_ID/WIDGET_ID"
+                              className="font-mono text-xs sm:text-sm"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormDescription className="text-xs">
+                            Paste your Direct Chat URL (<code className="font-mono">https://tawk.to/chat/.../...</code>), Embed URL (<code className="font-mono">https://embed.tawk.to/.../...</code>), or widget snippet.
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    {currentTawkChatUrl.trim().length > 0 && !parsedTawk && (
+                      <Alert variant="destructive">
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertTitle className="text-xs font-semibold">Unrecognized Tawk.to URL</AlertTitle>
+                        <AlertDescription className="text-xs">
+                          Expected a Tawk.to link with Property ID and Widget ID, e.g. <code className="font-mono">https://tawk.to/chat/64a1b2c3d4e5f67890123456/1h2i3j4k5</code>.
+                        </AlertDescription>
+                      </Alert>
+                    )}
+
+                    {parsedTawk && (
+                      <div className="rounded-lg border border-emerald-500/40 bg-background/80 p-3 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Valid Tawk.to Connection
+                          </span>
+                          <a
+                            href={parsedTawk.directChatUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                          >
+                            Test Chat <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <span className="text-muted-foreground">Property ID: </span>
+                            <code className="font-mono font-medium text-foreground break-all">{parsedTawk.propertyId}</code>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground">Widget ID: </span>
+                            <code className="font-mono font-medium text-foreground break-all">{parsedTawk.widgetId}</code>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
                 </div>
               </CardContent>
             </Card>

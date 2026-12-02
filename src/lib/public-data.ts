@@ -5,6 +5,7 @@ import { aggregate, findMany, findOne } from '@/lib/mongodb';
 import { sanitizeDocForResponse, rewriteR2Value } from '@/lib/data-api-policy';
 import { stripPublicProductSecrets } from '@/lib/security';
 import type { Brand, Category, Product, Review, Supplier, TopbarSettings } from '@/lib/placeholder-data';
+import { buildCategoryHierarchy, getCategoryId, getDescendantCategoryIds } from '@/lib/category-hierarchy';
 
 // Projection for product catalog grids (excludes heavy HTML descriptions, specs, and paid digital secrets)
 const PRODUCT_CARD_PROJECTION: Record<string, 0 | 1> = {
@@ -170,13 +171,8 @@ export const getCachedCategories = cache(
       try {
         const docs = await findMany('categories');
         const sanitized = docs.map((d) => rewriteR2Value(d) as Category);
-        sanitized.sort((a, b) => {
-          const orderA = a.order ?? 0;
-          const orderB = b.order ?? 0;
-          if (orderA !== orderB) return orderA - orderB;
-          return (a.name || '').localeCompare(b.name || '');
-        });
-        return toPlainJson(sanitized);
+        const orderedHierarchy = buildCategoryHierarchy(sanitized).map((node) => node.category);
+        return toPlainJson(orderedHierarchy);
       } catch {
         return [];
       }
@@ -253,12 +249,29 @@ export const getCachedCategoryPageData = cache(async (slug: string) => {
   const fetcher = unstable_cache(
     async () => {
       try {
-        const category = await findOne('categories', { permalink: slug } as any);
-        if (!category) return null;
-        const safeCategory = rewriteR2Value(category) as Category;
+        const allCategoryDocs = await findMany('categories');
+        const allCategories = allCategoryDocs.map((d) => rewriteR2Value(d) as Category);
+        const safeCategory = allCategories.find((c) => c.permalink === slug);
+        if (!safeCategory) return null;
+
+        const targetId = getCategoryId(safeCategory);
+        const targetIds = targetId
+          ? getDescendantCategoryIds(allCategories, targetId)
+          : new Set<string>();
+        const matchCategoryNames = Array.from(
+          new Set(
+            [
+              safeCategory.name,
+              ...allCategories
+                .filter((c) => targetIds.has(getCategoryId(c)))
+                .map((c) => c.name),
+            ].filter(Boolean)
+          )
+        );
+
         const products = await findMany(
           'products',
-          { categories: { $in: [safeCategory.name] } } as any,
+          { categories: { $in: matchCategoryNames } } as any,
           undefined,
           500,
           PRODUCT_LIST_PROJECTION
@@ -452,7 +465,10 @@ export function revalidatePublicCache(collection: string, docId?: string) {
         break;
       case 'settings':
         revalidateTag('public-settings');
-        if (docId === 'general') revalidateTag('settings-general');
+        if (docId === 'general') {
+          revalidateTag('settings-general');
+          revalidatePath('/', 'layout');
+        }
         if (docId === 'tracking') revalidateTag('settings-tracking');
         if (docId === 'topbar') revalidateTag('settings-topbar');
         break;

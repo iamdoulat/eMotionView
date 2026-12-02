@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -45,13 +45,23 @@ import {
   ArrowUpDown,
   Lock,
   Unlock,
-  X
+  X,
+  CornerDownRight,
+  ChevronRight,
+  ChevronDown,
+  FolderTree
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { collection, getDocs, addDoc, doc, setDoc, deleteDoc, docToJSON } from "@/lib/db";
 import { db } from "@/lib/db";
 import { uploadFile, getFileUrl } from "@/lib/r2";
 import { cn } from "@/lib/utils";
+import {
+  buildCategoryHierarchy,
+  filterCategoryHierarchy,
+  getCategoryId,
+  getDescendantCategoryIds,
+} from "@/lib/category-hierarchy";
 
 const categorySchema = z.object({
   id: z.string().optional(),
@@ -79,6 +89,7 @@ export default function CategoriesPage() {
   const [categoryToEdit, setCategoryToEdit] = useState<Category | null>(null);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [collapsedParentIds, setCollapsedParentIds] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState("general");
   const [isPermalinkManuallyEdited, setIsPermalinkManuallyEdited] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
@@ -287,7 +298,7 @@ export default function CategoriesPage() {
     }
   };
 
-  const handleOpenForm = (category?: Category) => {
+  const handleOpenForm = (category?: Category, defaultParentId?: string | null) => {
     setActiveTab("general");
     setIsDescriptionHtmlPreview(false);
     setIconFile(null);
@@ -296,7 +307,7 @@ export default function CategoriesPage() {
     if (category) {
       setCategoryToEdit(category);
       reset({
-        id: category.id,
+        id: getCategoryId(category),
         name: category.name || "",
         permalink: category.permalink || "",
         description: category.description || "",
@@ -321,7 +332,7 @@ export default function CategoriesPage() {
         description: "",
         image: "",
         banner: "",
-        parentId: "none",
+        parentId: defaultParentId || "none",
         isFeatured: false,
         showInMenu: true,
         order: 0,
@@ -388,7 +399,7 @@ export default function CategoriesPage() {
 
       // 3. Resolve parent category name
       const parentId = data.parentId === "none" || !data.parentId ? null : data.parentId;
-      const parentCategory = parentId ? categories.find((c) => c.id === parentId) : null;
+      const parentCategory = parentId ? categories.find((c) => getCategoryId(c) === parentId) : null;
       const parentName = parentCategory ? parentCategory.name : null;
 
       const categoryPayload = {
@@ -409,16 +420,43 @@ export default function CategoriesPage() {
 
       if (categoryToEdit) {
         // Update existing category
-        const targetId = categoryToEdit.id || (categoryToEdit as any)._id;
+        const targetId = getCategoryId(categoryToEdit);
         const docRef = doc(db, "categories", targetId);
         await setDoc(docRef, categoryPayload, { merge: true });
+
+        // Sync parentName on direct child sub-categories if renamed
+        if (categoryToEdit.name !== categoryPayload.name) {
+          const directChildren = categories.filter((c) => c.parentId && String(c.parentId) === targetId);
+          await Promise.all(
+            directChildren.map((child) =>
+              setDoc(
+                doc(db, "categories", getCategoryId(child)),
+                { parentName: categoryPayload.name },
+                { merge: true }
+              )
+            )
+          );
+        }
+
         await fetchCategories();
         toast({ title: "Success", description: "Category updated successfully." });
       } else {
         // Create new category
         await addDoc(collection(db, "categories"), categoryPayload);
+        if (parentId) {
+          setCollapsedParentIds((prev) => {
+            const next = new Set(prev);
+            next.delete(parentId);
+            return next;
+          });
+        }
         await fetchCategories();
-        toast({ title: "Success", description: "New category created successfully." });
+        toast({
+          title: "Success",
+          description: parentCategory
+            ? `Sub-category created under "${parentCategory.name}".`
+            : "New category created successfully.",
+        });
       }
       handleCloseForm();
     } catch (error) {
@@ -437,7 +475,19 @@ export default function CategoriesPage() {
   const handleDeleteCategory = async () => {
     if (!categoryToDelete) return;
     try {
-      const targetId = categoryToDelete.id || (categoryToDelete as any)._id;
+      const targetId = getCategoryId(categoryToDelete);
+      const directChildren = categories.filter((c) => c.parentId && String(c.parentId) === targetId);
+      if (directChildren.length > 0) {
+        await Promise.all(
+          directChildren.map((child) =>
+            setDoc(
+              doc(db, "categories", getCategoryId(child)),
+              { parentId: null, parentName: null },
+              { merge: true }
+            )
+          )
+        );
+      }
       await deleteDoc(doc(db, "categories", targetId));
       await fetchCategories();
       toast({ title: "Success", description: "Category deleted successfully." });
@@ -449,19 +499,48 @@ export default function CategoriesPage() {
     }
   };
 
-  // Filtered categories
-  const filteredCategories = categories.filter((cat) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      (cat.name && cat.name.toLowerCase().includes(q)) ||
-      (cat.permalink && cat.permalink.toLowerCase().includes(q)) ||
-      (cat.description && cat.description.toLowerCase().includes(q))
+  const toggleParentCollapse = (parentId: string) => {
+    setCollapsedParentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(parentId)) {
+        next.delete(parentId);
+      } else {
+        next.add(parentId);
+      }
+      return next;
+    });
+  };
+
+  // Hierarchical categories tree & search filtering
+  const categoryTree = useMemo(() => buildCategoryHierarchy(categories), [categories]);
+  const searchedHierarchy = useMemo(
+    () => filterCategoryHierarchy(categoryTree, searchQuery),
+    [categoryTree, searchQuery]
+  );
+
+  const visibleHierarchy = useMemo(() => {
+    if (searchQuery.trim()) return searchedHierarchy;
+    return searchedHierarchy.filter(
+      (node) => !node.parentChain.some((ancestor) => collapsedParentIds.has(getCategoryId(ancestor)))
     );
-  });
+  }, [searchedHierarchy, searchQuery, collapsedParentIds]);
+
+  const excludedParentIds = useMemo(() => {
+    if (!categoryToEdit) return new Set<string>();
+    return getDescendantCategoryIds(categories, getCategoryId(categoryToEdit));
+  }, [categories, categoryToEdit]);
+
+  const activeParentCategory = useMemo(() => {
+    if (!currentParentId || currentParentId === "none") return null;
+    return categories.find((c) => getCategoryId(c) === currentParentId) || null;
+  }, [categories, currentParentId]);
 
   const featuredCount = categories.filter((c) => c.isFeatured).length;
   const topLevelCount = categories.filter((c) => !c.parentId).length;
+  const subCategoryCount = categories.length - topLevelCount;
+  const deleteTargetChildrenCount = categoryToDelete
+    ? categories.filter((c) => c.parentId && String(c.parentId) === getCategoryId(categoryToDelete)).length
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -481,20 +560,41 @@ export default function CategoriesPage() {
             </div>
 
             <div className="flex flex-col sm:items-end gap-2 shrink-0 ml-auto self-start sm:self-center">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center flex-wrap gap-2">
                 <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-muted text-xs font-medium text-muted-foreground border">
-                  <span>Total:</span>
-                  <strong className="text-foreground">{categories.length}</strong>
+                  <span>Main:</span>
+                  <strong className="text-foreground">{topLevelCount}</strong>
+                </div>
+                <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary/10 text-primary text-xs font-medium border border-primary/20">
+                  <FolderTree className="h-3.5 w-3.5" />
+                  <span>Sub:</span>
+                  <strong>{subCategoryCount}</strong>
                 </div>
                 <div className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xs font-medium border border-amber-500/20">
                   <span>Featured:</span>
                   <strong>{featuredCount}</strong>
                 </div>
               </div>
-              <Button onClick={() => handleOpenForm()} className="shadow-xs font-semibold cursor-pointer">
-                <PlusCircle className="mr-2 h-4 w-4" />
-                Add Category
-              </Button>
+              <div className="flex items-center gap-2">
+                {topLevelCount > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const firstTopLevel = categoryTree.find((n) => n.depth === 0);
+                      handleOpenForm(undefined, firstTopLevel?.id || null);
+                    }}
+                    className="shadow-xs font-medium cursor-pointer"
+                  >
+                    <FolderPlus className="mr-2 h-4 w-4 text-primary" />
+                    Add Sub-Category
+                  </Button>
+                )}
+                <Button onClick={() => handleOpenForm()} className="shadow-xs font-semibold cursor-pointer">
+                  <PlusCircle className="mr-2 h-4 w-4" />
+                  Add Category
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -521,9 +621,9 @@ export default function CategoriesPage() {
                   <TableHead>Permalink / URL</TableHead>
                   <TableHead>Description</TableHead>
                   <TableHead className="text-center w-[120px]">Order</TableHead>
-                  <TableHead className="text-center w-[160px]">Visibility</TableHead>
-                  <TableHead className="text-right w-[80px]">
-                    <span className="sr-only">Actions</span>
+                  <TableHead className="text-center w-[140px]">Visibility</TableHead>
+                  <TableHead className="text-right w-[150px]">
+                    <span>Actions</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -537,14 +637,55 @@ export default function CategoriesPage() {
                       </div>
                     </TableCell>
                   </TableRow>
-                ) : filteredCategories.length > 0 ? (
-                  filteredCategories.map((category, catIdx) => {
-                    const rowKey = category.id || (category as any)._id || `category-${catIdx}`;
+                ) : visibleHierarchy.length > 0 ? (
+                  visibleHierarchy.map((node, catIdx) => {
+                    const { category, id: nodeId, depth, parentChain, childCount } = node;
+                    const rowKey = nodeId || `category-${catIdx}`;
+                    const isSubCategory = depth > 0;
+                    const isCollapsed = collapsedParentIds.has(nodeId);
+                    const immediateParent = parentChain[parentChain.length - 1];
+                    const parentLabel = immediateParent?.name || category.parentName;
+
                     return (
-                      <TableRow key={rowKey} className="hover:bg-muted/30 transition-colors">
+                      <TableRow
+                        key={rowKey}
+                        className={cn(
+                          "hover:bg-muted/30 transition-colors",
+                          isSubCategory && "bg-muted/[0.18]"
+                        )}
+                      >
                       <TableCell>
-                        <div className="flex items-center gap-3">
-                          <div className="relative h-10 w-10 rounded-full border bg-secondary/50 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+                        <div
+                          className="flex items-center gap-2.5"
+                          style={{ paddingLeft: depth > 0 ? `${Math.min(depth, 4) * 24}px` : undefined }}
+                        >
+                          {childCount > 0 && !searchQuery.trim() ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => toggleParentCollapse(nodeId)}
+                              aria-label={isCollapsed ? "Expand sub-categories" : "Collapse sub-categories"}
+                              className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+                            >
+                              {isCollapsed ? (
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          ) : isSubCategory ? (
+                            <CornerDownRight className="h-4 w-4 shrink-0 text-primary/70" />
+                          ) : (
+                            <span className="w-6 shrink-0" />
+                          )}
+
+                          <div
+                            className={cn(
+                              "relative rounded-full border bg-secondary/50 flex items-center justify-center overflow-hidden shrink-0 shadow-xs",
+                              isSubCategory ? "h-8 w-8" : "h-10 w-10"
+                            )}
+                          >
                             {category.image ? (
                               <Image
                                 src={category.image}
@@ -555,26 +696,35 @@ export default function CategoriesPage() {
                                 unoptimized
                               />
                             ) : (
-                              <Folder className="h-4 w-4 text-primary" />
+                              <Folder className={cn("text-primary", isSubCategory ? "h-3.5 w-3.5" : "h-4 w-4")} />
                             )}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-semibold text-sm text-foreground truncate flex items-center gap-1.5">
-                              <span>{category.name}</span>
+                            <div className="font-semibold text-sm text-foreground truncate flex items-center gap-1.5 flex-wrap">
+                              <span className={cn(isSubCategory && "font-medium")}>{category.name}</span>
+                              {!isSubCategory && childCount > 0 && (
+                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-medium">
+                                  {childCount} {childCount === 1 ? "Sub" : "Subs"}
+                                </Badge>
+                              )}
                               {category.isFeatured && (
                                 <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20 text-[10px] px-1.5 py-0">
                                   Featured
                                 </Badge>
                               )}
                             </div>
-                            <div className="text-xs text-muted-foreground truncate">
-                              {category.parentId && category.parentName ? (
-                                <span className="flex items-center gap-1 text-[11px]">
-                                  <span>Sub of:</span>
-                                  <span className="font-medium text-foreground">{category.parentName}</span>
+                            <div className="text-xs text-muted-foreground truncate mt-0.5">
+                              {isSubCategory ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] text-primary/80">
+                                  <span className="px-1.5 py-0 rounded bg-primary/10 font-medium">Sub-Category</span>
+                                  {parentLabel && (
+                                    <span>
+                                      under <strong className="font-medium text-foreground">{parentLabel}</strong>
+                                    </span>
+                                  )}
                                 </span>
                               ) : (
-                                <span className="text-[11px]">Top Level Category</span>
+                                <span className="text-[11px]">Main Category</span>
                               )}
                             </div>
                           </div>
@@ -617,30 +767,49 @@ export default function CategoriesPage() {
                       </TableCell>
 
                       <TableCell className="text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-40">
-                            <DropdownMenuLabel className="text-xs">Category Actions</DropdownMenuLabel>
-                            <DropdownMenuItem asChild>
-                              <Link href={`/category/${category.permalink}`} target="_blank" className="cursor-pointer">
-                                <Eye className="mr-2 h-4 w-4 text-muted-foreground" /> View Page
-                              </Link>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleOpenForm(category)} className="cursor-pointer">
-                              <Edit className="mr-2 h-4 w-4 text-amber-500" /> Edit Details
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive cursor-pointer"
-                              onClick={() => setCategoryToDelete(category)}
-                            >
-                              <Trash2 className="mr-2 h-4 w-4" /> Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleOpenForm(undefined, nodeId)}
+                            title={`Add sub-category under ${category.name}`}
+                            className="h-7 px-2 text-[11px] font-medium gap-1 cursor-pointer"
+                          >
+                            <FolderPlus className="h-3 w-3 text-primary" />
+                            <span>+ Sub</span>
+                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button aria-haspopup="true" size="icon" variant="ghost" className="h-8 w-8">
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-44">
+                              <DropdownMenuLabel className="text-xs">Category Actions</DropdownMenuLabel>
+                              <DropdownMenuItem
+                                onClick={() => handleOpenForm(undefined, nodeId)}
+                                className="cursor-pointer"
+                              >
+                                <FolderPlus className="mr-2 h-4 w-4 text-primary" /> Add Sub-Category
+                              </DropdownMenuItem>
+                              <DropdownMenuItem asChild>
+                                <Link href={`/category/${category.permalink}`} target="_blank" className="cursor-pointer">
+                                  <Eye className="mr-2 h-4 w-4 text-muted-foreground" /> View Page
+                                </Link>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleOpenForm(category)} className="cursor-pointer">
+                                <Edit className="mr-2 h-4 w-4 text-amber-500" /> Edit Details
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="text-destructive cursor-pointer"
+                                onClick={() => setCategoryToDelete(category)}
+                              >
+                                <Trash2 className="mr-2 h-4 w-4" /> Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -661,7 +830,7 @@ export default function CategoriesPage() {
 
         <CardFooter className="pt-2">
           <div className="text-xs text-muted-foreground">
-            Showing <strong>{filteredCategories.length}</strong> of <strong>{categories.length}</strong> categories.
+            Showing <strong>{visibleHierarchy.length}</strong> of <strong>{categories.length}</strong> categories ({topLevelCount} main, {subCategoryCount} sub-categories).
           </div>
         </CardFooter>
       </Card>
@@ -685,12 +854,18 @@ export default function CategoriesPage() {
                 </div>
                 <div>
                   <DialogTitle className="text-lg sm:text-xl font-bold tracking-tight">
-                    {categoryToEdit ? `Edit Category: ${categoryToEdit.name}` : "Add New Category"}
+                    {categoryToEdit
+                      ? `Edit Category: ${categoryToEdit.name}`
+                      : activeParentCategory
+                      ? `Add Sub-Category under ${activeParentCategory.name}`
+                      : "Add New Category"}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-muted-foreground mt-0.5">
                     {categoryToEdit
                       ? "Update category details, thumbnail icon, parent hierarchy, and SEO."
-                      : "Create a new product category, set URL slug, and upload thumbnail icon."}
+                      : activeParentCategory
+                      ? `This sub-category will be nested hierarchically under "${activeParentCategory.name}".`
+                      : "Create a new main category or choose a parent category to make it a sub-category."}
                   </DialogDescription>
                 </div>
               </div>
@@ -839,13 +1014,16 @@ export default function CategoriesPage() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">
-                          <span className="font-semibold text-primary">None (Top Level Category)</span>
+                          <span className="font-semibold text-primary">None (Main / Top Level Category)</span>
                         </SelectItem>
-                        {categories
-                          .filter((c) => !categoryToEdit || c.id !== categoryToEdit.id)
-                          .map((cat) => (
-                            <SelectItem key={cat.id} value={cat.id}>
-                              {cat.name}
+                        {categoryTree
+                          .filter((node) => !excludedParentIds.has(node.id))
+                          .map((node) => (
+                            <SelectItem key={node.id} value={node.id}>
+                              <span className={cn(node.depth === 0 ? "font-medium" : "text-muted-foreground")}>
+                                {node.depth > 0 ? `${"— ".repeat(node.depth)}↳ ` : ""}
+                                {node.category.name}
+                              </span>
                             </SelectItem>
                           ))}
                       </SelectContent>
@@ -1375,6 +1553,13 @@ export default function CategoriesPage() {
             <AlertDialogDescription>
               This action cannot be undone. This will permanently delete the category &quot;
               {categoryToDelete?.name}&quot; from the catalog.
+              {deleteTargetChildrenCount > 0 && (
+                <span className="block mt-2 font-medium text-amber-600 dark:text-amber-400">
+                  Note: {deleteTargetChildrenCount}{" "}
+                  {deleteTargetChildrenCount === 1 ? "sub-category" : "sub-categories"} under this
+                  category will become Main Categories.
+                </span>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -16,6 +16,7 @@ import {
 import { cn } from '@/lib/utils';
 import { HomepageCarousel } from '@/components/homepage-carousel';
 import { HeroAllCategoriesButton } from '@/components/hero-all-categories-button';
+import { buildCategoryMenuTree, getCategoryId, getDescendantCategoryIds } from '@/lib/category-hierarchy';
 import { ExploreCategoriesCarousel } from '@/components/explore-categories-carousel';
 import { HomeFeaturesBar } from '@/components/home-features-bar';
 import { HomeAboutSection } from '@/components/home-about-section';
@@ -68,14 +69,7 @@ export default async function HomePage() {
         { id: "pm-5", href: "/track-order", label: "Support" },
       ];
 
-  const heroCategoryItems = (allCategories || [])
-    .filter((c) => c.showInMenu !== false)
-    .slice(0, 50)
-    .map((c) => ({
-      id: String(c.id),
-      name: c.name,
-      permalink: c.permalink || '',
-    }));
+  const heroCategoryItems = buildCategoryMenuTree(allCategories || []).slice(0, 50);
 
   const primaryMenuLinks = primaryMenu.map((link: any) => (
     <Link
@@ -106,7 +100,19 @@ export default async function HomePage() {
             .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
     }
     if (!categoryName) return [];
-    return allProducts.filter(p => Array.isArray(p.categories) && p.categories.includes(categoryName));
+    const matchedCat = (allCategories || []).find(c => c.name === categoryName);
+    const matchNames = new Set<string>([categoryName]);
+    if (matchedCat) {
+      const descendantIds = getDescendantCategoryIds(allCategories || [], getCategoryId(matchedCat));
+      for (const c of allCategories || []) {
+        if (descendantIds.has(getCategoryId(c)) && c.name) {
+          matchNames.add(c.name);
+        }
+      }
+    }
+    return allProducts.filter(
+      p => Array.isArray(p.categories) && p.categories.some(c => matchNames.has(c))
+    );
   }
 
   return (

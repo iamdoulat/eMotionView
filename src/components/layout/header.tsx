@@ -26,19 +26,21 @@ import { currencies, currencyFlags, currencyNames } from "@/lib/currency"
 import { doc, getDoc } from "@/lib/db"
 import { defaultTopbarSettings, type TopbarSettings, type TopbarAnnouncementItem } from "@/lib/placeholder-data"
 import { LiveSearch } from "./live-search"
+import { CategoryMegaDropdown } from "@/components/category-mega-panel"
+import { buildCategoryMenuTree, type CategoryMenuItem } from "@/lib/category-hierarchy"
 
-const categoryLinks = [
-  { name: 'Smart Watches', href: '/products?category=Wearables' },
-  { name: 'Smart Phones', href: '/products?category=Smartphones' },
-  { name: 'Headphones', href: '/products?category=Audio' },
-  { name: 'Smart TV & Accessories', href: '/products?category=Smart+Home' },
-  { name: 'Computer & Accessories', href: '/products?category=Laptops' },
-  { name: 'Wireless Speakers', href: '/products?category=Audio' },
-  { name: 'Security Cameras', href: '/products?category=Smart+Home' },
-  { name: 'Smart Home Appliances', href: '/products?category=Smart+Home' },
-  { name: 'Charger & Cables', href: '/products?category=Accessories' },
-  { name: 'Powerbanks', href: '/products?category=Accessories' },
-  { name: 'Network Components', href: '/products?category=Accessories' },
+const categoryLinks: CategoryMenuItem[] = [
+  { id: 'smart-watches', name: 'Smart Watches', permalink: 'smart-watches', href: '/products?category=Wearables', children: [] },
+  { id: 'smart-phones', name: 'Smart Phones', permalink: 'smart-phones', href: '/products?category=Smartphones', children: [] },
+  { id: 'headphones', name: 'Headphones', permalink: 'headphones', href: '/products?category=Audio', children: [] },
+  { id: 'smart-tv', name: 'Smart TV & Accessories', permalink: 'smart-tv', href: '/products?category=Smart+Home', children: [] },
+  { id: 'computer', name: 'Computer & Accessories', permalink: 'computer', href: '/products?category=Laptops', children: [] },
+  { id: 'speakers', name: 'Wireless Speakers', permalink: 'speakers', href: '/products?category=Audio', children: [] },
+  { id: 'cameras', name: 'Security Cameras', permalink: 'cameras', href: '/products?category=Smart+Home', children: [] },
+  { id: 'appliances', name: 'Smart Home Appliances', permalink: 'appliances', href: '/products?category=Smart+Home', children: [] },
+  { id: 'charger', name: 'Charger & Cables', permalink: 'charger', href: '/products?category=Accessories', children: [] },
+  { id: 'powerbanks', name: 'Powerbanks', permalink: 'powerbanks', href: '/products?category=Accessories', children: [] },
+  { id: 'network', name: 'Network Components', permalink: 'network', href: '/products?category=Accessories', children: [] },
 ]
 
 function TopbarAnnouncements({
@@ -112,7 +114,7 @@ interface HeaderProps {
   logoUrl?: string;
   companyName?: string;
   initialTopbarSettings?: Partial<TopbarSettings> | null;
-  initialCategories?: { name: string; href: string }[];
+  initialCategories?: CategoryMenuItem[];
 }
 
 export function Header({
@@ -141,9 +143,10 @@ export function Header({
   // Header state
   const searchWrapperRef = useRef<HTMLElement>(null);
 
-  const [categories, setCategories] = useState<{ name: string; href: string }[]>(() =>
+  const [categories, setCategories] = useState<CategoryMenuItem[]>(() =>
     initialCategories && initialCategories.length > 0 ? initialCategories : categoryLinks
   );
+  const [expandedMobileCatId, setExpandedMobileCatId] = useState<string | null>(null);
 
   useEffect(() => {
     // Skip redundant client fetches when SSR layout already injected hydrated categories/topbar settings
@@ -152,15 +155,9 @@ export function Header({
         .then(res => res.ok ? res.json() : [])
         .then((data: any[]) => {
           if (Array.isArray(data) && data.length > 0) {
-            const dynamicLinks = data
-              .filter((c: any) => c.showInMenu !== false)
-              .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
-              .map((c: any) => ({
-                name: c.name,
-                href: `/category/${c.permalink}`,
-              }));
-            if (dynamicLinks.length > 0) {
-              setCategories(dynamicLinks);
+            const dynamicTree = buildCategoryMenuTree(data);
+            if (dynamicTree.length > 0) {
+              setCategories(dynamicTree);
             }
           }
         })
@@ -571,29 +568,63 @@ export function Header({
                       All Categories
                     </h3>
                     <div className="space-y-0.5">
-                      {categories.map(link => (
-                        <SheetClose asChild key={link.name}>
-                          <Link
-                            href={link.href}
-                            className="relative flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium text-foreground hover:text-primary transition-colors overflow-hidden group"
-                          >
-                            {/* Gradient background: primary/70 on left → transparent on right */}
-                            <span
-                              aria-hidden="true"
-                              className="absolute inset-0 rounded-md opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                              style={{ background: 'linear-gradient(to right, hsl(var(--primary)/0.12) 0%, transparent 100%)' }}
-                            />
-                            {/* Always-visible subtle left accent */}
-                            <span
-                              aria-hidden="true"
-                              className="absolute inset-0 rounded-md"
-                              style={{ background: 'linear-gradient(to right, hsl(var(--primary)/0.07) 0%, transparent 70%)' }}
-                            />
-                            <span className="relative truncate">{link.name}</span>
-                            <ChevronRight className="relative h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                          </Link>
-                        </SheetClose>
-                      ))}
+                      {categories.map((link) => {
+                        const hasChildren = link.children && link.children.length > 0;
+                        const isExpanded = expandedMobileCatId === link.id;
+                        return (
+                          <div key={link.id || link.name} className="space-y-0.5">
+                            <div className="flex items-center gap-1">
+                              <SheetClose asChild>
+                                <Link
+                                  href={link.href}
+                                  className="relative flex-1 min-w-0 flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium text-foreground hover:text-primary transition-colors overflow-hidden group"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute inset-0 rounded-md opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                                    style={{ background: 'linear-gradient(to right, hsl(var(--primary)/0.12) 0%, transparent 100%)' }}
+                                  />
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute inset-0 rounded-md"
+                                    style={{ background: 'linear-gradient(to right, hsl(var(--primary)/0.07) 0%, transparent 70%)' }}
+                                  />
+                                  <span className="relative truncate">{link.name}</span>
+                                </Link>
+                              </SheetClose>
+                              {hasChildren && (
+                                <button
+                                  type="button"
+                                  aria-expanded={isExpanded}
+                                  aria-label={`Toggle ${link.name} sub-categories`}
+                                  onClick={() => setExpandedMobileCatId(isExpanded ? null : link.id)}
+                                  className="h-8 w-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors shrink-0"
+                                >
+                                  <ChevronDown className={cn("h-4 w-4 transition-transform duration-150", isExpanded && "rotate-180")} />
+                                </button>
+                              )}
+                            </div>
+
+                            {hasChildren && isExpanded && (
+                              <div className="ml-3 pl-2.5 border-l border-primary/20 space-y-0.5 py-0.5">
+                                {link.children.map((sub) => (
+                                  <SheetClose asChild key={sub.id}>
+                                    <Link
+                                      href={sub.href}
+                                      className="flex items-center justify-between rounded-md px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-primary hover:bg-primary/8 transition-colors"
+                                    >
+                                      <span className="truncate">{sub.name}</span>
+                                      {sub.children.length > 0 && (
+                                        <ChevronRight className="h-3 w-3 opacity-60 shrink-0" />
+                                      )}
+                                    </Link>
+                                  </SheetClose>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </ScrollArea>
@@ -637,29 +668,13 @@ export function Header({
                   : "opacity-0 max-w-0 ml-0 pointer-events-none overflow-hidden"
               )}
             >
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button className="group gap-1.5 font-semibold bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 text-white shadow-xs shrink-0 whitespace-nowrap transition-all duration-200 active:scale-[0.98]">
-                    <LayoutGrid className="h-4 w-4 shrink-0" />
-                    <span>All Categories</span>
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  sideOffset={8}
-                  className="w-64 max-h-96 overflow-y-auto rounded-xl border border-border/80 bg-card/95 backdrop-blur-md p-1.5 shadow-xl duration-200"
-                >
-                  {categories.map((link) => (
-                    <DropdownMenuItem key={link.name} asChild className="rounded-lg px-3 py-2 text-sm font-medium cursor-pointer transition-colors focus:bg-primary/10 focus:text-primary">
-                      <Link href={link.href} className="flex items-center justify-between w-full">
-                        <span className="truncate">{link.name}</span>
-                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <CategoryMegaDropdown
+                categories={categories}
+                accent="purple"
+                headerLabel="Browse All Categories"
+                headerBgClassName="bg-purple-700 text-white"
+                buttonClassName="h-9 px-3.5 text-sm bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 active:scale-[0.98]"
+              />
             </div>
           </div>
 

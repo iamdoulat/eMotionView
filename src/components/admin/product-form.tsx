@@ -9,6 +9,7 @@ import type { Product, Category, Brand, Supplier } from "@/lib/placeholder-data"
 import { cn } from "@/lib/utils";
 import { uploadFile, getFileUrl, deleteFile } from "@/lib/r2";
 import { formatVideoEmbedUrl } from "@/lib/video-utils";
+import { buildCategoryHierarchy } from "@/lib/category-hierarchy";
 
 // UI Components
 import { Input } from "@/components/ui/input";
@@ -63,6 +64,7 @@ import {
   DollarSign,
   Globe,
   ClipboardCopy,
+  CornerDownRight,
   Video,
   Play
 } from "lucide-react";
@@ -148,6 +150,9 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
             name: c.name,
             description: c.description,
             permalink: c.permalink,
+            parentId: c.parentId ?? null,
+            parentName: c.parentName ?? null,
+            order: typeof c.order === "number" ? c.order : 0,
           }))
         );
         setDbBrands(
@@ -267,6 +272,18 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
   const manageStock = watch("manageStock");
   const stockQuantity = watch("stock");
   const selectedCategories = watch("categories") || [];
+  const hierarchicalCategories = useMemo(() => buildCategoryHierarchy(dbCategories), [dbCategories]);
+  const categoryDisplayPathMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const node of hierarchicalCategories) {
+      const fullPath =
+        node.parentChain.length > 0
+          ? `${node.parentChain.map((p) => p.name).join(" › ")} › ${node.category.name}`
+          : node.category.name;
+      map.set(node.category.name, fullPath);
+    }
+    return map;
+  }, [hierarchicalCategories]);
   const videoUrlValue = watch("videoUrl");
   const videoPreviewEmbedUrl = useMemo(() => formatVideoEmbedUrl(videoUrlValue), [videoUrlValue]);
 
@@ -1000,18 +1017,21 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
                             </Button>
                           </FormControl>
                         </PopoverTrigger>
-                        <PopoverContent className="w-64 p-0" align="start">
+                        <PopoverContent className="w-72 sm:w-80 p-0" align="start">
                           <Command>
-                            <CommandInput placeholder="Search categories..." />
-                            <CommandList>
+                            <CommandInput placeholder="Search categories & sub-categories..." />
+                            <CommandList className="max-h-72">
                               <CommandEmpty>No category found.</CommandEmpty>
                               <CommandGroup>
-                                {dbCategories.map((category) => {
+                                {hierarchicalCategories.map((node) => {
+                                  const { category, id: nodeId, depth, parentChain } = node;
                                   const isChecked = (field.value || []).includes(category.name);
+                                  const parentNames = parentChain.map((p) => p.name).join(" › ");
+                                  const searchValue = `${parentNames} ${category.name}`.trim();
                                   return (
                                     <CommandItem
-                                      key={category.id}
-                                      value={category.name}
+                                      key={nodeId}
+                                      value={searchValue}
                                       onSelect={() => {
                                         const current = field.value || [];
                                         const updated = isChecked
@@ -1019,12 +1039,30 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
                                           : [...current, category.name];
                                         field.onChange(updated);
                                       }}
-                                      className="cursor-pointer flex items-center justify-between"
+                                      style={{
+                                        paddingLeft: depth > 0 ? `${8 + Math.min(depth, 4) * 16}px` : undefined,
+                                      }}
+                                      className="cursor-pointer flex items-center justify-between gap-2"
                                     >
-                                      <div className="flex items-center gap-2 pointer-events-none">
+                                      <div className="flex items-center gap-2 min-w-0 pointer-events-none">
+                                        {depth > 0 && (
+                                          <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-primary/70" />
+                                        )}
                                         <Checkbox checked={isChecked} />
-                                        <span>{category.name}</span>
+                                        <span
+                                          className={cn(
+                                            "truncate",
+                                            depth === 0 ? "font-medium" : "text-foreground/90"
+                                          )}
+                                        >
+                                          {category.name}
+                                        </span>
                                       </div>
+                                      {depth > 0 && (
+                                        <span className="text-[10px] text-muted-foreground shrink-0">
+                                          Sub
+                                        </span>
+                                      )}
                                     </CommandItem>
                                   );
                                 })}
@@ -1049,7 +1087,7 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
                       variant="secondary"
                       className="gap-1 pl-2.5 pr-1.5 py-0.5 text-xs font-medium bg-background border"
                     >
-                      {catName}
+                      {categoryDisplayPathMap.get(catName) || catName}
                       <button
                         type="button"
                         onClick={() => {
