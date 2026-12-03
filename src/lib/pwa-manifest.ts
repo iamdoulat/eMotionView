@@ -72,6 +72,8 @@ export async function buildPwaManifest() {
         },
       ];
 
+  const isDarkDefault = settings?.defaultTheme === 'dark';
+
   return {
     name,
     short_name: shortName,
@@ -80,8 +82,8 @@ export async function buildPwaManifest() {
     scope: '/',
     display: 'standalone',
     orientation: 'portrait',
-    background_color: '#ffffff',
-    theme_color: '#7E22CE',
+    background_color: isDarkDefault ? '#000000' : '#ffffff',
+    theme_color: isDarkDefault ? '#000000' : '#ffffff',
     icons,
   };
 }

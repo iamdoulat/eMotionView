@@ -563,10 +563,16 @@ export function Header({
                 </div>
 
                 <ScrollArea className="flex-1 min-h-0">
-                  <div className="px-2 py-2">
-                    <h3 className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      All Categories
-                    </h3>
+                  <div className="px-2 py-2.5">
+                    <div className="flex items-center justify-between px-2.5 pb-2 mb-1.5 border-b border-border/70">
+                      <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-foreground">
+                        <LayoutGrid className="h-3.5 w-3.5 text-primary shrink-0" />
+                        <span>All Categories</span>
+                      </h3>
+                      <span className="text-[11px] font-semibold text-muted-foreground">
+                        {categories.length}
+                      </span>
+                    </div>
                     <div className="space-y-0.5">
                       {categories.map((link) => {
                         const hasChildren = link.children && link.children.length > 0;
@@ -630,7 +636,7 @@ export function Header({
                 </ScrollArea>
 
                 <div className="shrink-0 border-t bg-secondary/40 px-3 py-2.5">
-                  <h3 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <h3 className="px-1 pb-1.5 text-xs font-bold uppercase tracking-wider text-foreground">
                     Account
                   </h3>
                   <ClientOnly>
@@ -643,15 +649,17 @@ export function Header({
             {/* Desktop Logo */}
             <Link href="/" className="hidden items-center gap-2 md:flex shrink-0 dark:bg-white/95 dark:px-2.5 dark:py-1 dark:rounded-lg transition-colors">
               {displayLogo ? (
-                <Image
-                  src={displayLogo}
-                  alt={`${companyName} Logo`}
-                  width={145}
-                  height={38}
-                  priority
-                  className="h-auto w-[130px] md:w-[145px] object-contain"
-                  data-ai-hint="logo globe"
-                />
+                <div className="relative h-9 md:h-10 w-[130px] md:w-[145px]">
+                  <Image
+                    src={displayLogo}
+                    alt={`${companyName} Logo`}
+                    fill
+                    sizes="(max-width: 768px) 130px, 145px"
+                    priority
+                    className="object-contain object-left"
+                    data-ai-hint="logo globe"
+                  />
+                </div>
               ) : (
                 <span className="font-bold font-headline text-xl md:text-2xl text-foreground">
                   {companyName}

@@ -102,16 +102,17 @@ export async function Footer() {
         <div className="footer-inner container mx-auto px-4 pt-12 md:pt-14 pb-[104px] md:pb-6">
 
           {/* Main 4-Column Footer Grid matching target design */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 mb-10">
+          <div className="grid grid-cols-2 lg:grid-cols-12 gap-x-4 gap-y-8 sm:gap-8 lg:gap-10 mb-10">
 
             {/* Column 1: Store Bio, Apps, Social Icons with round border, and Member Of */}
-            <div className="space-y-4 lg:col-span-4">
+            <div className="space-y-4 col-span-2 md:col-span-1 lg:col-span-4">
               <Link href="/" className="flex items-center gap-2 mb-4 group">
                 <Image
                   src={footerSettings.logo || defaultFooterSettings.logo}
                   alt={`${storeName} Logo`}
                   width={40}
                   height={40}
+                  style={{ width: 'auto', height: '40px' }}
                   className="bg-white rounded-md p-1 shrink-0 object-contain"
                   data-ai-hint="logo globe white"
                 />
@@ -129,13 +130,31 @@ export async function Footer() {
               {(footerSettings.appStore?.enabled !== false || footerSettings.googlePlay?.enabled !== false) && (
                 <div className="flex flex-wrap gap-3 pt-2">
                   {footerSettings.appStore?.enabled !== false && footerSettings.appStore?.image && (
-                    <Link href={footerSettings.appStore.link || '#'} target="_blank" rel="noopener noreferrer">
-                      <Image src={footerSettings.appStore.image || defaultFooterSettings.appStore.image} alt="Download on the App Store" width={135} height={40} data-ai-hint="app store badge" />
+                    <Link href={footerSettings.appStore.link || '#'} target="_blank" rel="noopener noreferrer" className="inline-block">
+                      <div className="relative h-10 w-[135px]">
+                        <Image
+                          src={footerSettings.appStore.image || defaultFooterSettings.appStore.image}
+                          alt="Download on the App Store"
+                          fill
+                          sizes="135px"
+                          className="object-contain object-left"
+                          data-ai-hint="app store badge"
+                        />
+                      </div>
                     </Link>
                   )}
                   {footerSettings.googlePlay?.enabled !== false && footerSettings.googlePlay?.image && (
-                    <Link href={footerSettings.googlePlay.link || '#'} target="_blank" rel="noopener noreferrer">
-                      <Image src={footerSettings.googlePlay.image || defaultFooterSettings.googlePlay.image} alt="Get it on Google Play" width={135} height={40} data-ai-hint="google play badge" />
+                    <Link href={footerSettings.googlePlay.link || '#'} target="_blank" rel="noopener noreferrer" className="inline-block">
+                      <div className="relative h-10 w-[135px]">
+                        <Image
+                          src={footerSettings.googlePlay.image || defaultFooterSettings.googlePlay.image}
+                          alt="Get it on Google Play"
+                          fill
+                          sizes="135px"
+                          className="object-contain object-left"
+                          data-ai-hint="google play badge"
+                        />
+                      </div>
                     </Link>
                   )}
                 </div>
@@ -258,7 +277,7 @@ export async function Footer() {
             </div>
 
             {/* Column 2: COMPANY */}
-            <div className="space-y-4 lg:col-span-2">
+            <div className="space-y-4 col-span-1 lg:col-span-2">
               <h4 className="font-headline font-bold text-sm tracking-wider uppercase text-amber-500">
                 COMPANY
               </h4>
@@ -274,7 +293,7 @@ export async function Footer() {
             </div>
 
             {/* Column 3: SUPPORT */}
-            <div className="space-y-4 lg:col-span-2">
+            <div className="space-y-4 col-span-1 lg:col-span-2">
               <h4 className="font-headline font-bold text-sm tracking-wider uppercase text-amber-500">
                 SUPPORT
               </h4>
@@ -290,7 +309,7 @@ export async function Footer() {
             </div>
 
             {/* Column 4: REACH US with amber/orange icons */}
-            <div className="space-y-4 lg:col-span-4">
+            <div className="space-y-4 col-span-2 md:col-span-1 lg:col-span-4">
               <h4 className="font-headline font-bold text-sm tracking-wider uppercase text-amber-500">
                 REACH US
               </h4>

@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  THEME_CHANGE_EVENT,
+  THEME_STORAGE_KEY,
+  applyAppTheme,
+  syncMobileStatusBarMeta,
+  type AppTheme,
+} from "@/lib/theme-client";
 
-const THEME_STORAGE_KEY = "theme";
-const THEME_EVENT = "theme-change";
-
-type Theme = "light" | "dark";
-
-function readInitialTheme(): Theme {
+function readInitialTheme(): AppTheme {
   if (typeof document === "undefined") return "light";
   if (document.documentElement.classList.contains("dark")) return "dark";
   try {
@@ -24,47 +27,63 @@ function readInitialTheme(): Theme {
   }
 }
 
-function applyTheme(theme: Theme) {
-  document.documentElement.classList.toggle("dark", theme === "dark");
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {}
-  window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: theme }));
-}
-
 export function ThemeToggle({ className }: { className?: string }) {
+  const router = useRouter();
   const [mounted, setMounted] = useState(false);
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState<AppTheme>("light");
 
   useEffect(() => {
     setMounted(true);
-    setTheme(readInitialTheme());
+    const initial = readInitialTheme();
+    setTheme(initial);
+    syncMobileStatusBarMeta(initial === "dark");
 
     const handleThemeEvent = (e: Event) => {
-      const next = (e as CustomEvent<Theme>).detail;
-      if (next === "light" || next === "dark") setTheme(next);
+      const next = (e as CustomEvent<AppTheme>).detail;
+      if (next === "light" || next === "dark") {
+        setTheme(next);
+        syncMobileStatusBarMeta(next === "dark");
+      }
     };
+
     const handleStorage = (e: StorageEvent) => {
       if (e.key === THEME_STORAGE_KEY && (e.newValue === "light" || e.newValue === "dark")) {
-        document.documentElement.classList.toggle("dark", e.newValue === "dark");
+        applyAppTheme(e.newValue, { persist: false, clearCache: false });
         setTheme(e.newValue);
       }
     };
 
-    window.addEventListener(THEME_EVENT, handleThemeEvent);
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleMediaChange = (e: MediaQueryListEvent) => {
+      try {
+        const stored = localStorage.getItem(THEME_STORAGE_KEY);
+        const siteDefault = document.documentElement.dataset.defaultTheme;
+        if (!stored && (!siteDefault || siteDefault === "system")) {
+          const next: AppTheme = e.matches ? "dark" : "light";
+          applyAppTheme(next, { persist: false, clearCache: false });
+          setTheme(next);
+        }
+      } catch {}
+    };
+
+    window.addEventListener(THEME_CHANGE_EVENT, handleThemeEvent);
     window.addEventListener("storage", handleStorage);
+    mediaQuery.addEventListener("change", handleMediaChange);
+
     return () => {
-      window.removeEventListener(THEME_EVENT, handleThemeEvent);
+      window.removeEventListener(THEME_CHANGE_EVENT, handleThemeEvent);
       window.removeEventListener("storage", handleStorage);
+      mediaQuery.removeEventListener("change", handleMediaChange);
     };
   }, []);
 
   const isDark = theme === "dark";
 
   const handleToggle = () => {
-    const next: Theme = isDark ? "light" : "dark";
+    const next: AppTheme = isDark ? "light" : "dark";
     setTheme(next);
-    applyTheme(next);
+    applyAppTheme(next, { persist: true, clearCache: true });
+    router.refresh();
   };
 
   if (!mounted) {

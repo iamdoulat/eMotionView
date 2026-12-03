@@ -57,6 +57,7 @@ import {
 import { doc, getDoc, setDoc } from '@/lib/db';
 import { uploadFile, getFileUrl } from '@/lib/r2';
 import { useToast } from '@/hooks/use-toast';
+import { applyAppTheme } from '@/lib/theme-client';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from '@/components/ui/form';
 
 const generalSettingsSchema = z.object({
@@ -329,10 +330,7 @@ export default function GeneralSettingsPage() {
             payload.defaultTheme === 'dark' ||
             (payload.defaultTheme === 'system' &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.classList.toggle('dark', resolvedIsDark);
-          window.dispatchEvent(
-            new CustomEvent('theme-change', { detail: resolvedIsDark ? 'dark' : 'light' })
-          );
+          applyAppTheme(resolvedIsDark ? 'dark' : 'light', { persist: false, clearCache: true });
         }
       }
 
