@@ -14,11 +14,11 @@ import { Input } from "@/components/ui/input";
 import {
   ArrowRight,
   Download,
-  Loader2,
   Package,
   Search,
   ShoppingBag,
 } from "lucide-react";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { cn } from "@/lib/utils";
 
 const STATUS_FILTERS: Array<"All" | Order["status"]> = [
@@ -179,8 +179,8 @@ export default function OrdersPage() {
 
         <CardContent className="p-0 sm:p-2">
           {isLoading ? (
-            <div className="py-12 flex justify-center">
-              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            <div className="py-14 flex justify-center">
+              <LoadingSpinner size="md" label="Loading your orders..." />
             </div>
           ) : filteredOrders.length > 0 ? (
             <>

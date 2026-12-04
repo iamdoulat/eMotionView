@@ -101,9 +101,9 @@ function NavigationLoaderInner() {
       {/* Sleek Top Indeterminate Progress Bar */}
       <div
         aria-hidden="true"
-        className="fixed top-0 left-0 right-0 z-[100] h-[3px] bg-primary/15 overflow-hidden pointer-events-none"
+        className="fixed top-0 left-0 right-0 z-[100] h-[3.5px] bg-primary/15 overflow-hidden pointer-events-none"
       >
-        <div className="h-full w-1/2 bg-gradient-to-r from-primary via-blue-500 to-primary rounded-full animate-nav-progress shadow-[0_0_8px_hsl(var(--primary)/0.6)]" />
+        <div className="h-full w-1/2 bg-gradient-to-r from-[#7E22CE] via-[#ff00ff] to-indigo-500 rounded-full animate-nav-progress shadow-[0_0_10px_hsl(var(--primary)/0.7)]" />
       </div>
 
       {/* Floating Glassmorphic Spinner Pill during delayed transitions */}
@@ -112,9 +112,9 @@ function NavigationLoaderInner() {
           aria-live="polite"
           className="fixed top-24 left-1/2 -translate-x-1/2 z-[95] pointer-events-none animate-in fade-in zoom-in-95 duration-150"
         >
-          <div className="flex items-center gap-2.5 rounded-full border border-border/80 bg-background/90 backdrop-blur-md px-4 py-2 shadow-lg shadow-black/10 dark:shadow-black/40">
+          <div className="flex items-center gap-3 rounded-full border border-primary/25 bg-card/95 backdrop-blur-md px-4 py-2 shadow-xl shadow-primary/10 dark:shadow-black/50">
             <LoadingSpinner size="sm" />
-            <span className="text-xs font-semibold text-foreground tracking-tight">
+            <span className="text-xs font-bold text-foreground tracking-tight">
               Loading page...
             </span>
           </div>

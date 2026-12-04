@@ -2,7 +2,8 @@
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
-import { Heart, ShoppingCart, X, Loader2 } from 'lucide-react';
+import { Heart, ShoppingCart, X } from 'lucide-react';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { Product } from '@/lib/placeholder-data';
@@ -27,7 +28,7 @@ export function WishlistView({ inAccountShell = false }: WishlistViewProps) {
   if (!isInitialized || isLoading) {
     return (
       <div className="flex justify-center items-center min-h-[260px] py-10">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <LoadingSpinner size="lg" label="Loading your wishlist..." />
       </div>
     );
   }

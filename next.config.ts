@@ -22,13 +22,13 @@ const isProd = process.env.NODE_ENV === 'production';
 
 const cspDirectives = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://connect.facebook.net https://analytics.tiktok.com https://apis.google.com https://accounts.google.com https://*.firebaseapp.com https://embed.tawk.to https://*.tawk.to https://cdn.jsdelivr.net`,
+  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://connect.facebook.net https://analytics.tiktok.com https://apis.google.com https://accounts.google.com https://www.google.com https://www.gstatic.com https://challenges.cloudflare.com https://*.firebaseapp.com https://embed.tawk.to https://*.tawk.to https://cdn.jsdelivr.net`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://embed.tawk.to https://*.tawk.to",
   "font-src 'self' data: https://fonts.gstatic.com https://embed.tawk.to https://*.tawk.to",
   "img-src 'self' data: blob: https:",
   "media-src 'self' https://embed.tawk.to https://*.tawk.to",
   "connect-src 'self' https: wss:",
-  "frame-src 'self' https://www.google.com https://maps.google.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.googletagmanager.com https://td.doubleclick.net https://*.firebaseapp.com https://accounts.google.com https://embed.tawk.to https://*.tawk.to https://tawk.to",
+  "frame-src 'self' https://www.google.com https://recaptcha.google.com https://challenges.cloudflare.com https://maps.google.com https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.googletagmanager.com https://td.doubleclick.net https://*.firebaseapp.com https://accounts.google.com https://embed.tawk.to https://*.tawk.to https://tawk.to",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",

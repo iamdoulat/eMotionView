@@ -4,7 +4,7 @@ import { AccountSidebar } from "@/components/layout/account-sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { Loader2 } from "lucide-react";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
 const isCustomerRole = (role?: string) => !role || role.toLowerCase() === 'customer';
 
@@ -29,7 +29,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   if (isLoading || !user) {
     return (
       <div className="flex h-[calc(100vh-8rem)] w-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin" />
+        <LoadingSpinner size="lg" label="Loading your account..." />
       </div>
     );
   }
@@ -37,7 +37,7 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   if (!isOrderDetailPage && isStaff) {
     return (
       <div className="flex h-[calc(100vh-8rem)] w-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin" />
+        <LoadingSpinner size="lg" label="Redirecting to dashboard..." />
       </div>
     );
   }

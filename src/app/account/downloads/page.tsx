@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Download,
-  Loader2,
   Search,
   Lock,
   ExternalLink,
@@ -23,6 +22,7 @@ import {
   FileDown,
   PackageCheck,
 } from "lucide-react";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 
 type DigitalPurchaseItem = {
   key: string;
@@ -197,8 +197,8 @@ export default function AccountDownloadsPage() {
 
         <CardContent className="p-4 sm:p-5">
           {isLoading ? (
-            <div className="py-12 flex justify-center">
-              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            <div className="py-14 flex justify-center">
+              <LoadingSpinner size="md" label="Loading digital library..." />
             </div>
           ) : filteredItems.length > 0 ? (
             <div className="divide-y divide-border/70">

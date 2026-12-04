@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -385,7 +386,7 @@ export default function AdminAbandonedCartsPage() {
         <CardContent className="p-0">
           {isLoading ? (
             <div className="py-16 flex justify-center">
-              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+              <LoadingSpinner size="md" label="Verifying registered user carts..." />
             </div>
           ) : visibleCarts.length > 0 ? (
             <div className="overflow-x-auto">

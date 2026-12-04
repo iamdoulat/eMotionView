@@ -20,8 +20,8 @@ const navItems = [
   { href: "/account/orders", label: "Orders", icon: ShoppingBag },
   { href: "/account/downloads", label: "Downloads", icon: Download },
   { href: "/account/wishlist", label: "Wishlist", icon: Heart },
+  { href: "/account/track-order", label: "Track Order", icon: MapPin },
   { href: "/account/profile", label: "Profile", icon: User },
-  { href: "/track-order", label: "Track Order", icon: MapPin },
 ];
 
 export function AccountSidebar() {
