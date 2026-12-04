@@ -438,3 +438,274 @@ export async function verifyAndCleanUserCarts() {
     },
   };
 }
+
+export const WISHLISTS_COLLECTION = 'wishlists';
+
+export interface VerifiedWishlistItem {
+  productId: string;
+  name: string;
+  image: string;
+  price: number;
+  stock?: number;
+  manageStock?: boolean;
+  permalink?: string;
+}
+
+export interface VerifiedUserWishlist {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPhone?: string;
+  items: VerifiedWishlistItem[];
+  totalValue: number;
+  updatedAt?: string;
+}
+
+export interface VerifiedWishlistStats {
+  totalWishlistUsers: number;
+  totalWishlistItems: number;
+  totalWishlistValue: number;
+}
+
+function buildWishlistProductKeySet(doc: Record<string, any>): string[] {
+  const keys: string[] = [];
+  if (doc?._id !== undefined && doc?._id !== null) keys.push(String(doc._id));
+  if (typeof doc?.id === 'string' && doc.id.trim()) keys.push(doc.id.trim());
+  return keys;
+}
+
+function extractWishlistImageUrl(product: Record<string, any>): string {
+  const firstImg = Array.isArray(product?.images) ? product.images[0] : undefined;
+  const raw =
+    typeof firstImg === 'string'
+      ? firstImg
+      : typeof firstImg?.url === 'string'
+        ? firstImg.url
+        : typeof firstImg?.src === 'string'
+          ? firstImg.src
+          : typeof product?.image === 'string'
+            ? product.image
+            : '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('/api/r2/proxy') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('/')
+  ) {
+    return trimmed;
+  }
+  return `/api/r2/proxy?key=${encodeURIComponent(trimmed)}`;
+}
+
+export async function getVerifiedUserWishlists(): Promise<{
+  wishlists: VerifiedUserWishlist[];
+  stats: VerifiedWishlistStats;
+}> {
+  const db = await getMongoDb();
+  const wishlistDocs = await db.collection(WISHLISTS_COLLECTION).find({}).toArray();
+
+  const candidateUserIds = Array.from(
+    new Set(
+      wishlistDocs
+        .map((doc: any) => String(doc?.userId || doc?._id || '').trim())
+        .filter(Boolean)
+    )
+  );
+
+  const candidateProductIds = Array.from(
+    new Set(
+      wishlistDocs.flatMap((doc: any) =>
+        Array.isArray(doc?.productIds)
+          ? doc.productIds.map((pid: unknown) => String(pid || '').trim()).filter(Boolean)
+          : []
+      )
+    )
+  );
+
+  const productMap = new Map<string, Record<string, any>>();
+  if (candidateProductIds.length > 0) {
+    const productDocs = await db
+      .collection('products')
+      .find(
+        {},
+        {
+          projection: {
+            _id: 1,
+            id: 1,
+            name: 1,
+            price: 1,
+            salePrice: 1,
+            regularPrice: 1,
+            images: 1,
+            image: 1,
+            stock: 1,
+            manageStock: 1,
+            permalink: 1,
+            slug: 1,
+          },
+        }
+      )
+      .toArray();
+    for (const pDoc of productDocs) {
+      for (const key of buildWishlistProductKeySet(pDoc as Record<string, any>)) {
+        if (candidateProductIds.includes(key)) {
+          productMap.set(key, pDoc as Record<string, any>);
+        }
+      }
+    }
+  }
+
+  const userMap = new Map<string, Record<string, any>>();
+  if (candidateUserIds.length > 0) {
+    const [customerDocs, userDocs] = await Promise.all([
+      db
+        .collection('customers')
+        .find({
+          $or: [{ _id: { $in: candidateUserIds as any } }, { uid: { $in: candidateUserIds } }],
+        })
+        .toArray(),
+      db
+        .collection('users')
+        .find({
+          $or: [{ _id: { $in: candidateUserIds as any } }, { uid: { $in: candidateUserIds } }],
+        })
+        .toArray(),
+    ]);
+
+    for (const uDoc of [...userDocs, ...customerDocs]) {
+      const uidKey = String((uDoc as any)?.uid || '').trim();
+      const idKey = String((uDoc as any)?._id || '').trim();
+      if (uidKey) userMap.set(uidKey, uDoc as Record<string, any>);
+      if (idKey) userMap.set(idKey, uDoc as Record<string, any>);
+    }
+  }
+
+  const wishlists: VerifiedUserWishlist[] = [];
+  for (const wDoc of wishlistDocs) {
+    const uid = String((wDoc as any)?.userId || (wDoc as any)?._id || '').trim();
+    if (!uid) continue;
+
+    const rawProductIds: string[] = Array.isArray((wDoc as any)?.productIds)
+      ? Array.from(
+          new Set(
+            (wDoc as any).productIds.map((pid: unknown) => String(pid || '').trim()).filter(Boolean)
+          )
+        )
+      : [];
+
+    if (rawProductIds.length === 0) continue;
+
+    const validItems: VerifiedWishlistItem[] = [];
+    const validIds: string[] = [];
+
+    for (const pid of rawProductIds) {
+      const product = productMap.get(pid);
+      if (!product) continue;
+      validIds.push(pid);
+
+      const rawPrice = Number(product.price ?? product.salePrice ?? product.regularPrice ?? 0);
+      const price = Number.isFinite(rawPrice) ? Math.max(0, rawPrice) : 0;
+      const stockNum =
+        typeof product.stock === 'number' && Number.isFinite(product.stock)
+          ? product.stock
+          : undefined;
+      const permalink =
+        typeof product.permalink === 'string' && product.permalink.trim()
+          ? product.permalink.trim()
+          : typeof product.slug === 'string' && product.slug.trim()
+            ? product.slug.trim()
+            : undefined;
+
+      validItems.push({
+        productId: pid,
+        name: String(product.name || 'Unnamed Product'),
+        image: extractWishlistImageUrl(product),
+        price,
+        ...(stockNum !== undefined ? { stock: stockNum } : {}),
+        ...(typeof product.manageStock === 'boolean'
+          ? { manageStock: product.manageStock }
+          : {}),
+        ...(permalink ? { permalink } : {}),
+      });
+    }
+
+    // Keep stored wishlist clean if deleted products were referenced
+    if (validIds.length !== rawProductIds.length) {
+      if (validIds.length === 0) {
+        await db.collection(WISHLISTS_COLLECTION).deleteOne({ _id: (wDoc as any)._id });
+        continue;
+      }
+      await db
+        .collection(WISHLISTS_COLLECTION)
+        .updateOne({ _id: (wDoc as any)._id }, { $set: { productIds: validIds } });
+    }
+
+    if (validItems.length === 0) continue;
+
+    const profile = userMap.get(uid) || {};
+    const fullNameFromParts = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim();
+    const userName = String(
+      profile.name || profile.displayName || fullNameFromParts || profile.email || uid
+    ).trim();
+    const userEmail = String(profile.email || '').trim();
+    const userPhone = String(profile.mobileNumber || profile.phone || '').trim();
+    const totalValue =
+      Math.round(validItems.reduce((sum, item) => sum + item.price, 0) * 100) / 100;
+
+    wishlists.push({
+      userId: uid,
+      userName,
+      userEmail,
+      ...(userPhone ? { userPhone } : {}),
+      items: validItems,
+      totalValue,
+      ...(typeof (wDoc as any)?.updatedAt === 'string'
+        ? { updatedAt: (wDoc as any).updatedAt }
+        : {}),
+    });
+  }
+
+  wishlists.sort((a, b) => b.items.length - a.items.length || b.totalValue - a.totalValue);
+
+  return {
+    wishlists,
+    stats: {
+      totalWishlistUsers: wishlists.length,
+      totalWishlistItems: wishlists.reduce((s, w) => s + w.items.length, 0),
+      totalWishlistValue:
+        Math.round(wishlists.reduce((s, w) => s + w.totalValue, 0) * 100) / 100,
+    },
+  };
+}
+
+export async function removeUserWishlistItem(userId: string, productId?: string): Promise<void> {
+  const uid = userId.trim();
+  if (!uid) return;
+  const db = await getMongoDb();
+  const coll = db.collection(WISHLISTS_COLLECTION);
+
+  if (!productId || !productId.trim()) {
+    await coll.deleteOne({ $or: [{ _id: uid as any }, { userId: uid }] });
+    return;
+  }
+
+  const pid = productId.trim();
+  const existing = await coll.findOne({ $or: [{ _id: uid as any }, { userId: uid }] });
+  if (!existing) return;
+
+  const nextIds = Array.isArray((existing as any).productIds)
+    ? (existing as any).productIds.filter((id: unknown) => String(id || '').trim() !== pid)
+    : [];
+
+  if (nextIds.length === 0) {
+    await coll.deleteOne({ _id: (existing as any)._id });
+  } else {
+    await coll.updateOne(
+      { _id: (existing as any)._id },
+      { $set: { productIds: nextIds, updatedAt: new Date().toISOString() } }
+    );
+  }
+}

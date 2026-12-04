@@ -16,6 +16,7 @@ import { normalizeCartImage } from "@/lib/cart-utils";
 import {
   Clock,
   ExternalLink,
+  Heart,
   Loader2,
   Mail,
   Phone,
@@ -72,6 +73,32 @@ interface CartStats {
   lastVerifiedAt: string;
 }
 
+interface AdminWishlistItem {
+  productId: string;
+  name: string;
+  image: string;
+  price: number;
+  stock?: number;
+  manageStock?: boolean;
+  permalink?: string;
+}
+
+interface AdminUserWishlist {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPhone?: string;
+  items: AdminWishlistItem[];
+  totalValue: number;
+  updatedAt?: string;
+}
+
+interface WishlistStats {
+  totalWishlistUsers: number;
+  totalWishlistItems: number;
+  totalWishlistValue: number;
+}
+
 function formatAgeDuration(minutes: number): string {
   if (minutes < 60) return `${Math.max(1, minutes)}m`;
   const hours = Math.floor(minutes / 60);
@@ -94,12 +121,23 @@ export default function AdminAbandonedCartsPage() {
 
   const [carts, setCarts] = useState<AdminUserCart[]>([]);
   const [stats, setStats] = useState<CartStats | null>(null);
+  const [wishlists, setWishlists] = useState<AdminUserWishlist[]>([]);
+  const [wishlistStats, setWishlistStats] = useState<WishlistStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isVerifying, setIsVerifying] = useState(false);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
+  const [deletingWishlistKey, setDeletingWishlistKey] = useState<string | null>(null);
   const [tab, setTab] = useState<"abandoned" | "all">("abandoned");
   const [searchTerm, setSearchTerm] = useState("");
+  const [wishlistSearch, setWishlistSearch] = useState("");
   const [nextVerifyInSec, setNextVerifyInSec] = useState(FIVE_MINUTES_SECONDS);
+
+  const applyCcartResponse = useCallback((data: any) => {
+    setCarts(Array.isArray(data.carts) ? data.carts : []);
+    setStats(data.stats || null);
+    setWishlists(Array.isArray(data.wishlists) ? data.wishlists : []);
+    setWishlistStats(data.wishlistStats || null);
+  }, []);
 
   const fetchAndVerifyCarts = useCallback(
     async (manual = false) => {
@@ -117,8 +155,7 @@ export default function AdminAbandonedCartsPage() {
           throw new Error("Failed to load abandoned cart data");
         }
         const data = await res.json();
-        setCarts(Array.isArray(data.carts) ? data.carts : []);
-        setStats(data.stats || null);
+        applyCcartResponse(data);
         setNextVerifyInSec(FIVE_MINUTES_SECONDS);
 
         if (manual) {
@@ -128,7 +165,7 @@ export default function AdminAbandonedCartsPage() {
             description:
               removed > 0
                 ? `Cleaned ${removed} purchased or unavailable cart item(s).`
-                : "All registered user carts verified against orders and inventory.",
+                : "All registered user carts & wishlists verified against orders and inventory.",
           });
         }
       } catch (error: any) {
@@ -145,7 +182,7 @@ export default function AdminAbandonedCartsPage() {
         setIsVerifying(false);
       }
     },
-    [toast]
+    [applyCcartResponse, toast]
   );
 
   // Initial load + automatic 5-minute verification schedule
@@ -171,7 +208,7 @@ export default function AdminAbandonedCartsPage() {
     setDeletingKey(key);
     try {
       const headers = await getAuthHeaders();
-      const params = new URLSearchParams({ userId });
+      const params = new URLSearchParams({ userId, target: "cart" });
       if (productId) params.set("productId", productId);
       const res = await fetch(`/api/admin/ccart?${params.toString()}`, {
         method: "DELETE",
@@ -179,8 +216,7 @@ export default function AdminAbandonedCartsPage() {
       });
       if (!res.ok) throw new Error("Delete failed");
       const data = await res.json();
-      setCarts(Array.isArray(data.carts) ? data.carts : []);
-      setStats(data.stats || null);
+      applyCcartResponse(data);
       toast({
         title: productId ? "Item Removed" : "User Cart Cleared",
         description: productId
@@ -195,6 +231,37 @@ export default function AdminAbandonedCartsPage() {
       });
     } finally {
       setDeletingKey(null);
+    }
+  };
+
+  const handleDeleteWishlist = async (userId: string, productId?: string) => {
+    const key = productId ? `wl:${userId}:${productId}` : `wl:${userId}`;
+    setDeletingWishlistKey(key);
+    try {
+      const headers = await getAuthHeaders();
+      const params = new URLSearchParams({ userId, target: "wishlist" });
+      if (productId) params.set("productId", productId);
+      const res = await fetch(`/api/admin/ccart?${params.toString()}`, {
+        method: "DELETE",
+        headers,
+      });
+      if (!res.ok) throw new Error("Delete failed");
+      const data = await res.json();
+      applyCcartResponse(data);
+      toast({
+        title: productId ? "Wishlist Item Removed" : "User Wishlist Cleared",
+        description: productId
+          ? "Removed product from user's wishlist."
+          : "Cleared all wishlist items for this customer.",
+      });
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Action Failed",
+        description: error?.message || "Could not update wishlist entry.",
+      });
+    } finally {
+      setDeletingWishlistKey(null);
     }
   };
 
@@ -217,6 +284,20 @@ export default function AdminAbandonedCartsPage() {
         return userMatch || productMatch;
       });
   }, [carts, tab, searchTerm]);
+
+  const visibleWishlists = useMemo(() => {
+    const q = wishlistSearch.trim().toLowerCase();
+    return wishlists.filter((wl) => {
+      if (wl.items.length === 0) return false;
+      if (!q) return true;
+      const userMatch =
+        wl.userName.toLowerCase().includes(q) ||
+        wl.userEmail.toLowerCase().includes(q) ||
+        (wl.userPhone || "").toLowerCase().includes(q);
+      const productMatch = wl.items.some((item) => item.name.toLowerCase().includes(q));
+      return userMatch || productMatch;
+    });
+  }, [wishlists, wishlistSearch]);
 
   return (
     <div className="space-y-6">
@@ -587,6 +668,255 @@ export default function AdminAbandonedCartsPage() {
                 {tab === "abandoned"
                   ? "Products left unpurchased in a registered customer's cart for over 1 hour will appear here automatically."
                   : "When logged-in shoppers add products to their cart, they are tracked here and cleared once purchased or removed."}
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Registered User Wishlists Section */}
+      <Card className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+        <CardHeader className="border-b border-border/60 pb-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3">
+              <span className="flex items-center justify-center w-10 h-10 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25 shrink-0">
+                <Heart className="h-5 w-5" />
+              </span>
+              <div>
+                <CardTitle className="font-headline text-xl font-bold text-foreground">
+                  Registered User Wishlists
+                </CardTitle>
+                <CardDescription className="text-sm text-muted-foreground mt-0.5">
+                  User-wise wishlist products saved by registered customers for follow-up &amp; demand insights.
+                </CardDescription>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="rounded-xl px-2.5 py-1 text-xs font-semibold bg-background">
+                Users: {wishlistStats?.totalWishlistUsers ?? wishlists.length}
+              </Badge>
+              <Badge variant="outline" className="rounded-xl px-2.5 py-1 text-xs font-semibold bg-background">
+                Saved Items: {wishlistStats?.totalWishlistItems ?? 0}
+              </Badge>
+              <Badge variant="outline" className="rounded-xl px-2.5 py-1 text-xs font-semibold text-primary bg-primary/5 border-primary/20">
+                Value: {formatPrice(wishlistStats?.totalWishlistValue ?? 0)}
+              </Badge>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={wishlistSearch}
+                onChange={(e) => setWishlistSearch(e.target.value)}
+                placeholder="Search wishlist user, email, or product..."
+                className="pl-9 h-9 rounded-xl bg-background"
+              />
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="py-12">
+              <LoadingSpinner size="md" label="Loading user wishlists..." />
+            </div>
+          ) : visibleWishlists.length > 0 ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/30">
+                    <TableHead className="min-w-[200px]">Registered User</TableHead>
+                    <TableHead className="min-w-[260px]">Wishlist Product</TableHead>
+                    <TableHead className="text-right w-[120px]">Price</TableHead>
+                    <TableHead className="text-center w-[150px]">Stock Status</TableHead>
+                    <TableHead className="text-right w-[130px]">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visibleWishlists.map((wl) => (
+                    <React.Fragment key={wl.userId}>
+                      {/* User Group Header Row */}
+                      <TableRow className="bg-muted/45 hover:bg-muted/55 border-t-2 border-border/80">
+                        <TableCell colSpan={2} className="py-2.5">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <div className="flex items-center gap-2 font-semibold text-foreground">
+                              <UserCheck className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                              <span>{wl.userName}</span>
+                              <Badge variant="secondary" className="text-[11px] font-semibold">
+                                {wl.items.length} item{wl.items.length === 1 ? "" : "s"}
+                              </Badge>
+                            </div>
+                            {wl.userEmail && (
+                              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Mail className="h-3 w-3" />
+                                {wl.userEmail}
+                              </span>
+                            )}
+                            {wl.userPhone && (
+                              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Phone className="h-3 w-3" />
+                                {wl.userPhone}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-bold text-xs text-primary py-2.5">
+                          {formatPrice(wl.totalValue)}
+                        </TableCell>
+                        <TableCell className="text-center py-2.5">
+                          <Badge
+                            variant="outline"
+                            className="text-[11px] font-bold bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25"
+                          >
+                            Wishlist Saved
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right py-2.5">
+                          <div className="inline-flex items-center gap-1.5">
+                            {wl.userEmail && (
+                              <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2.5 rounded-lg text-xs"
+                                title="Send wishlist offer email"
+                              >
+                                <a
+                                  href={`mailto:${wl.userEmail}?subject=${encodeURIComponent(
+                                    "Your saved wishlist items at eMotionView"
+                                  )}`}
+                                >
+                                  <Mail className="mr-1 h-3 w-3" />
+                                  Notify
+                                </a>
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={deletingWishlistKey === `wl:${wl.userId}`}
+                              onClick={() => handleDeleteWishlist(wl.userId)}
+                              className="h-7 px-2 rounded-lg text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                              title="Clear entire user wishlist"
+                            >
+                              {deletingWishlistKey === `wl:${wl.userId}` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                "Clear List"
+                              )}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+
+                      {/* User Wishlist Product Rows */}
+                      {wl.items.map((item) => {
+                        const rowKey = `wl:${wl.userId}:${item.productId}`;
+                        const imgSrc = normalizeCartImage(item.image);
+                        const isOutOfStock =
+                          item.manageStock && typeof item.stock === "number" && item.stock <= 0;
+                        return (
+                          <TableRow key={rowKey}>
+                            <TableCell className="text-xs text-muted-foreground pl-6">
+                              {wl.updatedAt
+                                ? `Updated ${new Date(wl.updatedAt).toLocaleDateString()}`
+                                : "Saved in wishlist"}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-3">
+                                <div className="h-11 w-11 rounded-lg border border-border bg-white p-0.5 shrink-0 overflow-hidden flex items-center justify-center">
+                                  <Image
+                                    src={imgSrc}
+                                    alt={item.name}
+                                    width={44}
+                                    height={44}
+                                    className="h-full w-full object-contain"
+                                  />
+                                </div>
+                                <Link
+                                  href={`/products/${item.permalink || item.productId}`}
+                                  target="_blank"
+                                  className="text-sm font-medium text-foreground hover:text-primary line-clamp-2"
+                                >
+                                  {item.name}
+                                </Link>
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-right font-bold text-primary">
+                              {formatPrice(item.price)}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "text-[11px] font-semibold",
+                                  isOutOfStock
+                                    ? "bg-destructive/10 text-destructive border-destructive/25"
+                                    : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                                )}
+                              >
+                                {isOutOfStock
+                                  ? "Out of Stock"
+                                  : typeof item.stock === "number"
+                                    ? `In Stock (${item.stock})`
+                                    : "In Stock"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  asChild
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8 rounded-full bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground"
+                                  title="View Product"
+                                >
+                                  <Link
+                                    href={`/products/${item.permalink || item.productId}`}
+                                    target="_blank"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                  </Link>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  disabled={deletingWishlistKey === rowKey}
+                                  onClick={() => handleDeleteWishlist(wl.userId, item.productId)}
+                                  className="h-8 w-8 rounded-full bg-destructive/10 text-destructive border border-destructive/25 hover:bg-destructive hover:text-destructive-foreground"
+                                  title="Remove product from wishlist"
+                                >
+                                  {deletingWishlistKey === rowKey ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  )}
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <div className="py-12 text-center px-4">
+              <span className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                <Heart className="h-6 w-6" />
+              </span>
+              <h3 className="mt-3 text-base font-semibold text-foreground">
+                No registered user wishlists found
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground max-w-md mx-auto">
+                When registered customers save items to their wishlist, their user-wise products will be listed here.
               </p>
             </div>
           )}
