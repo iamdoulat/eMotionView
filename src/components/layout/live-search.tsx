@@ -34,13 +34,47 @@ interface LiveSearchProps {
   isMobile?: boolean;
   className?: string;
   placeholder?: string;
+  suggestedKeywords?: string[];
   onNavigate?: () => void;
+}
+
+const DEFAULT_ANIMATED_SEARCH_TAGS = [
+  'Search here',
+  'Anker Power Bank',
+  'Smart Watches',
+  'Wireless Earbuds',
+  'Fast Charger',
+  'Bluetooth Speaker',
+  'Headphones',
+  'USB-C Cable',
+  'Smart Home',
+];
+
+let cachedSuggestPromise: Promise<string[]> | null = null;
+let cachedSuggestKeywords: string[] | null = null;
+
+async function loadCatalogSearchTags(): Promise<string[]> {
+  if (cachedSuggestKeywords) return cachedSuggestKeywords;
+  if (!cachedSuggestPromise) {
+    cachedSuggestPromise = fetch('/api/products/search?suggest=1')
+      .then((res) => (res.ok ? res.json() : { suggestions: [] }))
+      .then((data) => {
+        const list = Array.isArray(data?.suggestions)
+          ? data.suggestions.filter((s: unknown): s is string => typeof s === 'string' && s.trim().length >= 3)
+          : [];
+        cachedSuggestKeywords = list;
+        return list;
+      })
+      .catch(() => []);
+  }
+  return cachedSuggestPromise;
 }
 
 export function LiveSearch({
   isMobile = false,
   className,
-  placeholder = "Search products, brands...",
+  placeholder = "Search here",
+  suggestedKeywords,
   onNavigate,
 }: LiveSearchProps) {
   const router = useRouter();
@@ -51,10 +85,128 @@ export function LiveSearch({
   const [isLoading, setIsLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
+  const [catalogTags, setCatalogTags] = useState<string[]>([]);
+  const [typedPlaceholder, setTypedPlaceholder] = useState<string>(placeholder);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  // Load dynamic catalog tags/names/brands once per browser session for animated hints
+  useEffect(() => {
+    let active = true;
+    loadCatalogSearchTags().then((tags) => {
+      if (active && tags.length > 0) {
+        setCatalogTags(tags);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Build deduplicated pool of search hint tags
+  const keywordPool = React.useMemo(() => {
+    const merged = [
+      'Search here',
+      ...(suggestedKeywords || []),
+      ...catalogTags,
+      ...DEFAULT_ANIMATED_SEARCH_TAGS,
+    ];
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const raw of merged) {
+      const clean = raw.replace(/\s+/g, ' ').trim();
+      const norm = clean.toLowerCase();
+      if (clean.length >= 3 && clean.length <= 32 && !seen.has(norm)) {
+        seen.add(norm);
+        unique.push(clean);
+      }
+    }
+    return unique.length > 0 ? unique : DEFAULT_ANIMATED_SEARCH_TAGS;
+  }, [suggestedKeywords, catalogTags]);
+
+  const keywordPoolRef = useRef<string[]>(keywordPool);
+  useEffect(() => {
+    keywordPoolRef.current = keywordPool;
+  }, [keywordPool]);
+
+  // Continuous random-order typewriter animation for the header search placeholder
+  useEffect(() => {
+    if (query.trim().length > 0) return;
+
+    let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let cursorIntervalId: ReturnType<typeof setInterval> | null = null;
+
+    let currentPhrase = 'Search here';
+    let charIndex = 0;
+    let phase: 'typing' | 'pausing' | 'deleting' = 'typing';
+    let showCursor = true;
+    let lastPhrase = '';
+
+    const pickRandomPhrase = (): string => {
+      const pool = keywordPoolRef.current;
+      if (pool.length <= 1) return pool[0] || 'Search here';
+      let next = pool[Math.floor(Math.random() * pool.length)];
+      let guard = 0;
+      while (next === lastPhrase && guard < 8) {
+        next = pool[Math.floor(Math.random() * pool.length)];
+        guard += 1;
+      }
+      return next;
+    };
+
+    const renderFrame = () => {
+      const text = currentPhrase.slice(0, charIndex);
+      setTypedPlaceholder(`${text}${showCursor ? '|' : ''}`);
+    };
+
+    cursorIntervalId = setInterval(() => {
+      if (cancelled) return;
+      showCursor = !showCursor;
+      renderFrame();
+    }, 480);
+
+    const step = () => {
+      if (cancelled) return;
+
+      if (phase === 'typing') {
+        if (charIndex < currentPhrase.length) {
+          charIndex += 1;
+          showCursor = true;
+          renderFrame();
+          timeoutId = setTimeout(step, 70);
+        } else {
+          phase = 'pausing';
+          timeoutId = setTimeout(step, 1500);
+        }
+      } else if (phase === 'pausing') {
+        phase = 'deleting';
+        timeoutId = setTimeout(step, 40);
+      } else {
+        if (charIndex > 0) {
+          charIndex -= 1;
+          showCursor = true;
+          renderFrame();
+          timeoutId = setTimeout(step, 35);
+        } else {
+          lastPhrase = currentPhrase;
+          currentPhrase = pickRandomPhrase();
+          phase = 'typing';
+          timeoutId = setTimeout(step, 260);
+        }
+      }
+    };
+
+    timeoutId = setTimeout(step, 180);
+
+    return () => {
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      if (cursorIntervalId) clearInterval(cursorIntervalId);
+    };
+  }, [query]);
 
   // Debounced search fetcher
   useEffect(() => {
@@ -182,7 +334,7 @@ export function LiveSearch({
             if (query.trim().length > 0) setIsOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          placeholder={placeholder}
+          placeholder={typedPlaceholder}
           aria-label="Search products"
           autoComplete="off"
           className={cn(

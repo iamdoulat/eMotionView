@@ -1,7 +1,9 @@
-
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
+import { getAuthHeaders } from '@/lib/db';
 import type { Product } from '@/lib/placeholder-data';
 import { trackAddToCart, trackRemoveFromCart } from '@/lib/tracking';
 
@@ -28,37 +30,90 @@ const saveCartToStorage = (cart: CartItem[]) => {
   }
   try {
     localStorage.setItem('cart', JSON.stringify(cart));
-    window.dispatchEvent(new Event('storage')); // To notify other components/tabs
+    window.dispatchEvent(new Event('storage'));
   } catch (error) {
     console.error("Failed to save cart to localStorage", error);
   }
 };
 
+async function pushCartToServer(items: CartItem[]): Promise<void> {
+  try {
+    if (!auth.currentUser) return;
+    const headers = await getAuthHeaders();
+    const payload = items.map((item) => ({
+      productId: item.id,
+      name: item.name,
+      image: Array.isArray(item.images) && item.images[0] ? item.images[0] : '',
+      price: item.price,
+      quantity: item.quantity,
+      permalink: item.permalink,
+    }));
+
+    await fetch('/api/cart', {
+      method: payload.length === 0 ? 'DELETE' : 'POST',
+      headers,
+      body: payload.length === 0 ? undefined : JSON.stringify({ items: payload }),
+    });
+  } catch {
+    // Silent fallback — localStorage cart stays authoritative on the client
+  }
+}
+
 export function useCart() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
+  const authUserRef = useRef<User | null>(null);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // This effect runs once on mount to initialize state from localStorage
+  const scheduleServerSync = useCallback((items: CartItem[], immediate = false) => {
+    if (!authUserRef.current) return;
+    if (syncTimerRef.current) {
+      clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    if (immediate) {
+      void pushCartToServer(items);
+      return;
+    }
+    syncTimerRef.current = setTimeout(() => {
+      void pushCartToServer(items);
+    }, 350);
+  }, []);
+
   useEffect(() => {
-    setCart(getCartFromStorage());
+    const initialCart = getCartFromStorage();
+    setCart(initialCart);
     setIsInitialized(true);
 
     const onStorageChange = () => {
-        setCart(getCartFromStorage());
+      setCart(getCartFromStorage());
     };
+
+    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      const prevUid = authUserRef.current?.uid;
+      authUserRef.current = currentUser;
+      if (currentUser && currentUser.uid !== prevUid) {
+        const latest = getCartFromStorage();
+        if (latest.length > 0) {
+          scheduleServerSync(latest, true);
+        }
+      }
+    });
 
     window.addEventListener('storage', onStorageChange);
     return () => {
       window.removeEventListener('storage', onStorageChange);
+      unsubAuth();
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     };
-  }, []);
+  }, [scheduleServerSync]);
 
   const addToCart = (product: Product, quantity: number = 1) => {
     const currentCart = getCartFromStorage();
     if (!product) return;
 
-    const existingItemIndex = currentCart.findIndex(item => item.id === product.id);
-    let updatedCart;
+    const existingItemIndex = currentCart.findIndex((item) => item.id === product.id);
+    let updatedCart: CartItem[];
 
     if (existingItemIndex > -1) {
       updatedCart = [...currentCart];
@@ -68,15 +123,17 @@ export function useCart() {
     }
     setCart(updatedCart);
     saveCartToStorage(updatedCart);
+    scheduleServerSync(updatedCart);
     trackAddToCart(product, quantity);
   };
 
   const removeFromCart = (productId: string) => {
     const currentCart = getCartFromStorage();
-    const removed = currentCart.find(item => item.id === productId);
-    const updatedCart = currentCart.filter(item => item.id !== productId);
+    const removed = currentCart.find((item) => item.id === productId);
+    const updatedCart = currentCart.filter((item) => item.id !== productId);
     setCart(updatedCart);
     saveCartToStorage(updatedCart);
+    scheduleServerSync(updatedCart, true);
     if (removed) {
       trackRemoveFromCart(removed, removed.quantity || 1);
     }
@@ -88,16 +145,18 @@ export function useCart() {
       return;
     }
     const currentCart = getCartFromStorage();
-    const updatedCart = currentCart.map(item =>
+    const updatedCart = currentCart.map((item) =>
       item.id === productId ? { ...item, quantity: newQuantity } : item
     );
     setCart(updatedCart);
     saveCartToStorage(updatedCart);
+    scheduleServerSync(updatedCart);
   };
 
   const clearCart = () => {
     setCart([]);
     saveCartToStorage([]);
+    scheduleServerSync([], true);
   };
 
   const cartCount = cart.reduce((count, item) => count + item.quantity, 0);

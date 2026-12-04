@@ -79,10 +79,10 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   const isDark = theme === "dark";
 
-  const handleToggle = () => {
+  const handleToggle = async () => {
     const next: AppTheme = isDark ? "light" : "dark";
     setTheme(next);
-    applyAppTheme(next, { persist: true, clearCache: true });
+    await applyAppTheme(next, { persist: true, clearCache: true });
     router.refresh();
   };
 

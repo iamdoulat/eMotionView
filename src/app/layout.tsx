@@ -110,6 +110,8 @@ export const viewport: Viewport = {
 
 const defaultSettings = {
   logo: 'https://placehold.co/150x50.png',
+  logoWidth: 180,
+  logoHeight: 54,
   companyName: 'eMotionView',
   storeName: 'eMotionView',
   favicon: '/favicon.ico',
@@ -261,6 +263,8 @@ export default async function RootLayout({
           >
             <Header
               logoUrl={settings.logo}
+              logoWidth={Number((settings as any).logoWidth) || 180}
+              logoHeight={Number((settings as any).logoHeight) || 54}
               companyName={(settings as any).storeName || settings.companyName}
               initialTopbarSettings={initialTopbarSettings}
               initialCategories={initialCategories}

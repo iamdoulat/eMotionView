@@ -13,6 +13,7 @@ import { useEffect, useState, useRef } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useCart } from "@/hooks/use-cart";
+import { useCurrency } from "@/hooks/use-currency";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { doc, getDoc, docToJSON } from "@/lib/db";
@@ -27,6 +28,7 @@ export default function OrderDetailPage() {
     const { user, role, isLoading: isAuthLoading } = useAuth();
     const { toast } = useToast();
     const { addToCart } = useCart();
+    const { formatPrice } = useCurrency();
     const [order, setOrder] = useState<Order | null | undefined>(undefined);
     const [isLoading, setIsLoading] = useState(true);
     const [formattedDate, setFormattedDate] = useState('');
@@ -96,7 +98,7 @@ export default function OrderDetailPage() {
                         const paymentMethodLabel = foundOrder.paymentMethod === 'cod' ? 'COD' : foundOrder.paymentMethod === 'bkash' ? 'bKash' : foundOrder.paymentMethod?.toUpperCase() || 'N/A';
                         const shippingMethodLabel = foundOrder.shippingMethod?.title || 'Standard Shipping';
 
-                        const qrData = `Order: ${foundOrder.orderNumber}\nCustomer: ${foundOrder.customerName}\nDate: ${new Date(foundOrder.date).toLocaleDateString()}\nQty: ${totalQty}\nTotal: $${foundOrder.total.toFixed(2)}\nPayment: ${paymentMethodLabel}\nShipping: ${shippingMethodLabel}`;
+                        const qrData = `Order: ${foundOrder.orderNumber}\nCustomer: ${foundOrder.customerName}\nDate: ${new Date(foundOrder.date).toLocaleDateString()}\nQty: ${totalQty}\nTotal: ${formatPrice(foundOrder.total)}\nPayment: ${paymentMethodLabel}\nShipping: ${shippingMethodLabel}`;
 
                         QRCode.toDataURL(qrData, { width: 112, margin: 1 })
                             .then(url => setQrCodeUrl(url))
@@ -114,7 +116,7 @@ export default function OrderDetailPage() {
         };
 
         fetchOrder();
-    }, [id, user, isAuthLoading, router]);
+    }, [id, user, role, isAuthLoading, router, formatPrice]);
 
     const handleDownloadInvoice = () => {
         const input = pdfRef.current;
@@ -212,7 +214,7 @@ export default function OrderDetailPage() {
     }
 
     const subtotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const shipping = order.total - subtotal;
+    const shipping = order.shippingMethod?.cost ?? Math.max(0, order.total - subtotal + (order.couponDiscount || 0));
 
     const getStatusVariant = (status: Order['status']) => {
         switch (status) {
@@ -269,7 +271,12 @@ export default function OrderDetailPage() {
                                 {order.shippingAddress ? (
                                     <>
                                         <p style={{ margin: 0 }}>{order.shippingAddress.street}</p>
-                                        <p style={{ margin: 0 }}>{order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.zipCode}</p>
+                                        <p style={{ margin: 0 }}>
+                                            {[order.shippingAddress.upazila, order.shippingAddress.city, order.shippingAddress.state]
+                                                .filter(Boolean)
+                                                .join(', ')}{' '}
+                                            {order.shippingAddress.zipCode}
+                                        </p>
                                         <p style={{ margin: 0 }}>{order.shippingAddress.country}</p>
                                         <p style={{ margin: 0 }}>Mobile: {order.shippingAddress.phone || 'N/A'}</p>
                                     </>
@@ -313,8 +320,8 @@ export default function OrderDetailPage() {
                                         </td>
                                         <td style={{ padding: '0.75rem' }}>{item.name}</td>
                                         <td style={{ padding: '0.75rem', textAlign: 'center' }}>{item.quantity}</td>
-                                        <td style={{ padding: '0.75rem', textAlign: 'right' }}>${item.price.toFixed(2)}</td>
-                                        <td style={{ padding: '0.75rem', textAlign: 'right' }}>${(item.price * item.quantity).toFixed(2)}</td>
+                                        <td style={{ padding: '0.75rem', textAlign: 'right' }}>{formatPrice(item.price)}</td>
+                                        <td style={{ padding: '0.75rem', textAlign: 'right' }}>{formatPrice(item.price * item.quantity)}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -324,15 +331,15 @@ export default function OrderDetailPage() {
                             <div style={{ width: '50%' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0' }}>
                                     <span>Subtotal:</span>
-                                    <span>${subtotal.toFixed(2)}</span>
+                                    <span>{formatPrice(subtotal)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0' }}>
                                     <span>Shipping:</span>
-                                    <span>${shipping.toFixed(2)}</span>
+                                    <span>{formatPrice(shipping)}</span>
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.75rem 0', marginTop: '0.5rem', borderTop: '2px solid #333', fontWeight: 'bold', fontSize: '1.25rem' }}>
                                     <span>Total:</span>
-                                    <span>${order.total.toFixed(2)}</span>
+                                    <span>{formatPrice(order.total)}</span>
                                 </div>
                             </div>
                         </div>
@@ -363,7 +370,7 @@ export default function OrderDetailPage() {
                         <div className="flex items-center gap-4 text-sm text-muted-foreground">
                             <span>Date: {formattedDate}</span>
                             <Separator orientation="vertical" className="h-4" />
-                            <span>Total: ${order.total.toFixed(2)}</span>
+                            <span>Total: {formatPrice(order.total)}</span>
                             <Separator orientation="vertical" className="h-4" />
                             <span>Status: <Badge variant={getStatusVariant(order.status)}>{order.status}</Badge></span>
                         </div>
@@ -391,13 +398,18 @@ export default function OrderDetailPage() {
                                                 <p className="text-sm text-muted-foreground">Qty: {item.quantity}</p>
                                             </div>
                                         </div>
-                                        <p className="font-medium">${item.price.toFixed(2)}</p>
+                                        <p className="font-medium">{formatPrice(item.price)}</p>
                                     </div>
-                                    {item.productType === 'Digital' && order.status === 'Delivered' && (
+                                    {item.productType === 'Digital' && (order.status === 'Delivered' || order.paymentStatus === 'completed') && order.status !== 'Cancelled' && (
                                         <div className="mt-2 pl-[80px] flex flex-col items-start gap-2">
-                                            <Button asChild size="sm">
-                                                <Link href={item.downloadUrl || '#'} target="_blank"><Download className="mr-2 h-4 w-4" /> Download</Link>
-                                            </Button>
+                                            <div className="flex flex-wrap gap-2">
+                                                <Button asChild size="sm">
+                                                    <Link href={item.downloadUrl || '/account/downloads'} target={item.downloadUrl ? '_blank' : undefined}><Download className="mr-2 h-4 w-4" /> Download</Link>
+                                                </Button>
+                                                <Button asChild size="sm" variant="outline">
+                                                    <Link href="/account/downloads">View All Downloads</Link>
+                                                </Button>
+                                            </div>
                                             {item.digitalProductNote && (
                                                 <p className="text-xs text-muted-foreground">{item.digitalProductNote}</p>
                                             )}
@@ -417,8 +429,12 @@ export default function OrderDetailPage() {
                                     {order.shippingAddress ? (
                                         <>
                                             {order.shippingAddress.street}<br />
-                                            {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.zipCode}<br />
-                                            {order.shippingAddress.country}<br />
+                                            {[order.shippingAddress.upazila, order.shippingAddress.city, order.shippingAddress.state]
+                                                .filter(Boolean)
+                                                .join(', ')}{' '}
+                                            {order.shippingAddress.zipCode}<br />
+                                            {order.shippingAddress.country}
+                                            {order.shippingAddress.addressType ? ` (${order.shippingAddress.addressType === 'office' ? 'Office' : 'Home'})` : ''}<br />
                                             Mobile: {order.shippingAddress.phone || 'N/A'}
                                         </>
                                     ) : (
@@ -496,15 +512,15 @@ export default function OrderDetailPage() {
                                 <div className="space-y-2 text-muted-foreground">
                                     <div className="flex justify-between">
                                         <span>Subtotal:</span>
-                                        <span>${subtotal.toFixed(2)}</span>
+                                        <span>{formatPrice(subtotal)}</span>
                                     </div>
                                     <div className="flex justify-between">
                                         <span>Shipping {order.shippingMethod ? `(${order.shippingMethod.title})` : ''}:</span>
-                                        <span>${shipping.toFixed(2)}</span>
+                                        <span>{formatPrice(shipping)}</span>
                                     </div>
                                     <div className="flex justify-between font-bold text-foreground">
                                         <span>Total:</span>
-                                        <span>${order.total.toFixed(2)}</span>
+                                        <span>{formatPrice(order.total)}</span>
                                     </div>
                                 </div>
                             </div>

@@ -30,29 +30,21 @@ import { useShipping } from '@/hooks/use-shipping';
 import { useWishlist } from '@/hooks/use-wishlist';
 import { useToast } from '@/hooks/use-toast';
 import { trackViewCart } from '@/lib/tracking';
-
-function normalizeCartImage(src?: string): string {
-  if (!src) return 'https://placehold.co/80x80.png';
-  if (src.includes('.r2.cloudflarestorage.com')) {
-    try {
-      const urlObj = new URL(src);
-      const parts = urlObj.pathname.split('/').filter(Boolean);
-      if (urlObj.hostname.split('.').length <= 4) parts.shift();
-      return `/api/r2/proxy?key=${encodeURIComponent(decodeURIComponent(parts.join('/')))}`;
-    } catch {
-      return src;
-    }
-  }
-  return src;
-}
+import { dispatchOpenCartDrawer, normalizeCartImage } from '@/lib/cart-utils';
 
 export default function CartPage() {
   const { cart, updateQuantity, removeFromCart, clearCart, subtotal, isInitialized } = useCart();
   const { formatPrice, currency } = useCurrency();
-  const { methods, shippingCost } = useShipping(subtotal);
+  const { methods } = useShipping(subtotal);
   const { addToWishlist } = useWishlist();
   const { toast } = useToast();
   const hasTrackedCartRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+      dispatchOpenCartDrawer();
+    }
+  }, []);
 
   useEffect(() => {
     if (isInitialized && cart.length > 0 && !hasTrackedCartRef.current) {
@@ -61,8 +53,7 @@ export default function CartPage() {
     }
   }, [isInitialized, cart, subtotal, currency]);
 
-  const shipping = cart.length > 0 ? shippingCost : 0;
-  const total = subtotal + shipping;
+  const total = subtotal;
   const totalItemsCount = cart.reduce((count, item) => count + item.quantity, 0);
 
   // Free shipping threshold (use configured or default to 2500)
@@ -419,19 +410,6 @@ export default function CartPage() {
                   <span>Subtotal ({totalItemsCount} {totalItemsCount === 1 ? 'item' : 'items'})</span>
                   <span className="font-semibold text-foreground">{formatPrice(subtotal)}</span>
                 </div>
-                <div className="flex justify-between text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    Shipping
-                    {shipping === 0 && subtotal > 0 && (
-                      <span className="text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
-                        FREE
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-semibold text-foreground">
-                    {shipping === 0 ? "FREE" : formatPrice(shipping)}
-                  </span>
-                </div>
               </div>
 
               <Separator />
@@ -439,7 +417,7 @@ export default function CartPage() {
               <div className="flex justify-between items-baseline pt-1">
                 <div>
                   <span className="font-bold text-base text-foreground">Estimated Total</span>
-                  <p className="text-[11px] text-muted-foreground">VAT included where applicable</p>
+                  <p className="text-[11px] text-muted-foreground">Shipping calculated at checkout</p>
                 </div>
                 <span className="font-bold text-xl text-primary">{formatPrice(total)}</span>
               </div>

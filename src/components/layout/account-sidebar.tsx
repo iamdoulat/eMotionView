@@ -1,88 +1,182 @@
-
-"use client"
+"use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useEffect, useState } from "react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { User, ShoppingBag, Heart, LogOut, ShieldCheck } from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { User, ShoppingBag, Download, Heart, LogOut, ShieldCheck, Award, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { useAuth } from "@/hooks/use-auth";
+import { useWishlist } from "@/hooks/use-wishlist";
+import { db, doc, getDoc } from "@/lib/db";
 
 const navItems = [
-    { href: "/account/profile", label: "Profile", icon: User },
-    { href: "/account/orders", label: "Orders", icon: ShoppingBag },
-    { href: "/wishlist", label: "Wishlist", icon: Heart },
+  { href: "/account/orders", label: "Orders", icon: ShoppingBag },
+  { href: "/account/downloads", label: "Downloads", icon: Download },
+  { href: "/account/wishlist", label: "Wishlist", icon: Heart },
+  { href: "/account/profile", label: "Profile", icon: User },
+  { href: "/track-order", label: "Track Order", icon: MapPin },
 ];
 
 export function AccountSidebar() {
-    const pathname = usePathname();
-    const router = useRouter();
-    const { role } = useAuth();
-    const isAdmin = Boolean(role && ['admin', 'manager', 'staff'].includes(role.toLowerCase()));
+  const pathname = usePathname() || "";
+  const router = useRouter();
+  const { user, role } = useAuth();
+  const { wishlistItems } = useWishlist();
+  const [customerName, setCustomerName] = useState<string>("");
+  const [clubPoints, setClubPoints] = useState<number>(0);
 
-    const handleSignOut = async () => {
-        try {
-            await signOut(auth);
-        } catch (error) {
-            console.error("Error signing out client:", error);
+  const isAdmin = Boolean(role && ["admin", "manager", "staff"].includes(role.toLowerCase()));
+
+  useEffect(() => {
+    let active = true;
+    const loadCustomerSummary = async () => {
+      if (!user) return;
+      try {
+        const snap = await getDoc(doc(db, "customers", user.uid));
+        if (!active) return;
+        if (snap.exists()) {
+          const data = snap.data();
+          setCustomerName(String(data.name || user.displayName || ""));
+          setClubPoints(Number(data.points || 0));
+        } else {
+          setCustomerName(user.displayName || user.email?.split("@")[0] || "Customer");
+          setClubPoints(0);
         }
-        try {
-            await fetch('/api/auth/sign-out', { method: 'POST' });
-        } catch {}
-        router.push('/');
-        router.refresh();
+      } catch {
+        if (!active) return;
+        setCustomerName(user.displayName || user.email?.split("@")[0] || "Customer");
+      }
     };
+    loadCustomerSummary();
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="font-headline">My Account</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2">
-                {isAdmin && (
-                    <Button
-                        asChild
-                        variant="outline"
-                        className="justify-start border-blue-600/40 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 font-semibold mb-1"
-                    >
-                        <Link href="/admin">
-                            <ShieldCheck className="mr-2 h-4 w-4" />
-                            Admin Panel
-                        </Link>
-                    </Button>
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+    } catch (error) {
+      console.error("Error signing out client:", error);
+    }
+    try {
+      await fetch("/api/auth/sign-out", { method: "POST" });
+    } catch {}
+    router.push("/");
+    router.refresh();
+  };
+
+  const displayName = customerName || user?.displayName || user?.email?.split("@")[0] || "My Account";
+  const initials = displayName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "U";
+
+  return (
+    <Card className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+      <CardHeader className="p-4 sm:p-5 bg-muted/40 border-b border-border space-y-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Avatar className="h-11 w-11 border border-primary/25 shrink-0">
+            <AvatarImage src={user?.photoURL || ""} alt={displayName} />
+            <AvatarFallback className="bg-primary text-primary-foreground font-bold text-sm">
+              {initials}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <p className="font-headline font-bold text-sm text-foreground truncate">{displayName}</p>
+            {user?.email && (
+              <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-primary/5 dark:bg-primary/10 px-3 py-2">
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+            <Award className="h-4 w-4 text-primary shrink-0" />
+            Club Points
+          </span>
+          <Badge variant="outline" className="rounded-full bg-background text-primary border-primary/30 font-bold text-xs px-2.5">
+            {clubPoints} pts
+          </Badge>
+        </div>
+      </CardHeader>
+
+      <CardContent className="p-3 flex flex-col gap-1.5">
+        {isAdmin && (
+          <Button
+            asChild
+            variant="outline"
+            className="justify-start rounded-xl border-blue-600/40 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 font-semibold mb-1"
+          >
+            <Link href="/admin">
+              <ShieldCheck className="mr-2.5 h-4 w-4 shrink-0" />
+              Admin Panel
+            </Link>
+          </Button>
+        )}
+
+        <nav className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-1.5" aria-label="Account navigation">
+          {navItems.map((item) => {
+            const isActive =
+              item.href === "/account/orders"
+                ? pathname === "/account" || pathname.startsWith("/account/orders")
+                : pathname.startsWith(item.href);
+
+            return (
+              <Button
+                key={item.href}
+                asChild
+                variant={isActive ? "default" : "ghost"}
+                className={cn(
+                  "justify-between rounded-xl transition-colors h-10 px-3",
+                  isActive
+                    ? "bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-2xs"
+                    : "text-foreground/85 hover:bg-muted hover:text-foreground"
                 )}
-                {navItems.map((item) => (
-                    <Button
-                        key={item.href}
-                        asChild
-                        variant={pathname.startsWith(item.href) ? "default" : "ghost"}
-                        className={cn(
-                            "justify-start transition-colors",
-                            pathname.startsWith(item.href)
-                                ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                                : "hover:bg-secondary hover:text-foreground"
-                        )}
+              >
+                <Link href={item.href}>
+                  <span className="flex items-center min-w-0">
+                    <item.icon className="mr-2.5 h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.href === "/account/wishlist" && wishlistItems.length > 0 && (
+                    <span
+                      className={cn(
+                        "ml-2 text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums",
+                        isActive
+                          ? "bg-primary-foreground/20 text-primary-foreground"
+                          : "bg-primary/10 text-primary"
+                      )}
                     >
-                        <Link href={item.href}>
-                            <item.icon className="mr-2 h-4 w-4" />
-                            {item.label}
-                        </Link>
-                    </Button>
-                ))}
-                <Separator className="my-1 opacity-70" />
-                <Button
-                    onClick={handleSignOut}
-                    variant="ghost"
-                    className="justify-start text-destructive hover:text-destructive hover:bg-destructive/10 dark:hover:bg-destructive/20 border border-transparent hover:border-destructive/20 transition-colors font-medium"
-                >
-                    <LogOut className="mr-2 h-4 w-4" />
-                    Sign Out
-                </Button>
-            </CardContent>
-        </Card>
-    );
+                      {wishlistItems.length}
+                    </span>
+                  )}
+                </Link>
+              </Button>
+            );
+          })}
+        </nav>
+
+        <Separator className="my-1.5" />
+
+        <Button
+          onClick={handleSignOut}
+          variant="ghost"
+          className="justify-start rounded-xl text-destructive hover:text-destructive hover:bg-destructive/10 dark:hover:bg-destructive/20 border border-transparent hover:border-destructive/25 transition-colors font-medium h-10 px-3"
+        >
+          <LogOut className="mr-2.5 h-4 w-4 shrink-0" />
+          Sign Out
+        </Button>
+      </CardContent>
+    </Card>
+  );
 }

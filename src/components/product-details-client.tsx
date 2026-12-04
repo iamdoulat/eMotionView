@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
 import type { Product, Brand } from "@/lib/placeholder-data";
 import { useCart } from "@/hooks/use-cart";
+import { useAuth } from "@/hooks/use-auth";
 import { useWishlist } from "@/hooks/use-wishlist";
 import { useCurrency } from "@/hooks/use-currency";
 import { useToast } from "@/hooks/use-toast";
+import { CheckoutAuthModal } from "@/components/checkout/checkout-auth-modal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -54,9 +56,11 @@ const COLOR_MAP: Record<string, string> = {
 export function ProductDetailsClient({ product, brand }: { product: Product; brand?: Brand }) {
   const { toast } = useToast();
   const { addToCart } = useCart();
+  const { user } = useAuth();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const { formatPrice, currency } = useCurrency();
   const router = useRouter();
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   useEffect(() => {
     trackViewContent(product, currency || 'BDT');
@@ -150,6 +154,10 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
 
   const handleBuyNow = () => {
     addToCart(product, quantity);
+    if (!user) {
+      setIsAuthModalOpen(true);
+      return;
+    }
     triggerNavigationLoader();
     router.push("/checkout");
   };
@@ -695,6 +703,8 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
           </div>
         </div>
       </div>
+
+      <CheckoutAuthModal open={isAuthModalOpen} onOpenChange={setIsAuthModalOpen} />
     </>
   );
 }

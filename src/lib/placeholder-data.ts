@@ -48,14 +48,17 @@ export type Review = {
 };
 
 export type ShippingAddress = {
+  fullName?: string;
   firstName?: string;
   lastName?: string;
   street: string;
+  upazila?: string;
   city: string;
   state: string;
   zipCode: string;
   country: string;
   phone?: string;
+  addressType?: 'home' | 'office';
 }
 
 export type PaymentMethod = 'card' | 'bkash' | 'sslcommerz' | 'cod' | 'stripe' | 'paypal';

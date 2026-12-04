@@ -26,6 +26,8 @@ import { currencies, currencyFlags, currencyNames } from "@/lib/currency"
 import { doc, getDoc } from "@/lib/db"
 import { defaultTopbarSettings, type TopbarSettings, type TopbarAnnouncementItem } from "@/lib/placeholder-data"
 import { LiveSearch } from "./live-search"
+import { DesktopCartDrawer } from "@/components/cart/desktop-cart-drawer"
+import { dispatchOpenCartDrawer } from "@/lib/cart-utils"
 import { CategoryMegaDropdown } from "@/components/category-mega-panel"
 import { buildCategoryMenuTree, type CategoryMenuItem } from "@/lib/category-hierarchy"
 
@@ -112,6 +114,8 @@ function TopbarAnnouncements({
 
 interface HeaderProps {
   logoUrl?: string;
+  logoWidth?: number;
+  logoHeight?: number;
   companyName?: string;
   initialTopbarSettings?: Partial<TopbarSettings> | null;
   initialCategories?: CategoryMenuItem[];
@@ -119,11 +123,15 @@ interface HeaderProps {
 
 export function Header({
   logoUrl,
+  logoWidth = 180,
+  logoHeight = 54,
   companyName = "eMotionView",
   initialTopbarSettings,
   initialCategories,
 }: HeaderProps) {
   const displayLogo = (logoUrl && !logoUrl.includes('placehold.co')) ? logoUrl : (logoUrl || '/logo.png');
+  const resolvedLogoWidth = Math.min(360, Math.max(60, Number(logoWidth) || 180));
+  const resolvedLogoHeight = Math.min(80, Math.max(24, Number(logoHeight) || 54));
   const [isScrolled, setIsScrolled] = useState(false);
   const [topbarSettings, setTopbarSettings] = useState<TopbarSettings>(() =>
     initialTopbarSettings
@@ -272,7 +280,16 @@ export function Header({
         asChild
         className={cn("relative", headerActionButtonClass, className)}
       >
-        <Link href="/cart" aria-label="Shopping Cart">
+        <Link
+          href="/cart"
+          aria-label="Shopping Cart"
+          onClick={(e) => {
+            if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+              e.preventDefault();
+              dispatchOpenCartDrawer();
+            }
+          }}
+        >
           <ShoppingCart className="h-5 w-5" />
           {isCartInitialized && (
             <Badge className="absolute -top-1 -right-1 h-5 w-5 justify-center rounded-full p-0 text-xs bg-blue-600 text-primary-foreground hover:bg-blue-700 border-2 border-background">
@@ -433,6 +450,9 @@ export function Header({
 
   return (
     <>
+      <ClientOnly>
+        <DesktopCartDrawer />
+      </ClientOnly>
       {/* Top Bar (Desktop only) - scrolls away naturally with the page, zero layout shift */}
       {topbarSettings.enabled && (
         <div className="hidden md:block bg-secondary/50 border-b border-border">
@@ -649,12 +669,15 @@ export function Header({
             {/* Desktop Logo */}
             <Link href="/" className="hidden items-center gap-2 md:flex shrink-0 dark:bg-white/95 dark:px-2.5 dark:py-1 dark:rounded-lg transition-colors">
               {displayLogo ? (
-                <div className="relative h-9 md:h-10 w-[130px] md:w-[145px]">
+                <div
+                  className="relative shrink-0"
+                  style={{ width: `${resolvedLogoWidth}px`, height: `${resolvedLogoHeight}px` }}
+                >
                   <Image
                     src={displayLogo}
                     alt={`${companyName} Logo`}
                     fill
-                    sizes="(max-width: 768px) 130px, 145px"
+                    sizes={`${resolvedLogoWidth}px`}
                     priority
                     className="object-contain object-left"
                     data-ai-hint="logo globe"
@@ -686,8 +709,8 @@ export function Header({
             </div>
           </div>
 
-          {/* --- Center / Search Group (Moved to the Right on Desktop) --- */}
-          <div className="flex flex-1 justify-center md:justify-end items-center px-1 sm:px-3 min-w-0">
+          {/* --- Center / Search Group --- */}
+          <div className="flex flex-1 justify-center xl:pr-10 items-center px-1 sm:px-3 min-w-0">
             {/* Mobile Logo */}
             <Link href="/" className="flex items-center justify-center md:hidden min-w-0 py-1 dark:bg-white/95 dark:px-2 dark:rounded-lg">
               {displayLogo ? (
@@ -707,9 +730,13 @@ export function Header({
               )}
             </Link>
 
-            {/* Desktop Live Search - shifted right */}
-            <div className="w-full max-w-lg lg:max-w-xl xl:max-w-2xl hidden md:block ml-auto">
-              <LiveSearch isMobile={false} placeholder="Search products, brands..." />
+            {/* Desktop Live Search - centered/left-balanced across app */}
+            <div className="w-full max-w-lg lg:max-w-xl xl:max-w-2xl hidden md:block mx-auto">
+              <LiveSearch
+                isMobile={false}
+                placeholder="Search here"
+                suggestedKeywords={categories.map((c) => c.name)}
+              />
             </div>
           </div>
 
@@ -749,7 +776,11 @@ export function Header({
 
         {/* Mobile Live Search Bar */}
         <div className="container mx-auto px-4 py-3 border-t relative md:hidden">
-          <LiveSearch isMobile={true} placeholder="Search products, brands..." />
+          <LiveSearch
+            isMobile={true}
+            placeholder="Search here"
+            suggestedKeywords={categories.map((c) => c.name)}
+          />
         </div>
       </header>
     </>

@@ -39,6 +39,8 @@ const PUBLIC_GENERAL_FIELDS = new Set([
   'storeTagline',
   'storeDescription',
   'logo',
+  'logoWidth',
+  'logoHeight',
   'favicon',
   'pwaAppName',
   'pwaShortName',
@@ -248,14 +250,17 @@ export function sanitizeCustomerSelfUpdate(
   if (incoming.shippingAddress && typeof incoming.shippingAddress === 'object' && !Array.isArray(incoming.shippingAddress)) {
     const addr = incoming.shippingAddress;
     safe.shippingAddress = {
+      ...(typeof addr.fullName === 'string' ? { fullName: addr.fullName.trim().slice(0, 120) } : {}),
       ...(typeof addr.firstName === 'string' ? { firstName: addr.firstName.trim().slice(0, 80) } : {}),
       ...(typeof addr.lastName === 'string' ? { lastName: addr.lastName.trim().slice(0, 80) } : {}),
       ...(typeof addr.mobileNumber === 'string' ? { mobileNumber: addr.mobileNumber.trim().slice(0, 40) } : {}),
       ...(typeof addr.street === 'string' ? { street: addr.street.trim().slice(0, 300) } : {}),
+      ...(typeof addr.upazila === 'string' ? { upazila: addr.upazila.trim().slice(0, 80) } : {}),
       ...(typeof addr.city === 'string' ? { city: addr.city.trim().slice(0, 100) } : {}),
       ...(typeof addr.state === 'string' ? { state: addr.state.trim().slice(0, 100) } : {}),
       ...(typeof addr.zipCode === 'string' ? { zipCode: addr.zipCode.trim().slice(0, 30) } : {}),
       ...(typeof addr.country === 'string' ? { country: addr.country.trim().slice(0, 100) } : {}),
+      ...(addr.addressType === 'office' || addr.addressType === 'home' ? { addressType: addr.addressType } : {}),
     };
   }
 

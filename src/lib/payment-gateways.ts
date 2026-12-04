@@ -46,10 +46,12 @@ export function normalizeCheckoutInput(body: any, user: AuthenticatedUser) {
     .slice(0, 120);
   const phone = String(addr.phone || '').trim().slice(0, 40);
   const street = String(addr.street || addr.address || '').trim().slice(0, 300);
+  const upazila = String(addr.upazila || '').trim().slice(0, 80);
   const city = String(addr.city || '').trim().slice(0, 80);
   const state = String(addr.state || city).trim().slice(0, 80);
   const zipCode = String(addr.zipCode || '').trim().slice(0, 30);
   const country = String(addr.country || 'Bangladesh').trim().slice(0, 80);
+  const addressType = addr.addressType === 'office' ? 'office' : 'home';
   const customerEmail = String(addr.email || user.email || '').trim().slice(0, 160);
 
   if (!fullName || !phone || !street || !city) {
@@ -65,14 +67,17 @@ export function normalizeCheckoutInput(body: any, user: AuthenticatedUser) {
     customerAvatar: typeof body?.customerAvatar === 'string' ? body.customerAvatar.slice(0, 500) : '',
     notes: typeof body?.notes === 'string' ? body.notes.trim().slice(0, 500) : undefined,
     shippingAddress: {
+      fullName,
       ...(firstName ? { firstName } : {}),
       ...(lastName ? { lastName } : {}),
       street,
+      ...(upazila ? { upazila } : {}),
       city,
       state,
       zipCode,
       country,
       phone,
+      addressType,
     } as Order['shippingAddress'],
   };
 }

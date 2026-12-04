@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { getMongoDb, normalizeMongoFilter } from '@/lib/mongodb';
 import { escapeRegex } from '@/lib/security';
 import { dispatchOrderNotifications } from '@/lib/notifications';
+import { removePurchasedItemsFromUserCart } from '@/lib/cart-sync-server';
 import { revalidatePublicCache } from '@/lib/public-data';
 import type { AuthenticatedUser } from '@/lib/server-auth';
 import type { Currency, Order, PaymentMethod } from '@/lib/placeholder-data';
@@ -287,6 +288,11 @@ export async function finalizeAndPersistOrder(params: {
     { ...newOrder, _id: orderId as any },
     { upsert: true }
   );
+
+  // Immediately clear purchased items from the user's abandoned/active cart record
+  removePurchasedItemsFromUserCart(user.uid, computed.orderItems).catch((err) => {
+    console.error('Failed to clean purchased items from user cart:', err);
+  });
 
   // Dispatch server-side order placed notifications asynchronously
   dispatchOrderNotifications({ event: 'order_placed', order: newOrder }).catch((err) => {

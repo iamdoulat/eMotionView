@@ -13,6 +13,7 @@ function upsertManagedMeta(id: string, name: string, content: string) {
 
   const byId = document.getElementById(id) as HTMLMetaElement | null;
   if (byId) {
+    byId.removeAttribute('media');
     byId.setAttribute('content', content);
     return;
   }
@@ -56,35 +57,43 @@ export function syncMobileStatusBarMeta(isDark: boolean): void {
 export async function clearClientThemeCaches(): Promise<void> {
   if (typeof window === 'undefined') return;
 
-  try {
-    if ('caches' in window && typeof window.caches?.keys === 'function') {
-      const cacheNames = await window.caches.keys();
-      await Promise.all(cacheNames.map((name) => window.caches.delete(name)));
-    }
-  } catch {
-    // Cache Storage unavailable in restricted/private browser contexts
+  const tasks: Promise<unknown>[] = [];
+
+  if ('caches' in window && typeof window.caches?.keys === 'function') {
+    tasks.push(
+      window.caches
+        .keys()
+        .then((cacheNames) => Promise.all(cacheNames.map((name) => window.caches.delete(name))))
+        .catch(() => undefined)
+    );
   }
 
-  try {
-    if ('serviceWorker' in navigator && typeof navigator.serviceWorker?.getRegistrations === 'function') {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(
-        regs.map((reg) =>
-          reg.update().catch(() => {
-            /* ignore update errors when offline */
-          })
-        )
-      );
-    }
-  } catch {
-    // Service Worker API unavailable
+  if ('serviceWorker' in navigator && typeof navigator.serviceWorker?.getRegistrations === 'function') {
+    tasks.push(
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((reg) => reg.update().catch(() => undefined))))
+        .catch(() => undefined)
+    );
   }
+
+  // Revalidate browser HTTP cache entry for the active route immediately on theme switch
+  if (typeof fetch === 'function' && window.location?.href) {
+    tasks.push(
+      fetch(window.location.href, {
+        cache: 'reload',
+        credentials: 'same-origin',
+      }).catch(() => undefined)
+    );
+  }
+
+  await Promise.allSettled(tasks);
 }
 
-export function applyAppTheme(
+export async function applyAppTheme(
   theme: AppTheme,
   options: { persist?: boolean; clearCache?: boolean } = {}
-): void {
+): Promise<void> {
   if (typeof document === 'undefined') return;
   const isDark = theme === 'dark';
 
@@ -100,6 +109,6 @@ export function applyAppTheme(
   window.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: theme }));
 
   if (options.clearCache) {
-    void clearClientThemeCaches();
+    await clearClientThemeCaches();
   }
 }

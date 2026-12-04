@@ -1,0 +1,596 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCurrency } from "@/hooks/use-currency";
+import { useToast } from "@/hooks/use-toast";
+import { getAuthHeaders } from "@/lib/db";
+import { normalizeCartImage } from "@/lib/cart-utils";
+import {
+  Clock,
+  ExternalLink,
+  Loader2,
+  Mail,
+  Phone,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  Trash2,
+  UserCheck,
+  Users,
+  AlertTriangle,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const FIVE_MINUTES_SECONDS = 5 * 60;
+
+interface AdminCartItem {
+  productId: string;
+  name: string;
+  image: string;
+  price: number;
+  quantity: number;
+  permalink?: string;
+  addedAt: string;
+  updatedAt: string;
+  lineTotal: number;
+  ageMinutes: number;
+  isAbandoned: boolean;
+}
+
+interface AdminUserCart {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPhone?: string;
+  items: AdminCartItem[];
+  subtotal: number;
+  totalQuantity: number;
+  firstAddedAt: string;
+  updatedAt: string;
+  lastVerifiedAt: string;
+  oldestAgeMinutes: number;
+  isAbandoned: boolean;
+  abandonedItemsCount: number;
+  abandonedValue: number;
+}
+
+interface CartStats {
+  totalUsers: number;
+  abandonedUsers: number;
+  activeUsers: number;
+  abandonedItemsCount: number;
+  abandonedTotalValue: number;
+  removedCount: number;
+  lastVerifiedAt: string;
+}
+
+function formatAgeDuration(minutes: number): string {
+  if (minutes < 60) return `${Math.max(1, minutes)}m`;
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours < 24) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+export default function AdminAbandonedCartsPage() {
+  const { formatPrice } = useCurrency();
+  const { toast } = useToast();
+
+  const [carts, setCarts] = useState<AdminUserCart[]>([]);
+  const [stats, setStats] = useState<CartStats | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [deletingKey, setDeletingKey] = useState<string | null>(null);
+  const [tab, setTab] = useState<"abandoned" | "all">("abandoned");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [nextVerifyInSec, setNextVerifyInSec] = useState(FIVE_MINUTES_SECONDS);
+
+  const fetchAndVerifyCarts = useCallback(
+    async (manual = false) => {
+      if (manual) {
+        setIsVerifying(true);
+      }
+      try {
+        const headers = await getAuthHeaders();
+        const res = await fetch("/api/admin/ccart", {
+          method: manual ? "POST" : "GET",
+          headers,
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          throw new Error("Failed to load abandoned cart data");
+        }
+        const data = await res.json();
+        setCarts(Array.isArray(data.carts) ? data.carts : []);
+        setStats(data.stats || null);
+        setNextVerifyInSec(FIVE_MINUTES_SECONDS);
+
+        if (manual) {
+          const removed = Number(data?.stats?.removedCount || 0);
+          toast({
+            title: "Abandoned Carts Verified",
+            description:
+              removed > 0
+                ? `Cleaned ${removed} purchased or unavailable cart item(s).`
+                : "All registered user carts verified against orders and inventory.",
+          });
+        }
+      } catch (error: any) {
+        console.error("Failed to fetch / verify admin ccart:", error);
+        if (manual) {
+          toast({
+            variant: "destructive",
+            title: "Verification Failed",
+            description: error?.message || "Could not verify user carts.",
+          });
+        }
+      } finally {
+        setIsLoading(false);
+        setIsVerifying(false);
+      }
+    },
+    [toast]
+  );
+
+  // Initial load + automatic 5-minute verification schedule
+  useEffect(() => {
+    fetchAndVerifyCarts(false);
+
+    const verifyTimer = setInterval(() => {
+      fetchAndVerifyCarts(false);
+    }, FIVE_MINUTES_SECONDS * 1000);
+
+    const countdownTimer = setInterval(() => {
+      setNextVerifyInSec((prev) => (prev <= 1 ? FIVE_MINUTES_SECONDS : prev - 1));
+    }, 1000);
+
+    return () => {
+      clearInterval(verifyTimer);
+      clearInterval(countdownTimer);
+    };
+  }, [fetchAndVerifyCarts]);
+
+  const handleDelete = async (userId: string, productId?: string) => {
+    const key = productId ? `${userId}:${productId}` : userId;
+    setDeletingKey(key);
+    try {
+      const headers = await getAuthHeaders();
+      const params = new URLSearchParams({ userId });
+      if (productId) params.set("productId", productId);
+      const res = await fetch(`/api/admin/ccart?${params.toString()}`, {
+        method: "DELETE",
+        headers,
+      });
+      if (!res.ok) throw new Error("Delete failed");
+      const data = await res.json();
+      setCarts(Array.isArray(data.carts) ? data.carts : []);
+      setStats(data.stats || null);
+      toast({
+        title: productId ? "Item Removed" : "User Cart Cleared",
+        description: productId
+          ? "Removed item from user's cart list."
+          : "Cleared all cart entries for this customer.",
+      });
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Action Failed",
+        description: error?.message || "Could not update cart entry.",
+      });
+    } finally {
+      setDeletingKey(null);
+    }
+  };
+
+  const visibleCarts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return carts
+      .map((cart) => {
+        const scopedItems =
+          tab === "abandoned" ? cart.items.filter((item) => item.isAbandoned) : cart.items;
+        return { ...cart, items: scopedItems };
+      })
+      .filter((cart) => {
+        if (cart.items.length === 0) return false;
+        if (!q) return true;
+        const userMatch =
+          cart.userName.toLowerCase().includes(q) ||
+          cart.userEmail.toLowerCase().includes(q) ||
+          (cart.userPhone || "").toLowerCase().includes(q);
+        const productMatch = cart.items.some((item) => item.name.toLowerCase().includes(q));
+        return userMatch || productMatch;
+      });
+  }, [carts, tab, searchTerm]);
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-xs shrink-0">
+            <ShoppingBag className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="font-headline text-2xl md:text-3xl font-bold text-foreground">
+              Abandoned &amp; User Carts
+            </h1>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              Registered customer carts older than 1 hour are flagged as abandoned; auto-verified every 5 minutes against completed orders.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Badge variant="outline" className="h-9 px-3 rounded-xl gap-1.5 font-mono text-xs bg-card">
+            <Clock className="h-3.5 w-3.5 text-primary" />
+            Next verify: {formatCountdown(nextVerifyInSec)}
+          </Badge>
+          <Button
+            size="sm"
+            onClick={() => fetchAndVerifyCarts(true)}
+            disabled={isVerifying || isLoading}
+            className="h-9 rounded-xl font-semibold"
+          >
+            {isVerifying ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="mr-2 h-4 w-4" />
+            )}
+            Verify Now
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="rounded-2xl border border-border bg-card">
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center justify-between text-xs font-semibold">
+              <span>Abandoned Users (&gt;1h)</span>
+              <AlertTriangle className="h-4 w-4 text-amber-500" />
+            </CardDescription>
+            <CardTitle className="text-2xl font-black text-foreground">
+              {stats?.abandonedUsers ?? 0}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs text-muted-foreground">
+            {stats?.abandonedItemsCount ?? 0} abandoned product(s)
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl border border-border bg-card">
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center justify-between text-xs font-semibold">
+              <span>Abandoned Cart Value</span>
+              <ShoppingBag className="h-4 w-4 text-primary" />
+            </CardDescription>
+            <CardTitle className="text-2xl font-black text-primary">
+              {formatPrice(stats?.abandonedTotalValue ?? 0)}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs text-muted-foreground">
+            Potential recoverable revenue
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl border border-border bg-card">
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center justify-between text-xs font-semibold">
+              <span>Active Carts (&lt;1h)</span>
+              <UserCheck className="h-4 w-4 text-emerald-500" />
+            </CardDescription>
+            <CardTitle className="text-2xl font-black text-foreground">
+              {stats?.activeUsers ?? 0}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs text-muted-foreground">
+            Currently browsing / checking out
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl border border-border bg-card">
+          <CardHeader className="pb-2">
+            <CardDescription className="flex items-center justify-between text-xs font-semibold">
+              <span>Total Registered Carts</span>
+              <Users className="h-4 w-4 text-muted-foreground" />
+            </CardDescription>
+            <CardTitle className="text-2xl font-black text-foreground">
+              {stats?.totalUsers ?? 0}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-xs text-muted-foreground">
+            {stats?.lastVerifiedAt
+              ? `Verified: ${new Date(stats.lastVerifiedAt).toLocaleTimeString()}`
+              : "Syncing..."}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filters & Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTab("abandoned")}
+            className={cn(
+              "px-4 py-2 rounded-full text-xs font-semibold border transition-colors cursor-pointer",
+              tab === "abandoned"
+                ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                : "bg-card text-muted-foreground border-border hover:text-foreground"
+            )}
+          >
+            Abandoned (&gt; 1 hr) ({stats?.abandonedUsers ?? 0})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("all")}
+            className={cn(
+              "px-4 py-2 rounded-full text-xs font-semibold border transition-colors cursor-pointer",
+              tab === "all"
+                ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                : "bg-card text-muted-foreground border-border hover:text-foreground"
+            )}
+          >
+            All Registered Carts ({stats?.totalUsers ?? 0})
+          </button>
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+          <Input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search customer, email, or product..."
+            className="pl-9 h-9 rounded-xl bg-card"
+          />
+        </div>
+      </div>
+
+      {/* User-wise Carts Table */}
+      <Card className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
+        <CardHeader className="p-4 sm:p-5 bg-muted/40 border-b border-border">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base sm:text-lg font-bold text-foreground">
+                User-Wise Cart Products
+              </CardTitle>
+              <CardDescription>
+                Shows product image, name, quantity, price, time elapsed, and recovery/removal actions.
+              </CardDescription>
+            </div>
+            <Badge
+              variant="outline"
+              className="rounded-full bg-primary/10 text-primary border-primary/25 font-bold text-xs px-2.5"
+            >
+              {visibleCarts.length} {visibleCarts.length === 1 ? "user" : "users"}
+            </Badge>
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="py-16 flex justify-center">
+              <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            </div>
+          ) : visibleCarts.length > 0 ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="min-w-[210px]">Registered User</TableHead>
+                    <TableHead className="min-w-[260px]">Product</TableHead>
+                    <TableHead className="text-center">Qty</TableHead>
+                    <TableHead className="text-right">Price</TableHead>
+                    <TableHead className="text-right">Line Total</TableHead>
+                    <TableHead className="text-center">Idle Time / Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visibleCarts.map((cart) => (
+                    <React.Fragment key={cart.userId}>
+                      {/* User Group Header Row */}
+                      <TableRow className="bg-muted/35 hover:bg-muted/45 border-t-2 border-border">
+                        <TableCell colSpan={4} className="py-2.5">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <span className="font-bold text-sm text-foreground">
+                              {cart.userName}
+                            </span>
+                            {cart.userEmail && (
+                              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Mail className="h-3 w-3" />
+                                {cart.userEmail}
+                              </span>
+                            )}
+                            {cart.userPhone && (
+                              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Phone className="h-3 w-3" />
+                                {cart.userPhone}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-bold text-xs text-primary py-2.5">
+                          {formatPrice(cart.items.reduce((s, it) => s + it.lineTotal, 0))}
+                        </TableCell>
+                        <TableCell className="text-center py-2.5">
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[11px] font-bold",
+                              cart.isAbandoned
+                                ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                                : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                            )}
+                          >
+                            {cart.isAbandoned ? "Abandoned (>1h)" : "Active"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right py-2.5">
+                          <div className="inline-flex items-center gap-1.5">
+                            {cart.userEmail && (
+                              <Button
+                                asChild
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2.5 rounded-lg text-xs"
+                                title="Send reminder email"
+                              >
+                                <a
+                                  href={`mailto:${cart.userEmail}?subject=${encodeURIComponent(
+                                    "Items waiting in your cart"
+                                  )}`}
+                                >
+                                  <Mail className="mr-1 h-3 w-3" />
+                                  Notify
+                                </a>
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={deletingKey === cart.userId}
+                              onClick={() => handleDelete(cart.userId)}
+                              className="h-7 px-2 rounded-lg text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                              title="Clear entire user cart"
+                            >
+                              {deletingKey === cart.userId ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                "Clear Cart"
+                              )}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+
+                      {/* User's Product Rows */}
+                      {cart.items.map((item) => {
+                        const rowKey = `${cart.userId}:${item.productId}`;
+                        const imgSrc = normalizeCartImage(item.image);
+                        return (
+                          <TableRow key={rowKey}>
+                            <TableCell className="text-xs text-muted-foreground pl-6">
+                              Added {new Date(item.addedAt).toLocaleString()}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-3">
+                                <div className="h-11 w-11 rounded-lg border border-border bg-white p-0.5 shrink-0 overflow-hidden flex items-center justify-center">
+                                  <Image
+                                    src={imgSrc}
+                                    alt={item.name}
+                                    width={44}
+                                    height={44}
+                                    className="h-full w-full object-contain"
+                                  />
+                                </div>
+                                <Link
+                                  href={`/products/${item.permalink || item.productId}`}
+                                  target="_blank"
+                                  className="text-sm font-medium text-foreground hover:text-primary line-clamp-2"
+                                >
+                                  {item.name}
+                                </Link>
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-center font-semibold tabular-nums">
+                              {item.quantity}
+                            </TableCell>
+                            <TableCell className="text-right text-sm">
+                              {formatPrice(item.price)}
+                            </TableCell>
+                            <TableCell className="text-right font-bold text-primary">
+                              {formatPrice(item.lineTotal)}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                                  item.isAbandoned
+                                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                                    : "bg-muted text-muted-foreground"
+                                )}
+                              >
+                                <Clock className="h-3 w-3" />
+                                {formatAgeDuration(item.ageMinutes)}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <Button
+                                  asChild
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8 rounded-full bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground"
+                                  title="View Product"
+                                >
+                                  <Link
+                                    href={`/products/${item.permalink || item.productId}`}
+                                    target="_blank"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                  </Link>
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  disabled={deletingKey === rowKey}
+                                  onClick={() => handleDelete(cart.userId, item.productId)}
+                                  className="h-8 w-8 rounded-full bg-destructive/10 text-destructive border border-destructive/25 hover:bg-destructive hover:text-destructive-foreground"
+                                  title="Remove product from cart"
+                                >
+                                  {deletingKey === rowKey ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  )}
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <div className="py-14 text-center px-4">
+              <span className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-primary/10 text-primary">
+                <ShoppingBag className="h-6 w-6" />
+              </span>
+              <h3 className="mt-3 text-base font-semibold text-foreground">
+                {tab === "abandoned"
+                  ? "No abandoned carts (> 1 hour) right now"
+                  : "No registered user carts found"}
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground max-w-md mx-auto">
+                {tab === "abandoned"
+                  ? "Products left unpurchased in a registered customer's cart for over 1 hour will appear here automatically."
+                  : "When logged-in shoppers add products to their cart, they are tracked here and cleared once purchased or removed."}
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

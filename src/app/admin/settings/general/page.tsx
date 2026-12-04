@@ -67,6 +67,8 @@ const generalSettingsSchema = z.object({
   storeTagline: z.string().optional().default(''),
   storeDescription: z.string().optional().default(''),
   logo: z.string().optional().default(''),
+  logoWidth: z.coerce.number().int().min(60, 'Min 60px').max(360, 'Max 360px').default(180),
+  logoHeight: z.coerce.number().int().min(24, 'Min 24px').max(80, 'Max 80px').default(54),
   favicon: z.string().optional().default(''),
   pwaAppName: z.string().optional().default(''),
   pwaShortName: z.string().optional().default(''),
@@ -139,6 +141,8 @@ const defaultSettings: GeneralSettingsFormData = {
   storeTagline: 'Biggest Smart Gadget & SmartPhone Collection',
   storeDescription: 'Your premier destination for authentic smartwatches, audio gear, phones, and modern smart lifestyle gadgets in Bangladesh.',
   logo: '/api/r2/proxy?key=general%2F1780921429643-motion-logo.webp',
+  logoWidth: 180,
+  logoHeight: 54,
   favicon: '/api/r2/proxy?key=general%2Ffavicon-1795715649669.ico',
   pwaAppName: 'eMotionView',
   pwaShortName: 'eMotionView',
@@ -208,6 +212,8 @@ export default function GeneralSettingsPage() {
   const { reset, handleSubmit, watch, setValue, formState: { isSubmitting, isDirty } } = form;
 
   const currentLogo = watch('logo');
+  const currentLogoWidth = Math.min(360, Math.max(60, Number(watch('logoWidth')) || 180));
+  const currentLogoHeight = Math.min(80, Math.max(24, Number(watch('logoHeight')) || 54));
   const currentFavicon = watch('favicon');
   const currentPwaLogo = watch('pwaLogo');
   const currentOgImage = watch('ogImage');
@@ -245,6 +251,14 @@ export default function GeneralSettingsPage() {
             ...nonAiData,
             storeName: data.storeName || data.companyName || defaultSettings.storeName,
             companyName: data.companyName || defaultSettings.companyName,
+            logoWidth:
+              typeof data.logoWidth === 'number' && data.logoWidth >= 60 && data.logoWidth <= 360
+                ? Math.round(data.logoWidth)
+                : defaultSettings.logoWidth,
+            logoHeight:
+              typeof data.logoHeight === 'number' && data.logoHeight >= 24 && data.logoHeight <= 80
+                ? Math.round(data.logoHeight)
+                : defaultSettings.logoHeight,
             defaultLanguage:
               (typeof data.defaultLanguage === 'string' && data.defaultLanguage.trim()) ||
               defaultSettings.defaultLanguage,
@@ -518,31 +532,50 @@ export default function GeneralSettingsPage() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                   {/* Header Logo */}
                   <div className="space-y-4 p-4 rounded-lg border bg-card">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div>
                         <Label className="text-base font-semibold">Header Logo</Label>
                         <p className="text-xs text-muted-foreground mt-0.5">Recommended format: Transparent PNG or WebP (max 350x90px)</p>
                       </div>
-                      <Badge variant="secondary">Header</Badge>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="outline" className="font-mono text-[11px]">
+                          {currentLogoWidth} × {currentLogoHeight}px
+                        </Badge>
+                        <Badge variant="secondary">Header</Badge>
+                      </div>
                     </div>
 
                     <div className="flex flex-col sm:flex-row items-center gap-4 p-4 border rounded-md bg-secondary/30">
-                      <div className="relative h-16 w-44 rounded-md border bg-background flex items-center justify-center overflow-hidden p-2">
+                      <div
+                        className="relative rounded-md border bg-background flex items-center justify-center overflow-hidden p-2 shrink-0 max-w-full"
+                        style={{
+                          width: `${Math.min(currentLogoWidth + 16, 230)}px`,
+                          height: `${Math.min(currentLogoHeight + 16, 92)}px`,
+                        }}
+                      >
                         {currentLogo ? (
-                          <Image
-                            src={currentLogo}
-                            alt="Store Logo"
-                            width={160}
-                            height={50}
-                            className="max-h-full max-w-full object-contain"
-                            unoptimized
-                          />
+                          <div
+                            className="relative max-w-full max-h-full"
+                            style={{
+                              width: `${Math.min(currentLogoWidth, 214)}px`,
+                              height: `${Math.min(currentLogoHeight, 76)}px`,
+                            }}
+                          >
+                            <Image
+                              src={currentLogo}
+                              alt="Store Logo"
+                              fill
+                              sizes="214px"
+                              className="object-contain"
+                              unoptimized
+                            />
+                          </div>
                         ) : (
                           <span className="text-xs text-muted-foreground">No Logo</span>
                         )}
                       </div>
-                      <div className="flex-1 w-full space-y-2">
-                        <div className="flex items-center gap-2">
+                      <div className="flex-1 w-full space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <label className="cursor-pointer">
                             <Button type="button" variant="outline" size="sm" disabled={isUploadingLogo} asChild>
                               <span>
@@ -560,6 +593,20 @@ export default function GeneralSettingsPage() {
                               }}
                             />
                           </label>
+                          {(currentLogoWidth !== 180 || currentLogoHeight !== 54) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setValue('logoWidth', 180, { shouldDirty: true });
+                                setValue('logoHeight', 54, { shouldDirty: true });
+                              }}
+                              className="text-xs h-8 cursor-pointer"
+                            >
+                              Reset (180×54)
+                            </Button>
+                          )}
                         </div>
                         <Input
                           placeholder="Or paste direct image URL"
@@ -567,6 +614,50 @@ export default function GeneralSettingsPage() {
                           onChange={(e) => setValue('logo', e.target.value, { shouldDirty: true })}
                           className="text-xs h-8"
                         />
+                        <div className="grid grid-cols-2 gap-3 pt-1">
+                          <FormField
+                            control={form.control}
+                            name="logoWidth"
+                            render={({ field }) => (
+                              <FormItem className="space-y-1">
+                                <FormLabel className="text-xs">Desktop Width (px)</FormLabel>
+                                <FormControl>
+                                  <Input
+                                    type="number"
+                                    min={60}
+                                    max={360}
+                                    step={2}
+                                    className="h-8 text-xs"
+                                    {...field}
+                                    onChange={(e) => field.onChange(e.target.value === '' ? '' : Number(e.target.value))}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                          <FormField
+                            control={form.control}
+                            name="logoHeight"
+                            render={({ field }) => (
+                              <FormItem className="space-y-1">
+                                <FormLabel className="text-xs">Desktop Height (px)</FormLabel>
+                                <FormControl>
+                                  <Input
+                                    type="number"
+                                    min={24}
+                                    max={80}
+                                    step={2}
+                                    className="h-8 text-xs"
+                                    {...field}
+                                    onChange={(e) => field.onChange(e.target.value === '' ? '' : Number(e.target.value))}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>

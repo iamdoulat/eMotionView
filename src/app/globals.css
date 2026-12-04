@@ -79,6 +79,14 @@
     overflow-x: clip;
     width: 100%;
   }
+  /* Keep sticky header pinned when Radix RemoveScroll locks scroll on Select/Dropdown open */
+  html body[data-scroll-locked] {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    position: static !important;
+    margin-right: 0 !important;
+    padding-right: 0 !important;
+  }
 }
 
 /* Visible, smooth vertical scrollbar for modals and scroll panels */

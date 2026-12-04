@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   LayoutDashboard,
   ShoppingCart,
+  ShoppingBag,
   Package,
   Users,
   LineChart,
@@ -50,6 +51,7 @@ const topNavItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/analytics", label: "Analytics", icon: LineChart },
   { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
+  { href: "/admin/ccart", label: "Abandoned Carts", icon: ShoppingBag },
 ];
 
 const productNavItems = [

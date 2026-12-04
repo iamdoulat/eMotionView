@@ -1,0 +1,440 @@
+import 'server-only';
+import { getMongoDb } from '@/lib/mongodb';
+import type { AuthenticatedUser } from '@/lib/server-auth';
+import { rewriteR2Value } from '@/lib/data-api-policy';
+
+export const USER_CARTS_COLLECTION = 'user_carts';
+export const ABANDONED_CART_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
+export const VERIFY_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+
+export interface StoredCartProductItem {
+  productId: string;
+  name: string;
+  image: string;
+  price: number;
+  quantity: number;
+  permalink?: string;
+  addedAt: string;
+  updatedAt: string;
+}
+
+export interface UserCartRecord {
+  _id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPhone?: string;
+  items: StoredCartProductItem[];
+  subtotal: number;
+  totalQuantity: number;
+  firstAddedAt: string;
+  updatedAt: string;
+  lastVerifiedAt?: string;
+}
+
+export interface VerifiedCartItem extends StoredCartProductItem {
+  lineTotal: number;
+  ageMinutes: number;
+  isAbandoned: boolean;
+}
+
+export interface VerifiedUserCart {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPhone?: string;
+  items: VerifiedCartItem[];
+  subtotal: number;
+  totalQuantity: number;
+  firstAddedAt: string;
+  updatedAt: string;
+  lastVerifiedAt: string;
+  oldestAgeMinutes: number;
+  isAbandoned: boolean;
+  abandonedItemsCount: number;
+  abandonedValue: number;
+}
+
+function resolveProductId(raw: any): string {
+  return String(raw?.productId || raw?.id || raw?._id || '').trim();
+}
+
+function summarizeCart(items: StoredCartProductItem[]) {
+  const subtotal = Math.round(
+    items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0) * 100
+  ) / 100;
+  const totalQuantity = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  const firstAddedAt = items.reduce((earliest, item) => {
+    const t = Date.parse(item.addedAt);
+    const e = Date.parse(earliest);
+    return Number.isFinite(t) && (!Number.isFinite(e) || t < e) ? item.addedAt : earliest;
+  }, items[0]?.addedAt || new Date().toISOString());
+
+  return { subtotal, totalQuantity, firstAddedAt };
+}
+
+export async function syncAuthenticatedUserCart(user: AuthenticatedUser, rawItems: unknown[]) {
+  const db = await getMongoDb();
+  const col = db.collection(USER_CARTS_COLLECTION);
+
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    await col.deleteOne({ _id: user.uid as any });
+    return { synced: true, count: 0 };
+  }
+
+  const existing = (await col.findOne({ _id: user.uid as any })) as UserCartRecord | null;
+  const existingAddedAtMap = new Map<string, string>();
+  if (existing && Array.isArray(existing.items)) {
+    for (const prev of existing.items) {
+      if (prev?.productId && prev?.addedAt) {
+        existingAddedAtMap.set(prev.productId, prev.addedAt);
+      }
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const deduped = new Map<string, StoredCartProductItem>();
+
+  for (const raw of rawItems) {
+    const productId = resolveProductId(raw);
+    if (!productId) continue;
+    const itemObj = raw as Record<string, any>;
+    const qty = Math.min(999, Math.max(1, Math.round(Number(itemObj.quantity || 1))));
+    const price = Math.max(0, Number(itemObj.price || 0));
+    const image =
+      Array.isArray(itemObj.images) && itemObj.images[0]
+        ? String(itemObj.images[0])
+        : typeof itemObj.image === 'string'
+        ? itemObj.image
+        : '';
+
+    const prev = deduped.get(productId);
+    if (prev) {
+      prev.quantity = Math.min(999, prev.quantity + qty);
+      continue;
+    }
+
+    deduped.set(productId, {
+      productId,
+      name: String(itemObj.name || 'Product').trim().slice(0, 180),
+      image: rewriteR2Value(image),
+      price,
+      quantity: qty,
+      ...(typeof itemObj.permalink === 'string' && itemObj.permalink ? { permalink: itemObj.permalink } : {}),
+      addedAt: existingAddedAtMap.get(productId) || nowIso,
+      updatedAt: nowIso,
+    });
+  }
+
+  const items = Array.from(deduped.values());
+  if (items.length === 0) {
+    await col.deleteOne({ _id: user.uid as any });
+    return { synced: true, count: 0 };
+  }
+
+  // Enrich customer contact metadata from customers/users collections
+  const customerDoc =
+    (await db.collection('customers').findOne({ _id: user.uid as any })) ||
+    (await db.collection('users').findOne({ _id: user.uid as any }));
+
+  const userName =
+    String(customerDoc?.name || existing?.userName || user.email?.split('@')[0] || 'Customer').trim();
+  const userEmail = String(customerDoc?.email || existing?.userEmail || user.email || '').trim();
+  const userPhone = String(
+    customerDoc?.mobileNumber ||
+      customerDoc?.shippingAddress?.mobileNumber ||
+      customerDoc?.shippingAddress?.phone ||
+      existing?.userPhone ||
+      ''
+  ).trim();
+
+  const { subtotal, totalQuantity, firstAddedAt } = summarizeCart(items);
+
+  const nextDoc: UserCartRecord = {
+    _id: user.uid,
+    userId: user.uid,
+    userName,
+    userEmail,
+    ...(userPhone ? { userPhone } : {}),
+    items,
+    subtotal,
+    totalQuantity,
+    firstAddedAt,
+    updatedAt: nowIso,
+    lastVerifiedAt: nowIso,
+  };
+
+  await col.replaceOne({ _id: user.uid as any }, nextDoc as any, { upsert: true });
+  return { synced: true, count: items.length };
+}
+
+export async function removePurchasedItemsFromUserCart(
+  userId: string,
+  purchasedItems: Array<{ productId?: string }>
+): Promise<void> {
+  if (!userId || !Array.isArray(purchasedItems) || purchasedItems.length === 0) return;
+
+  const db = await getMongoDb();
+  const col = db.collection(USER_CARTS_COLLECTION);
+  const existing = (await col.findOne({ _id: userId as any })) as UserCartRecord | null;
+  if (!existing || !Array.isArray(existing.items)) return;
+
+  const purchasedIds = new Set(
+    purchasedItems.map((i) => String(i.productId || '').trim()).filter(Boolean)
+  );
+  const remaining = existing.items.filter((item) => !purchasedIds.has(String(item.productId)));
+
+  if (remaining.length === 0) {
+    await col.deleteOne({ _id: userId as any });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const { subtotal, totalQuantity, firstAddedAt } = summarizeCart(remaining);
+  await col.updateOne(
+    { _id: userId as any },
+    {
+      $set: {
+        items: remaining,
+        subtotal,
+        totalQuantity,
+        firstAddedAt,
+        updatedAt: nowIso,
+        lastVerifiedAt: nowIso,
+      },
+    }
+  );
+}
+
+export async function verifyAndCleanUserCarts() {
+  const db = await getMongoDb();
+  const col = db.collection(USER_CARTS_COLLECTION);
+  const rawCarts = (await col.find({}).toArray()) as unknown as UserCartRecord[];
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  if (rawCarts.length === 0) {
+    return {
+      carts: [] as VerifiedUserCart[],
+      stats: {
+        totalUsers: 0,
+        abandonedUsers: 0,
+        activeUsers: 0,
+        abandonedItemsCount: 0,
+        abandonedTotalValue: 0,
+        removedCount: 0,
+        lastVerifiedAt: nowIso,
+      },
+    };
+  }
+
+  const userIds = rawCarts.map((c) => String(c.userId || c._id)).filter(Boolean);
+  const allProductIds = Array.from(
+    new Set(rawCarts.flatMap((c) => (Array.isArray(c.items) ? c.items.map((i) => String(i.productId)) : [])))
+  ).filter(Boolean);
+
+  // Fetch non-cancelled orders for those users and valid products in parallel
+  const [recentOrders, productDocs, customerDocs] = await Promise.all([
+    db
+      .collection('orders')
+      .find({ userId: { $in: userIds }, status: { $ne: 'Cancelled' } })
+      .project({ userId: 1, date: 1, items: 1 })
+      .toArray(),
+    db
+      .collection('products')
+      .find({
+        $or: [
+          { _id: { $in: allProductIds as any } },
+          { id: { $in: allProductIds } },
+        ],
+      })
+      .project({ _id: 1, id: 1, name: 1, price: 1, images: 1, permalink: 1 })
+      .toArray(),
+    db
+      .collection('customers')
+      .find({ _id: { $in: userIds as any } })
+      .project({ _id: 1, name: 1, email: 1, mobileNumber: 1, shippingAddress: 1 })
+      .toArray(),
+  ]);
+
+  const productMap = new Map<string, any>();
+  for (const p of productDocs) {
+    const pId = p._id ? p._id.toString() : '';
+    if (pId) productMap.set(pId, p);
+    if (p.id) productMap.set(String(p.id), p);
+  }
+
+  const customerMap = new Map<string, any>();
+  for (const cust of customerDocs) {
+    const cId = cust._id ? cust._id.toString() : '';
+    if (cId) customerMap.set(cId, cust);
+  }
+
+  // Build map of userId -> latest non-cancelled purchase timestamp per productId
+  const userPurchasedMap = new Map<string, Map<string, number>>();
+  for (const order of recentOrders) {
+    const uid = String(order.userId || '');
+    const orderMs = Date.parse(String(order.date || ''));
+    if (!uid || !Number.isFinite(orderMs) || !Array.isArray(order.items)) continue;
+    let prodTimeMap = userPurchasedMap.get(uid);
+    if (!prodTimeMap) {
+      prodTimeMap = new Map<string, number>();
+      userPurchasedMap.set(uid, prodTimeMap);
+    }
+    for (const item of order.items) {
+      const pid = String(item?.productId || '');
+      if (!pid) continue;
+      const prevTime = prodTimeMap.get(pid) || 0;
+      if (orderMs > prevTime) prodTimeMap.set(pid, orderMs);
+    }
+  }
+
+  let removedCount = 0;
+  const verifiedCarts: VerifiedUserCart[] = [];
+
+  for (const cart of rawCarts) {
+    const uid = String(cart.userId || cart._id);
+    const prodPurchases = userPurchasedMap.get(uid);
+    const origItems = Array.isArray(cart.items) ? cart.items : [];
+    const survivingItems: StoredCartProductItem[] = [];
+    let modified = false;
+
+    for (const item of origItems) {
+      const pid = String(item.productId || '');
+      if (!pid) {
+        modified = true;
+        removedCount += 1;
+        continue;
+      }
+
+      const addedMs = Date.parse(item.addedAt || cart.updatedAt || nowIso);
+      const purchasedMs = prodPurchases?.get(pid);
+      // If purchased after adding to cart, strip from abandoned cart
+      if (purchasedMs && Number.isFinite(addedMs) && purchasedMs >= addedMs - 5000) {
+        modified = true;
+        removedCount += 1;
+        continue;
+      }
+
+      // Verify product still exists in catalog
+      const catalogProduct = productMap.get(pid);
+      if (!catalogProduct) {
+        modified = true;
+        removedCount += 1;
+        continue;
+      }
+
+      const freshImage =
+        Array.isArray(catalogProduct.images) && catalogProduct.images[0]
+          ? rewriteR2Value(String(catalogProduct.images[0]))
+          : rewriteR2Value(item.image || '');
+
+      survivingItems.push({
+        ...item,
+        name: String(catalogProduct.name || item.name),
+        price: Number.isFinite(Number(catalogProduct.price)) ? Number(catalogProduct.price) : item.price,
+        image: freshImage,
+        permalink: catalogProduct.permalink || item.permalink,
+      });
+    }
+
+    if (survivingItems.length === 0) {
+      await col.deleteOne({ _id: cart._id as any });
+      continue;
+    }
+
+    const cust = customerMap.get(uid);
+    const userName = String(cust?.name || cart.userName || 'Customer').trim();
+    const userEmail = String(cust?.email || cart.userEmail || '').trim();
+    const userPhone = String(
+      cust?.mobileNumber ||
+        cust?.shippingAddress?.mobileNumber ||
+        cust?.shippingAddress?.phone ||
+        cart.userPhone ||
+        ''
+    ).trim();
+
+    const { subtotal, totalQuantity, firstAddedAt } = summarizeCart(survivingItems);
+
+    if (modified || survivingItems.length !== origItems.length) {
+      await col.updateOne(
+        { _id: cart._id as any },
+        {
+          $set: {
+            userName,
+            userEmail,
+            ...(userPhone ? { userPhone } : {}),
+            items: survivingItems,
+            subtotal,
+            totalQuantity,
+            firstAddedAt,
+            lastVerifiedAt: nowIso,
+          },
+        }
+      );
+    } else {
+      await col.updateOne({ _id: cart._id as any }, { $set: { lastVerifiedAt: nowIso } });
+    }
+
+    const verifiedItems: VerifiedCartItem[] = survivingItems.map((item) => {
+      const refMs = Date.parse(item.addedAt || cart.updatedAt || nowIso);
+      const ageMs = Math.max(0, nowMs - (Number.isFinite(refMs) ? refMs : nowMs));
+      const ageMinutes = Math.floor(ageMs / 60_000);
+      const isAbandoned = ageMs >= ABANDONED_CART_THRESHOLD_MS;
+      return {
+        ...item,
+        lineTotal: Math.round(item.price * item.quantity * 100) / 100,
+        ageMinutes,
+        isAbandoned,
+      };
+    });
+
+    const oldestAgeMinutes = verifiedItems.reduce(
+      (max, it) => (it.ageMinutes > max ? it.ageMinutes : max),
+      0
+    );
+    const abandonedItems = verifiedItems.filter((it) => it.isAbandoned);
+    const isAbandoned = abandonedItems.length > 0;
+    const abandonedValue =
+      Math.round(abandonedItems.reduce((s, it) => s + it.lineTotal, 0) * 100) / 100;
+
+    verifiedCarts.push({
+      userId: uid,
+      userName,
+      userEmail,
+      ...(userPhone ? { userPhone } : {}),
+      items: verifiedItems,
+      subtotal,
+      totalQuantity,
+      firstAddedAt,
+      updatedAt: cart.updatedAt || nowIso,
+      lastVerifiedAt: nowIso,
+      oldestAgeMinutes,
+      isAbandoned,
+      abandonedItemsCount: abandonedItems.length,
+      abandonedValue,
+    });
+  }
+
+  verifiedCarts.sort((a, b) => {
+    if (a.isAbandoned !== b.isAbandoned) return a.isAbandoned ? -1 : 1;
+    return b.oldestAgeMinutes - a.oldestAgeMinutes;
+  });
+
+  const abandonedUsersList = verifiedCarts.filter((c) => c.isAbandoned);
+
+  return {
+    carts: verifiedCarts,
+    stats: {
+      totalUsers: verifiedCarts.length,
+      abandonedUsers: abandonedUsersList.length,
+      activeUsers: verifiedCarts.length - abandonedUsersList.length,
+      abandonedItemsCount: abandonedUsersList.reduce((s, c) => s + c.abandonedItemsCount, 0),
+      abandonedTotalValue:
+        Math.round(abandonedUsersList.reduce((s, c) => s + c.abandonedValue, 0) * 100) / 100,
+      removedCount,
+      lastVerifiedAt: nowIso,
+    },
+  };
+}
