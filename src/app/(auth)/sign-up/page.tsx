@@ -12,8 +12,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { CaptchaWidget, useAuthSecuritySettings } from '@/components/auth/captcha-widget';
+import { AuthStoreLogo, useAuthBranding } from '@/components/auth/auth-branding';
 import { useToast } from '@/hooks/use-toast';
-import { Eye, EyeOff, Lock, Mail, User as UserIcon, UserPlus } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, User as UserIcon } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import { db, doc, setDoc, getDoc } from '@/lib/db';
 import { createUserWithEmailAndPassword, updateProfile, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
@@ -36,6 +37,7 @@ function SignUpForm() {
   const redirectParam = searchParams.get('redirect');
   const { toast } = useToast();
   const securitySettings = useAuthSecuritySettings('register');
+  const { storeName } = useAuthBranding();
 
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -232,13 +234,11 @@ function SignUpForm() {
   return (
     <Card className="rounded-2xl border border-border bg-card shadow-lg overflow-hidden">
       <CardHeader className="text-center bg-muted/40 border-b border-border px-6 py-6">
-        <div className="mx-auto mb-3 h-12 w-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-xs ring-4 ring-primary/15">
-          <UserPlus className="h-5 w-5" />
-        </div>
+        <AuthStoreLogo />
         <CardTitle className="font-headline text-2xl font-bold text-foreground">
           Create an Account
         </CardTitle>
-        <CardDescription>Join eMotionView for faster checkout, downloads &amp; rewards</CardDescription>
+        <CardDescription>Join {storeName} for faster checkout, downloads &amp; rewards</CardDescription>
       </CardHeader>
 
       <Form {...form}>

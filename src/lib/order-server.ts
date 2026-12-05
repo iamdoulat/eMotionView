@@ -4,6 +4,7 @@ import { getMongoDb, normalizeMongoFilter } from '@/lib/mongodb';
 import { escapeRegex } from '@/lib/security';
 import { dispatchOrderNotifications } from '@/lib/notifications';
 import { removePurchasedItemsFromUserCart } from '@/lib/cart-sync-server';
+import { recordRecentPurchaseFromOrder } from '@/lib/recent-purchase-server';
 import { revalidatePublicCache } from '@/lib/public-data';
 import type { AuthenticatedUser } from '@/lib/server-auth';
 import type { Currency, Order, PaymentMethod } from '@/lib/placeholder-data';
@@ -292,6 +293,11 @@ export async function finalizeAndPersistOrder(params: {
   // Immediately clear purchased items from the user's abandoned/active cart record
   removePurchasedItemsFromUserCart(user.uid, computed.orderItems).catch((err) => {
     console.error('Failed to clean purchased items from user cart:', err);
+  });
+
+  // Record purchase for frontend Social Proof / Recent Purchase Notification queue
+  recordRecentPurchaseFromOrder(newOrder).catch((err) => {
+    console.error('Failed to record recent purchase notification:', err);
   });
 
   // Dispatch server-side order placed notifications asynchronously

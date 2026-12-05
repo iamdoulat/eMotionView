@@ -21,6 +21,7 @@ import { format } from 'date-fns';
 import { collection, getDocs, doc, setDoc, docToJSON } from '@/lib/db';
 import { db } from '@/lib/db';
 import { getOrderTransactionId, generateTransactionId } from '@/lib/trx-id';
+import { RecentPurchaseNotificationsSection } from '@/components/admin/recent-purchase-notifications-section';
 
 type StatusFilter = "all" | Order['status'];
 
@@ -111,7 +112,7 @@ export default function AdminOrdersPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <Card>
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -261,6 +262,8 @@ export default function AdminOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+
+      <RecentPurchaseNotificationsSection />
+    </div>
   );
 }

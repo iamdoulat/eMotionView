@@ -26,6 +26,7 @@ import { DataLayerProvider } from '@/components/tracking/data-layer';
 import { NavigationLoader } from '@/components/navigation-loader';
 import { MaintenanceGate } from '@/components/maintenance-gate';
 import { TawkChat } from '@/components/tawk-chat';
+import { RecentPurchaseNotification } from '@/components/recent-purchase-notification';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -279,6 +280,7 @@ export default async function RootLayout({
             enabled={Boolean((settings as any).tawkEnabled)}
             chatUrl={(settings as any).tawkChatUrl || ''}
           />
+          <RecentPurchaseNotification />
           <Toaster />
         </DataLayerProvider>
 
