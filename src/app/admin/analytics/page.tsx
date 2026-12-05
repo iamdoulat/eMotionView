@@ -327,7 +327,7 @@ export default function AdminAnalyticsPage() {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/30">
-                <TableHead className="w-14 text-center">#</TableHead>
+                <TableHead className="w-16 text-center">SL</TableHead>
                 <TableHead>Product</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead className="text-right">Sales Qty</TableHead>
@@ -347,20 +347,17 @@ export default function AdminAnalyticsPage() {
                   return (
                     <TableRow key={product.id} className="hover:bg-muted/40 transition-colors">
                       <TableCell className="text-center font-medium">
-                        {globalRank <= 3 ? (
-                          <span
-                            className={cn(
-                              "inline-flex items-center justify-center h-6 w-6 rounded-full text-xs font-bold",
-                              globalRank === 1 && "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300",
-                              globalRank === 2 && "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border border-slate-300",
-                              globalRank === 3 && "bg-amber-700/20 text-amber-900 dark:bg-amber-950/30 dark:text-amber-400 border border-amber-600/30"
-                            )}
-                          >
-                            {globalRank}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">#{globalRank}</span>
-                        )}
+                        <span
+                          className={cn(
+                            "inline-flex items-center justify-center min-w-7 h-7 px-1.5 rounded-full text-xs font-bold tabular-nums border",
+                            globalRank === 1 && "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300",
+                            globalRank === 2 && "bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border-slate-300",
+                            globalRank === 3 && "bg-amber-700/20 text-amber-900 dark:bg-amber-950/30 dark:text-amber-400 border-amber-600/30",
+                            globalRank > 3 && "bg-muted/60 text-muted-foreground border-border/80"
+                          )}
+                        >
+                          {globalRank}
+                        </span>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-3">
