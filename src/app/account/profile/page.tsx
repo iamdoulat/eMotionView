@@ -53,7 +53,7 @@ export default function ProfilePage() {
   const [shipLastName, setShipLastName] = useState("");
   const [shipMobile, setShipMobile] = useState("");
 
-  const [userCollection, setUserCollection] = useState<"customers" | "users">("customers");
+  const [userCollection, setUserCollection] = useState<"customers" | "staffs" | "users">("customers");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -70,14 +70,21 @@ export default function ProfilePage() {
         try {
           const customerDocRef = doc(db, "customers", currentUser.uid);
           let userDocSnap = await getDoc(customerDocRef);
-          let collectionName: "customers" | "users" = "customers";
+          let collectionName: "customers" | "staffs" | "users" = "customers";
 
           if (!userDocSnap.exists()) {
-            const userDocRef = doc(db, "users", currentUser.uid);
-            const staffSnap = await getDoc(userDocRef);
+            const staffDocRef = doc(db, "staffs", currentUser.uid);
+            const staffSnap = await getDoc(staffDocRef);
             if (staffSnap.exists()) {
               userDocSnap = staffSnap;
-              collectionName = "users";
+              collectionName = "staffs";
+            } else {
+              const userDocRef = doc(db, "users", currentUser.uid);
+              const legacySnap = await getDoc(userDocRef);
+              if (legacySnap.exists()) {
+                userDocSnap = legacySnap;
+                collectionName = "users";
+              }
             }
           }
 

@@ -1,18 +1,33 @@
 "use client";
 
+import Link from "next/link";
 import { AdminSidebar } from "@/components/layout/admin-sidebar";
 import { useAuth } from "@/hooks/use-auth";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, ShieldAlert, ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { canAccessAdminPath, getFirstAccessibleAdminPath } from "@/lib/staff-permissions";
 
 const ADMIN_ROLES = ['admin', 'manager', 'staff'];
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
-  const { user, role, isLoading } = useAuth();
+export function AdminShell({
+  children,
+  initialRole,
+  initialPermissions,
+}: {
+  children: React.ReactNode;
+  initialRole?: string;
+  initialPermissions?: string[];
+}) {
+  const { user, role, permissions, isLoading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
-  const isAuthorized = Boolean(role && ADMIN_ROLES.includes(role.toLowerCase()));
+  const effectiveRole = role || initialRole;
+  const effectivePermissions = permissions ?? initialPermissions;
+  const isAuthorized = Boolean(effectiveRole && ADMIN_ROLES.includes(effectiveRole.toLowerCase()));
 
   useEffect(() => {
     if (!isLoading) {
@@ -32,14 +47,42 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const hasRouteAccess = canAccessAdminPath(effectiveRole, effectivePermissions, pathname);
+  const fallbackAdminHref = getFirstAccessibleAdminPath(effectiveRole, effectivePermissions);
+
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
         <div className="lg:col-span-1">
-          <AdminSidebar />
+          <AdminSidebar role={effectiveRole} permissions={effectivePermissions} />
         </div>
         <div className="lg:col-span-4 min-w-0">
-          {children}
+          {hasRouteAccess ? (
+            children
+          ) : (
+            <Card className="rounded-2xl border border-amber-500/30 bg-card shadow-sm max-w-xl mx-auto mt-10">
+              <CardHeader className="text-center pb-3">
+                <div className="mx-auto mb-3 h-12 w-12 rounded-2xl bg-amber-500/15 text-amber-600 flex items-center justify-center">
+                  <ShieldAlert className="h-6 w-6" />
+                </div>
+                <CardTitle className="text-xl">Permission Required</CardTitle>
+                <CardDescription className="text-sm">
+                  Your current role (<span className="font-semibold text-foreground">{effectiveRole}</span>) does not have permission to open this module.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col items-center gap-4 pt-2 pb-6">
+                <p className="text-xs text-muted-foreground text-center max-w-md">
+                  An Administrator can grant access to this section under <span className="font-medium text-foreground">Staffs &amp; Access Control</span>.
+                </p>
+                <Button asChild className="gap-2">
+                  <Link href={fallbackAdminHref}>
+                    <span>Open Allowed Workspace</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </div>

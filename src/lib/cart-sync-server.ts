@@ -1,7 +1,16 @@
 import 'server-only';
-import { getMongoDb } from '@/lib/mongodb';
-import type { AuthenticatedUser } from '@/lib/server-auth';
+import { getMongoDb, normalizeMongoFilter } from '@/lib/mongodb';
+import {
+  getStaffAndAdminIdentifiers,
+  isAdminRole,
+  type AuthenticatedUser,
+} from '@/lib/server-auth';
 import { rewriteR2Value } from '@/lib/data-api-policy';
+import {
+  cancelPendingCartAutomationJobs,
+  enqueueAutomationForCart,
+  runDailyAutomationSweep,
+} from '@/lib/automation-server';
 
 export const USER_CARTS_COLLECTION = 'user_carts';
 export const ABANDONED_CART_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
@@ -77,8 +86,15 @@ export async function syncAuthenticatedUserCart(user: AuthenticatedUser, rawItem
   const db = await getMongoDb();
   const col = db.collection(USER_CARTS_COLLECTION);
 
+  // Staff / Admin accounts remain strictly in Administration
+  if (isAdminRole(user.role)) {
+    await col.deleteOne({ _id: user.uid as any });
+    return { synced: false, skippedAdmin: true, count: 0 };
+  }
+
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     await col.deleteOne({ _id: user.uid as any });
+    cancelPendingCartAutomationJobs(user.uid, 'Customer cleared cart').catch(() => { });
     return { synced: true, count: 0 };
   }
 
@@ -105,8 +121,8 @@ export async function syncAuthenticatedUserCart(user: AuthenticatedUser, rawItem
       Array.isArray(itemObj.images) && itemObj.images[0]
         ? String(itemObj.images[0])
         : typeof itemObj.image === 'string'
-        ? itemObj.image
-        : '';
+          ? itemObj.image
+          : '';
 
     const prev = deduped.get(productId);
     if (prev) {
@@ -134,18 +150,18 @@ export async function syncAuthenticatedUserCart(user: AuthenticatedUser, rawItem
 
   // Enrich customer contact metadata from customers/users collections
   const customerDoc =
-    (await db.collection('customers').findOne({ _id: user.uid as any })) ||
-    (await db.collection('users').findOne({ _id: user.uid as any }));
+    (await db.collection('customers').findOne({ $or: [{ _id: user.uid as any }, { uid: user.uid }] })) ||
+    (await db.collection('users').findOne({ $or: [{ _id: user.uid as any }, { uid: user.uid }] }));
 
   const userName =
     String(customerDoc?.name || existing?.userName || user.email?.split('@')[0] || 'Customer').trim();
   const userEmail = String(customerDoc?.email || existing?.userEmail || user.email || '').trim();
   const userPhone = String(
     customerDoc?.mobileNumber ||
-      customerDoc?.shippingAddress?.mobileNumber ||
-      customerDoc?.shippingAddress?.phone ||
-      existing?.userPhone ||
-      ''
+    customerDoc?.shippingAddress?.mobileNumber ||
+    customerDoc?.shippingAddress?.phone ||
+    existing?.userPhone ||
+    ''
   ).trim();
 
   const { subtotal, totalQuantity, firstAddedAt } = summarizeCart(items);
@@ -165,6 +181,9 @@ export async function syncAuthenticatedUserCart(user: AuthenticatedUser, rawItem
   };
 
   await col.replaceOne({ _id: user.uid as any }, nextDoc as any, { upsert: true });
+  enqueueAutomationForCart(user, items).catch((err) => {
+    console.error('Abandoned cart workflow enqueue error:', err);
+  });
   return { synced: true, count: items.length };
 }
 
@@ -229,32 +248,74 @@ export async function verifyAndCleanUserCarts() {
     };
   }
 
-  const userIds = rawCarts.map((c) => String(c.userId || c._id)).filter(Boolean);
+  // Exclude Staff, Manager & Admin accounts — only real Customers belong in User-Wise Cart Products
+  const staffIds = await getStaffAndAdminIdentifiers();
+  const filteredRawCarts: UserCartRecord[] = [];
+  for (const cart of rawCarts) {
+    const uid = String(cart.userId || cart._id || '').trim();
+    const mail = String(cart.userEmail || '').trim().toLowerCase();
+    if (staffIds.uids.has(uid) || (mail && staffIds.emails.has(mail))) {
+      await col.deleteOne({ _id: cart._id as any });
+      continue;
+    }
+    filteredRawCarts.push(cart);
+  }
+
+  if (filteredRawCarts.length === 0) {
+    return {
+      carts: [] as VerifiedUserCart[],
+      stats: {
+        totalUsers: 0,
+        abandonedUsers: 0,
+        activeUsers: 0,
+        abandonedItemsCount: 0,
+        abandonedTotalValue: 0,
+        removedCount: 0,
+        lastVerifiedAt: nowIso,
+      },
+    };
+  }
+
+  const userIds = filteredRawCarts.map((c) => String(c.userId || c._id)).filter(Boolean);
   const allProductIds = Array.from(
-    new Set(rawCarts.flatMap((c) => (Array.isArray(c.items) ? c.items.map((i) => String(i.productId)) : [])))
+    new Set(filteredRawCarts.flatMap((c) => (Array.isArray(c.items) ? c.items.map((i) => String(i.productId)) : [])))
   ).filter(Boolean);
 
-  // Fetch non-cancelled orders for those users and valid products in parallel
-  const [recentOrders, productDocs, customerDocs] = await Promise.all([
+  // Fetch non-cancelled orders, valid products (using normalizeMongoFilter for ObjectId + string IDs), and customer/user profiles
+  const [recentOrders, productDocs, customerDocs, userDocs] = await Promise.all([
     db
       .collection('orders')
       .find({ userId: { $in: userIds }, status: { $ne: 'Cancelled' } })
       .project({ userId: 1, date: 1, items: 1 })
       .toArray(),
-    db
-      .collection('products')
-      .find({
-        $or: [
-          { _id: { $in: allProductIds as any } },
-          { id: { $in: allProductIds } },
-        ],
-      })
-      .project({ _id: 1, id: 1, name: 1, price: 1, images: 1, permalink: 1 })
-      .toArray(),
+    allProductIds.length > 0
+      ? db
+          .collection('products')
+          .find(
+            normalizeMongoFilter({
+              $or: [{ _id: { $in: allProductIds as any } }, { id: { $in: allProductIds } }],
+            } as any)
+          )
+          .project({ _id: 1, id: 1, name: 1, price: 1, images: 1, permalink: 1, slug: 1 })
+          .toArray()
+      : Promise.resolve([]),
     db
       .collection('customers')
-      .find({ _id: { $in: userIds as any } })
-      .project({ _id: 1, name: 1, email: 1, mobileNumber: 1, shippingAddress: 1 })
+      .find(
+        normalizeMongoFilter({
+          $or: [{ _id: { $in: userIds as any } }, { uid: { $in: userIds } }],
+        } as any)
+      )
+      .project({ _id: 1, uid: 1, name: 1, email: 1, mobileNumber: 1, phone: 1, shippingAddress: 1 })
+      .toArray(),
+    db
+      .collection('users')
+      .find(
+        normalizeMongoFilter({
+          $or: [{ _id: { $in: userIds as any } }, { uid: { $in: userIds } }],
+        } as any)
+      )
+      .project({ _id: 1, uid: 1, name: 1, displayName: 1, email: 1, mobileNumber: 1, phone: 1 })
       .toArray(),
   ]);
 
@@ -266,9 +327,11 @@ export async function verifyAndCleanUserCarts() {
   }
 
   const customerMap = new Map<string, any>();
-  for (const cust of customerDocs) {
+  for (const cust of [...userDocs, ...customerDocs]) {
     const cId = cust._id ? cust._id.toString() : '';
-    if (cId) customerMap.set(cId, cust);
+    const uId = cust.uid ? String(cust.uid) : '';
+    if (cId) customerMap.set(cId, { ...(customerMap.get(cId) || {}), ...cust });
+    if (uId) customerMap.set(uId, { ...(customerMap.get(uId) || {}), ...cust });
   }
 
   // Build map of userId -> latest non-cancelled purchase timestamp per productId
@@ -293,7 +356,7 @@ export async function verifyAndCleanUserCarts() {
   let removedCount = 0;
   const verifiedCarts: VerifiedUserCart[] = [];
 
-  for (const cart of rawCarts) {
+  for (const cart of filteredRawCarts) {
     const uid = String(cart.userId || cart._id);
     const prodPurchases = userPurchasedMap.get(uid);
     const origItems = Array.isArray(cart.items) ? cart.items : [];
@@ -349,10 +412,10 @@ export async function verifyAndCleanUserCarts() {
     const userEmail = String(cust?.email || cart.userEmail || '').trim();
     const userPhone = String(
       cust?.mobileNumber ||
-        cust?.shippingAddress?.mobileNumber ||
-        cust?.shippingAddress?.phone ||
-        cart.userPhone ||
-        ''
+      cust?.shippingAddress?.mobileNumber ||
+      cust?.shippingAddress?.phone ||
+      cart.userPhone ||
+      ''
     ).trim();
 
     const { subtotal, totalQuantity, firstAddedAt } = summarizeCart(survivingItems);
@@ -423,6 +486,10 @@ export async function verifyAndCleanUserCarts() {
   });
 
   const abandonedUsersList = verifiedCarts.filter((c) => c.isAbandoned);
+
+  runDailyAutomationSweep().catch((err) => {
+    console.error('Background daily automation sweep error during cart verify:', err);
+  });
 
   return {
     carts: verifiedCarts,
@@ -505,7 +572,13 @@ export async function getVerifiedUserWishlists(): Promise<{
   stats: VerifiedWishlistStats;
 }> {
   const db = await getMongoDb();
-  const wishlistDocs = await db.collection(WISHLISTS_COLLECTION).find({}).toArray();
+  const staffIds = await getStaffAndAdminIdentifiers();
+  const wishlistDocs = (await db.collection(WISHLISTS_COLLECTION).find({}).toArray()).filter(
+    (doc: any) => {
+      const uid = String(doc?.userId || doc?._id || '').trim();
+      return Boolean(uid) && !staffIds.uids.has(uid);
+    }
+  );
 
   const candidateUserIds = Array.from(
     new Set(
@@ -590,10 +663,10 @@ export async function getVerifiedUserWishlists(): Promise<{
 
     const rawProductIds: string[] = Array.isArray((wDoc as any)?.productIds)
       ? Array.from(
-          new Set(
-            (wDoc as any).productIds.map((pid: unknown) => String(pid || '').trim()).filter(Boolean)
-          )
+        new Set(
+          (wDoc as any).productIds.map((pid: unknown) => String(pid || '').trim()).filter(Boolean)
         )
+      )
       : [];
 
     if (rawProductIds.length === 0) continue;
@@ -646,6 +719,13 @@ export async function getVerifiedUserWishlists(): Promise<{
     if (validItems.length === 0) continue;
 
     const profile = userMap.get(uid) || {};
+    const profileEmailLower = String(profile.email || '').trim().toLowerCase();
+    if (
+      isAdminRole(profile.role) ||
+      (profileEmailLower && staffIds.emails.has(profileEmailLower))
+    ) {
+      continue;
+    }
     const fullNameFromParts = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim();
     const userName = String(
       profile.name || profile.displayName || fullNameFromParts || profile.email || uid

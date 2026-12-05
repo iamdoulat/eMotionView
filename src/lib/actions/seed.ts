@@ -29,14 +29,12 @@ export async function seedDatabase() {
         let seededCount = 0;
         const messageLog = [];
 
-        if (await isCollectionEmpty('users')) {
+        if (await isCollectionEmpty('staffs')) {
             for (const user of staffUsers) {
-                const docRef = doc(db, 'users', user.uid);
-                const { id, ...data } = docRef as any;
-                await insertOne('users', user);
+                await insertOne('staffs', user);
             }
             seededCount += staffUsers.length;
-            messageLog.push(`${staffUsers.length} staff users`);
+            messageLog.push(`${staffUsers.length} staff members`);
         }
 
         if (await isCollectionEmpty('customers')) {

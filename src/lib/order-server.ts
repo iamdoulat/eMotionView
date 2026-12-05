@@ -5,6 +5,7 @@ import { escapeRegex } from '@/lib/security';
 import { dispatchOrderNotifications } from '@/lib/notifications';
 import { removePurchasedItemsFromUserCart } from '@/lib/cart-sync-server';
 import { recordRecentPurchaseFromOrder } from '@/lib/recent-purchase-server';
+import { cancelPendingCartAutomationJobs } from '@/lib/automation-server';
 import { revalidatePublicCache } from '@/lib/public-data';
 import type { AuthenticatedUser } from '@/lib/server-auth';
 import type { Currency, Order, PaymentMethod } from '@/lib/placeholder-data';
@@ -294,6 +295,7 @@ export async function finalizeAndPersistOrder(params: {
   removePurchasedItemsFromUserCart(user.uid, computed.orderItems).catch((err) => {
     console.error('Failed to clean purchased items from user cart:', err);
   });
+  cancelPendingCartAutomationJobs(user.uid, 'Customer completed order').catch(() => {});
 
   // Record purchase for frontend Social Proof / Recent Purchase Notification queue
   recordRecentPurchaseFromOrder(newOrder).catch((err) => {

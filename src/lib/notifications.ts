@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { getMongoDb } from '@/lib/mongodb';
 import { decryptSecret } from '@/lib/crypto';
 import { escapeHtml } from '@/lib/security';
+import { normalizeAndVerifyMobileNumber } from '@/lib/automation-workflows';
 import { 
   type NotificationSettings, 
   type NotificationTemplates,
@@ -135,11 +136,15 @@ export async function sendWhatsAppMessage(
     return { success: false, message: 'WhatsApp disabled or missing phone number' };
   }
 
-  // Clean phone number (e.g. +8801851046320 -> digits only)
-  const cleanPhone = toPhone.replace(/[^0-9]/g, '');
+  // Normalize & fix extra trunk zeros (e.g. +880 01851046320 -> +8801851046320)
+  const verified = normalizeAndVerifyMobileNumber(toPhone);
+  const formattedPhone = verified.formatted;
+  if (!formattedPhone) {
+    return { success: false, message: verified.reason || 'Invalid WhatsApp phone number' };
+  }
+  const cleanPhone = formattedPhone.replace(/[^0-9]/g, '');
 
   try {
-    const formattedPhone = cleanPhone.startsWith('+') ? cleanPhone : (cleanPhone.startsWith('880') ? `+${cleanPhone}` : `+88${cleanPhone}`);
 
     if (whatsapp.provider === 'bipsms') {
       if (!whatsapp.apiKey) {
@@ -231,8 +236,13 @@ export async function sendSMSNotification(
     return { success: false, message: 'SMS disabled or missing phone number' };
   }
 
-  const cleanPhone = toPhone.replace(/[^0-9]/g, '');
-  const formattedPhone = cleanPhone.startsWith('+') ? cleanPhone : (cleanPhone.startsWith('880') ? `+${cleanPhone}` : `+88${cleanPhone}`);
+  // Normalize & fix extra trunk zeros (e.g. +880 01851046320 -> +8801851046320)
+  const verified = normalizeAndVerifyMobileNumber(toPhone);
+  const formattedPhone = verified.formatted;
+  if (!formattedPhone) {
+    return { success: false, message: verified.reason || 'Invalid SMS phone number' };
+  }
+  const cleanPhone = formattedPhone.replace(/[^0-9]/g, '');
 
   try {
     if (sms.provider === 'bipsms') {

@@ -34,6 +34,9 @@ import {
   UserPlus,
   KeyRound,
   AlertTriangle,
+  ShoppingCart,
+  Heart,
+  Link2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -54,8 +57,10 @@ import {
 import { 
   AVAILABLE_TEMPLATE_TAGS, 
   getSampleTemplateVariables, 
+  parseEmailButtonsAndText,
   renderTemplate 
 } from '@/lib/notification-templates';
+import { NotificationAiFlowBuilder } from '@/components/admin/notification-ai-flow-builder';
 import { doc, getDoc, setDoc, getDocs, deleteDoc, collection, db } from '@/lib/db';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -140,6 +145,22 @@ const EVENT_DEFINITIONS: {
     color: 'rose',
     description: 'When product inventory drops to or below the low stock threshold.',
   },
+  {
+    key: 'abandonedCart',
+    label: 'Abandoned Cart Recovery',
+    badgeLabel: 'Abandoned Cart',
+    icon: ShoppingCart,
+    color: 'purple',
+    description: 'Automated cart recovery with hyperlink checkout button and 5% / 10% coupon variables.',
+  },
+  {
+    key: 'wishlistReminder',
+    label: 'Wishlist Reminder & Offer',
+    badgeLabel: 'Wishlist Alert',
+    icon: Heart,
+    color: 'rose',
+    description: 'Automated reminder when customers save products to their wishlist.',
+  },
 ];
 
 export default function AdminNotificationSettingsPage() {
@@ -222,6 +243,8 @@ export default function AdminNotificationSettingsPage() {
             newAccount: { ...defaultNotificationSettings.events.newAccount, ...(data.events?.newAccount || {}) },
             passwordReset: { ...defaultNotificationSettings.events.passwordReset, ...(data.events?.passwordReset || {}) },
             lowStock: { ...defaultNotificationSettings.events.lowStock, ...(data.events?.lowStock || {}) },
+            abandonedCart: { ...defaultNotificationSettings.events.abandonedCart, ...(data.events?.abandonedCart || {}) },
+            wishlistReminder: { ...defaultNotificationSettings.events.wishlistReminder, ...(data.events?.wishlistReminder || {}) },
           },
           templates: {
             ...defaultNotificationTemplates,
@@ -229,6 +252,8 @@ export default function AdminNotificationSettingsPage() {
             newAccount: { ...defaultNotificationTemplates.newAccount, ...(data.templates?.newAccount || {}) },
             passwordReset: { ...defaultNotificationTemplates.passwordReset, ...(data.templates?.passwordReset || {}) },
             lowStock: { ...defaultNotificationTemplates.lowStock, ...(data.templates?.lowStock || {}) },
+            abandonedCart: { ...defaultNotificationTemplates.abandonedCart, ...(data.templates?.abandonedCart || {}) },
+            wishlistReminder: { ...defaultNotificationTemplates.wishlistReminder, ...(data.templates?.wishlistReminder || {}) },
           },
         });
       }
@@ -742,7 +767,7 @@ export default function AdminNotificationSettingsPage() {
                 <Label className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                   Select eCommerce Event:
                 </Label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
                   {EVENT_DEFINITIONS.map((evt) => {
                     const EvtIcon = evt.icon;
                     const isSelected = selectedTemplateEvent === evt.key;
@@ -862,18 +887,50 @@ export default function AdminNotificationSettingsPage() {
                         </div>
 
                         <div className="space-y-1.5">
-                          <Label className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                            Email Body Content
-                          </Label>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                              Email Body Content
+                            </Label>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleInsertTag(
+                                    selectedTemplateEvent === 'wishlistReminder'
+                                      ? '\n[button:View My Wishlist|{wishlistUrl}]'
+                                      : '\n[button:Complete Checkout Now|{checkoutUrl}]',
+                                    'body'
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-purple-600/10 text-purple-700 dark:text-purple-300 border border-purple-500/25 hover:bg-purple-600/20 transition-colors"
+                              >
+                                <Link2 className="h-3 w-3" /> + Insert Button Link
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleInsertTag('{discountCode5}', 'body')}
+                                className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 hover:bg-emerald-500/20 transition-colors"
+                              >
+                                + 5% Code
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleInsertTag('{discountCode10}', 'body')}
+                                className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25 hover:bg-rose-500/20 transition-colors"
+                              >
+                                + 10% Code
+                              </button>
+                            </div>
+                          </div>
                           <Textarea
                             value={activeEventTemplates.email.body || ''}
                             onChange={(e) => updateTemplate('email', 'body', e.target.value)}
                             rows={8}
                             className="font-mono text-xs rounded-xl leading-relaxed"
-                            placeholder="Email message content with {variables}..."
+                            placeholder="Email message content with {variables} and [button:Label|{checkoutUrl}]..."
                           />
                           <p className="text-[11px] text-muted-foreground">
-                            This message is automatically wrapped in your store's responsive branded email template with official header and live tracking button.
+                            Use <code className="font-mono">[button:Label|{`{checkoutUrl}`}]</code> for clickable CTA hyperlink buttons, or auto-coupon variables <code className="font-mono">{`{discountCode5}`}</code> / <code className="font-mono">{`{discountCode10}`}</code>.
                           </p>
                         </div>
                       </div>
@@ -975,12 +1032,48 @@ export default function AdminNotificationSettingsPage() {
                                 ? 'Account Security Alert'
                                 : selectedTemplateEvent === 'lowStock'
                                 ? 'Automated Low Stock Inventory Warning'
+                                : selectedTemplateEvent === 'abandonedCart'
+                                ? 'Cart Recovery & Exclusive Offer'
+                                : selectedTemplateEvent === 'wishlistReminder'
+                                ? 'Wishlist Reminder & Special Offer'
                                 : 'Official Order Notification'}
                             </p>
                           </div>
 
-                          <div className="space-y-3 text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
-                            {renderTemplate(activeEventTemplates.email.body, sampleVars)}
+                          <div className="space-y-2.5 text-slate-700 dark:text-slate-300 leading-relaxed">
+                            {parseEmailButtonsAndText(
+                              renderTemplate(activeEventTemplates.email.body, sampleVars)
+                            ).lines.map((entry, idx) =>
+                              entry.type === 'button' ? (
+                                <div key={idx} className="text-center py-1">
+                                  <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 text-white font-bold text-xs shadow-xs">
+                                    {entry.button.label}
+                                    <ExternalLink className="h-3 w-3" />
+                                  </span>
+                                </div>
+                              ) : selectedTemplateEvent === 'abandonedCart' || selectedTemplateEvent === 'wishlistReminder' ? (
+                            <div className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 space-y-1.5">
+                              <div className="flex justify-between text-[11px]">
+                                <span className="text-muted-foreground">Items Count:</span>
+                                <span className="font-bold text-slate-900 dark:text-white">{sampleVars.cartItemsCount} Item(s)</span>
+                              </div>
+                              <div className="flex justify-between text-[11px]">
+                                <span className="text-muted-foreground">Cart Value:</span>
+                                <span className="font-extrabold text-purple-600 dark:text-purple-400">{sampleVars.cartTotal}</span>
+                              </div>
+                              <div className="flex justify-between text-[11px]">
+                                <span className="text-muted-foreground">Auto Coupon Offer:</span>
+                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                  {selectedTemplateEvent === 'wishlistReminder' ? `${sampleVars.discountCode10} (10% OFF)` : `${sampleVars.discountCode5} (5% OFF)`}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                                <p key={idx} className="whitespace-pre-line">
+                                  {entry.text}
+                                </p>
+                              )
+                            )}
                           </div>
 
                           {/* Sample summary table */}
@@ -1033,6 +1126,23 @@ export default function AdminNotificationSettingsPage() {
                                 <span className="font-bold text-slate-700 dark:text-slate-300">{sampleVars.stockThreshold} Units</span>
                               </div>
                             </div>
+                          ) : selectedTemplateEvent === 'abandonedCart' || selectedTemplateEvent === 'wishlistReminder' ? (
+                            <div className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 space-y-1.5">
+                              <div className="flex justify-between text-[11px]">
+                                <span className="text-muted-foreground">Items Count:</span>
+                                <span className="font-bold text-slate-900 dark:text-white">{sampleVars.cartItemsCount} Item(s)</span>
+                              </div>
+                              <div className="flex justify-between text-[11px]">
+                                <span className="text-muted-foreground">Cart Value:</span>
+                                <span className="font-extrabold text-purple-600 dark:text-purple-400">{sampleVars.cartTotal}</span>
+                              </div>
+                              <div className="flex justify-between text-[11px]">
+                                <span className="text-muted-foreground">Auto Coupon Offer:</span>
+                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                  {selectedTemplateEvent === 'wishlistReminder' ? `${sampleVars.discountCode10} (10% OFF)` : `${sampleVars.discountCode5} (5% OFF)`}
+                                </span>
+                              </div>
+                            </div>
                           ) : (
                             <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-100 dark:border-amber-900/60 space-y-1.5">
                               <div className="flex justify-between text-[11px]">
@@ -1050,21 +1160,27 @@ export default function AdminNotificationSettingsPage() {
                             </div>
                           )}
 
-                          {/* Action button */}
-                          <div className="text-center pt-1">
-                            <span className={cn(
-                              "inline-block px-4 py-2 text-white rounded-lg font-bold text-xs shadow-xs",
-                              selectedTemplateEvent === 'lowStock' ? "bg-rose-600 hover:bg-rose-700" : "bg-purple-600"
-                            )}>
-                              {selectedTemplateEvent === 'passwordReset'
-                                ? 'Reset Password Now'
-                                : selectedTemplateEvent === 'newAccount'
-                                ? 'Go to My Dashboard'
-                                : selectedTemplateEvent === 'lowStock'
-                                ? 'Restock in Inventory'
-                                : 'Track Order Live'}
-                            </span>
-                          </div>
+                          {/* Action button (fallback when no inline [button:Label|Url] macro is used) */}
+                          {!/\[button:[^|\]]+\|[^\]]+\]/i.test(activeEventTemplates.email.body || '') && (
+                            <div className="text-center pt-1">
+                              <span className={cn(
+                                "inline-block px-4 py-2 text-white rounded-lg font-bold text-xs shadow-xs",
+                                selectedTemplateEvent === 'lowStock' ? "bg-rose-600 hover:bg-rose-700" : "bg-purple-600"
+                              )}>
+                                {selectedTemplateEvent === 'passwordReset'
+                                  ? 'Reset Password Now'
+                                  : selectedTemplateEvent === 'newAccount'
+                                  ? 'Go to My Dashboard'
+                                  : selectedTemplateEvent === 'lowStock'
+                                  ? 'Restock in Inventory'
+                                  : selectedTemplateEvent === 'abandonedCart'
+                                  ? 'Complete Checkout Now'
+                                  : selectedTemplateEvent === 'wishlistReminder'
+                                  ? 'View My Wishlist'
+                                  : 'Track Order Live'}
+                              </span>
+                            </div>
+                          )}
 
                           <div className="text-center text-[10px] text-muted-foreground border-t pt-2">
                             {sampleVars.storeName} • Helpline: {sampleVars.storePhone}
@@ -1779,6 +1895,12 @@ export default function AdminNotificationSettingsPage() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Bottom Draggable AI Automation Flow Builder (Abandoned Carts & Wishlist) */}
+      <NotificationAiFlowBuilder
+        generalSettings={generalSettings}
+        onWorkflowDispatched={fetchLogs}
+      />
     </div>
   );
 }

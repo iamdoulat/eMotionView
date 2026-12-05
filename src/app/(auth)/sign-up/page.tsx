@@ -163,34 +163,6 @@ function SignUpForm() {
       const result = await signInWithPopup(auth, provider);
       const user = result.user;
 
-      const customerRef = doc(db, 'customers', user.uid);
-      const customerSnap = await getDoc(customerRef);
-
-      if (!customerSnap.exists()) {
-        await setDoc(customerRef, {
-          uid: user.uid,
-          name: user.displayName || 'Google User',
-          email: user.email || '',
-          role: 'Customer',
-          status: 'Active',
-          avatar: user.photoURL || `https://placehold.co/100x100.png?text=${(user.displayName || 'U').charAt(0)}`,
-          lastLogin: new Date().toISOString(),
-          registeredDate: new Date().toISOString(),
-          points: 0,
-        });
-
-        toast({
-          title: 'Account Created',
-          description: 'Welcome! You have been successfully signed up with Google.',
-        });
-      } else {
-        await setDoc(customerRef, { lastLogin: new Date().toISOString() }, { merge: true });
-        toast({
-          title: 'Welcome Back',
-          description: 'You have been successfully signed in with Google.',
-        });
-      }
-
       const idToken = await user.getIdToken();
       await fetch('/api/auth/sign-in', {
         method: 'POST',
@@ -198,7 +170,53 @@ function SignUpForm() {
         body: JSON.stringify({ idToken }),
       });
 
-      const target = redirectParam ? getSafeRedirectPath(redirectParam, '/account') : '/account';
+      let userRole = 'Customer';
+      try {
+        const meRes = await fetch('/api/auth/me');
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          userRole = String(meData?.role || 'Customer');
+        }
+      } catch {}
+
+      const isStaffOrAdmin = ['admin', 'manager', 'staff'].includes(userRole.toLowerCase());
+      if (!isStaffOrAdmin) {
+        const customerRef = doc(db, 'customers', user.uid);
+        const customerSnap = await getDoc(customerRef);
+
+        if (!customerSnap.exists()) {
+          await setDoc(customerRef, {
+            uid: user.uid,
+            name: user.displayName || 'Google User',
+            email: user.email || '',
+            role: 'Customer',
+            status: 'Active',
+            avatar: user.photoURL || `https://placehold.co/100x100.png?text=${(user.displayName || 'U').charAt(0)}`,
+            lastLogin: new Date().toISOString(),
+            registeredDate: new Date().toISOString(),
+            points: 0,
+          });
+
+          toast({
+            title: 'Account Created',
+            description: 'Welcome! You have been successfully signed up with Google.',
+          });
+        } else {
+          await setDoc(customerRef, { lastLogin: new Date().toISOString() }, { merge: true });
+          toast({
+            title: 'Welcome Back',
+            description: 'You have been successfully signed in with Google.',
+          });
+        }
+      } else {
+        toast({
+          title: 'Welcome Back',
+          description: 'Signed in as Administration.',
+        });
+      }
+
+      const defaultDest = isStaffOrAdmin ? '/admin' : '/account';
+      const target = redirectParam ? getSafeRedirectPath(redirectParam, defaultDest) : defaultDest;
       router.push(target);
       router.refresh();
     } catch (error) {

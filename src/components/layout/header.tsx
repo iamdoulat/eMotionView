@@ -129,7 +129,25 @@ export function Header({
   initialTopbarSettings,
   initialCategories,
 }: HeaderProps) {
-  const displayLogo = (logoUrl && !logoUrl.includes('placehold.co')) ? logoUrl : (logoUrl || '/logo.png');
+  const initialCleanLogo =
+    logoUrl && !logoUrl.includes('placehold.co') && logoUrl !== '/logo.png' ? logoUrl : '';
+  const [liveLogoUrl, setLiveLogoUrl] = useState<string>(initialCleanLogo);
+  useEffect(() => {
+    if (initialCleanLogo) {
+      setLiveLogoUrl(initialCleanLogo);
+    } else {
+      fetch('/api/data/settings?id=general', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const fresh = typeof data?.logo === 'string' ? data.logo.trim() : '';
+          if (fresh && !fresh.includes('placehold.co') && fresh !== '/logo.png') {
+            setLiveLogoUrl(fresh);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [initialCleanLogo]);
+  const displayLogo = liveLogoUrl;
   const resolvedLogoWidth = Math.min(360, Math.max(60, Number(logoWidth) || 180));
   const resolvedLogoHeight = Math.min(80, Math.max(24, Number(logoHeight) || 54));
   const [isScrolled, setIsScrolled] = useState(false);

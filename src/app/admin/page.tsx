@@ -692,7 +692,7 @@ export default function AdminDashboardPage() {
                     tickFormatter={(value) => `${symbol}${value}`}
                   />
                   <Tooltip
-                    cursor={{ fill: "hsla(var(--muted), 0.5)" }}
+                    cursor={{ fill: "hsl(var(--primary) / 0.08)" }}
                     formatter={(value: number, name: string) => [
                       formatPrice(Number(value) || 0),
                       name,
@@ -701,6 +701,7 @@ export default function AdminDashboardPage() {
                       backgroundColor: "hsl(var(--card))",
                       border: "1px solid hsl(var(--border))",
                       borderRadius: "0.75rem",
+                      boxShadow: "0 10px 25px -5px rgb(0 0 0 / 0.1)",
                       fontSize: "12px",
                     }}
                   />

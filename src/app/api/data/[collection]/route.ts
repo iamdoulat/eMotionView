@@ -3,6 +3,7 @@ import { findMany, findOne, insertOne, updateOne, deleteOne } from '@/lib/mongod
 import { getAuthenticatedUser, isAdminRole, requireAdmin } from '@/lib/server-auth';
 import { triggerSitemapRegeneration } from '@/lib/sitemap-generator';
 import { revalidatePublicCache } from '@/lib/public-data';
+import { enqueueAutomationForWishlist } from '@/lib/automation-server';
 import {
   COLLECTION_NAME_RE,
   PUBLIC_ADMIN_SETTINGS_IDS,
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ coll
       if (!user) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
-      if ((collection === 'users' || collection === 'customers' || collection === 'wishlists') && (!id || id !== user.uid)) {
+      if ((collection === 'staffs' || collection === 'users' || collection === 'customers' || collection === 'wishlists') && (!id || id !== user.uid)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
     } else {
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ coll
   try {
     if (id) {
       let doc = await findOne(collection, { _id: id } as any);
-      if (!doc && (collection === 'users' || collection === 'customers')) {
+      if (!doc && (collection === 'staffs' || collection === 'users' || collection === 'customers')) {
         doc = await findOne(collection, { uid: id } as any);
         if (!doc && user?.email && user.emailVerified && (id === user.uid || isAdmin)) {
           doc = await findOne(collection, {
@@ -184,6 +185,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ col
 
     const id = await insertOne(collection, body);
     revalidatePublicCache(collection, id);
+    if (!isAdmin && collection === 'wishlists' && Array.isArray((body as any).productIds) && (body as any).productIds.length > 0) {
+      enqueueAutomationForWishlist(user.uid, (body as any).productIds).catch(() => {});
+    }
     if (SITEMAP_COLLECTIONS.has(collection)) {
       triggerSitemapRegeneration();
     }
@@ -238,6 +242,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
 
     await updateOne(collection, { _id: targetId } as any, dataToSave, true);
     revalidatePublicCache(collection, targetId);
+    if (!isAdmin && collection === 'wishlists' && Array.isArray((dataToSave as any).productIds) && (dataToSave as any).productIds.length > 0) {
+      enqueueAutomationForWishlist(user.uid, (dataToSave as any).productIds).catch(() => {});
+    }
     if (SITEMAP_COLLECTIONS.has(collection)) {
       triggerSitemapRegeneration();
     }

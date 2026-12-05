@@ -4,6 +4,8 @@ import { escapeHtml } from '@/lib/security';
 export interface EmailTemplate {
   subject: string;
   body: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
 }
 
 export interface TextTemplate {
@@ -26,6 +28,8 @@ export interface NotificationTemplates {
   newAccount: EventTemplateGroup;
   passwordReset: EventTemplateGroup;
   lowStock: EventTemplateGroup;
+  abandonedCart: EventTemplateGroup;
+  wishlistReminder: EventTemplateGroup;
 }
 
 export const AVAILABLE_TEMPLATE_TAGS = [
@@ -36,8 +40,17 @@ export const AVAILABLE_TEMPLATE_TAGS = [
   { tag: '{orderStatus}', description: 'Current status name' },
   { tag: '{totalAmount}', description: 'Total formatted price (e.g. ৳3,450)' },
   { tag: '{paymentMethod}', description: 'Payment method (COD, bKash, etc.)' },
-  { tag: '{itemsList}', description: 'List of ordered items with quantities' },
-  { tag: '{itemsCount}', description: 'Number of items in the order' },
+  { tag: '{itemsList}', description: 'List of ordered/cart items with quantities' },
+  { tag: '{itemsCount}', description: 'Number of items' },
+  { tag: '{cartTotal}', description: 'Abandoned cart subtotal amount' },
+  { tag: '{cartItemsCount}', description: 'Number of items in abandoned cart' },
+  { tag: '{cartUrl}', description: 'Direct link to customer cart page' },
+  { tag: '{checkoutUrl}', description: 'Direct link to checkout page' },
+  { tag: '{wishlistUrl}', description: 'Direct link to customer wishlist page' },
+  { tag: '{discountCode}', description: 'Active auto-generated offer coupon code' },
+  { tag: '{discountPercent}', description: 'Active offer percentage (e.g. 5% or 10%)' },
+  { tag: '{discountCode5}', description: 'Auto-generated 5% OFF single-use coupon code' },
+  { tag: '{discountCode10}', description: 'Auto-generated 10% OFF single-use coupon code' },
   { tag: '{shippingAddress}', description: 'Customer delivery address' },
   { tag: '{trackUrl}', description: 'Live order tracking URL' },
   { tag: '{accountUrl}', description: 'Customer account dashboard URL' },
@@ -166,7 +179,69 @@ export const defaultNotificationTemplates: NotificationTemplates = {
       body: '{storeName} Alert: {productName} has only {remainingStock} units left (SKU: {productSku}). Restock now: {inventoryUrl}',
     },
   },
+  abandonedCart: {
+    email: {
+      subject: 'You left items in your cart ({cartItemsCount} item) - Take {discountPercent} OFF at {storeName}!',
+      body: 'Hello {customerName},\n\nYou left great gear waiting in your cart ({cartTotal}):\n{itemsList}\n\nUse your exclusive {discountPercent} OFF coupon code *{discountCode5}* at checkout before stock runs out!\n\n[button:Complete Checkout Now|{checkoutUrl}]\n[button:Review My Cart|{cartUrl}]',
+      ctaLabel: 'Complete Order ({discountPercent} OFF)',
+      ctaUrl: '{checkoutUrl}',
+    },
+    whatsapp: {
+      body: '🛒 *Items Waiting in Your Cart - {storeName}*\nHello *{customerName}*,\nYou left these product(s) in your cart (*{cartTotal}*):\n{itemsList}\n\n🎁 Enjoy an exclusive *5% OFF* with code: *{discountCode5}* (or *10% OFF*: *{discountCode10}*)\n🔗 *Checkout Now:* {checkoutUrl}',
+    },
+    sms: {
+      body: '{storeName}: Forgot something? Complete your cart ({cartTotal}) & get 5% OFF with code {discountCode5}. Checkout: {checkoutUrl}',
+    },
+  },
+  wishlistReminder: {
+    email: {
+      subject: 'Your saved wishlist items are ready - Claim {discountPercent} OFF at {storeName}',
+      body: 'Hello {customerName},\n\nItems in your wishlist are in high demand right now:\n{itemsList}\n\nApply code *{discountCode10}* at checkout for an exclusive {discountPercent} discount.\n\n[button:Shop My Wishlist|{wishlistUrl}]',
+      ctaLabel: 'View My Wishlist',
+      ctaUrl: '{wishlistUrl}',
+    },
+    whatsapp: {
+      body: '❤️ *Wishlist Reminder - {storeName}*\nHello *{customerName}*,\nYour saved wishlist items are selling fast:\n{itemsList}\n\n🎁 Use code *{discountCode10}* for *10% OFF*!\n🔗 *Open Wishlist:* {wishlistUrl}',
+    },
+    sms: {
+      body: '{storeName}: Your wishlist item(s) are waiting! Use code {discountCode10} for 10% OFF: {wishlistUrl}',
+    },
+  },
 };
+
+export interface EmailButtonToken {
+  label: string;
+  url: string;
+}
+
+export function sanitizeEmailButtonUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+  return '#';
+}
+
+export function parseEmailButtonsAndText(content: string): {
+  lines: Array<{ type: 'text'; text: string } | { type: 'button'; button: EmailButtonToken }>;
+} {
+  const rows = String(content || '').split(/\r?\n/);
+  const lines: Array<{ type: 'text'; text: string } | { type: 'button'; button: EmailButtonToken }> = [];
+  const btnRe = /^\[button:([^|\]]+)\|([^\]]+)\]$/i;
+
+  for (const row of rows) {
+    const m = row.trim().match(btnRe);
+    if (m) {
+      lines.push({
+        type: 'button',
+        button: { label: m[1].trim(), url: sanitizeEmailButtonUrl(m[2].trim()) },
+      });
+    } else {
+      lines.push({ type: 'text', text: row });
+    }
+  }
+  return { lines };
+}
 
 export function renderTemplate(template: string, vars: Record<string, string>): string {
   if (!template) return '';
@@ -229,6 +304,15 @@ export function getSampleTemplateVariables(storeSettings?: any): Record<string, 
     shippingAddress: 'House 14, Road 5, Dhanmondi, Dhaka-1205',
     customerPhone: '+8801851046320',
     trackUrl: `${rootUrl}/track-order?orderId=MV-10294`,
+    cartUrl: `${rootUrl}/cart`,
+    checkoutUrl: `${rootUrl}/checkout`,
+    wishlistUrl: `${rootUrl}/wishlist`,
+    cartTotal: '৳4,850',
+    cartItemsCount: '2',
+    discountCode: 'SAVE5-A8F2K',
+    discountPercent: '5%',
+    discountCode5: 'SAVE5-A8F2K',
+    discountCode10: 'SAVE10-K9M4Q',
     accountUrl: `${rootUrl}/account`,
     resetUrl: `${rootUrl}/auth/reset-password?token=sample_reset_token_8a92b`,
     expiryTime: '1 Hour',
@@ -305,13 +389,25 @@ export function wrapEmailInBrandedTemplate(
     return bodyContent;
   }
 
-  // Convert plain text newlines to <p> if no HTML tags detected
+  // Convert plain text newlines & [button:Label|URL] markers to safe HTML
   let formattedBody = bodyContent;
   if (!/<[a-z][\s\S]*>/i.test(bodyContent)) {
-    formattedBody = bodyContent
-      .split('\n\n')
-      .map(paragraph => `<p style="margin: 0 0 16px; line-height: 1.6;">${escapeHtml(paragraph).replace(/\n/g, '<br/>')}</p>`)
-      .join('');
+    const parsed = parseEmailButtonsAndText(bodyContent);
+    const htmlChunks: string[] = [];
+    for (const entry of parsed.lines) {
+      if (entry.type === 'button') {
+        const href = escapeHtml(entry.button.url);
+        const label = escapeHtml(entry.button.label);
+        htmlChunks.push(
+          `<div style="margin: 14px 0; text-align: center;"><a href="${href}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 12px 26px; border-radius: 10px;">${label}</a></div>`
+        );
+      } else if (entry.text.trim() === '') {
+        htmlChunks.push('<div style="height: 8px;"></div>');
+      } else {
+        htmlChunks.push(`<p style="margin: 0 0 10px; line-height: 1.6;">${escapeHtml(entry.text)}</p>`);
+      }
+    }
+    formattedBody = htmlChunks.join('');
   }
 
   const storeName = escapeHtml(vars.storeName || 'Online Store');
@@ -357,10 +453,22 @@ export function wrapEmailInBrandedTemplate(
           ` : ''}
 
           <!-- Action Button -->
-          ${orderNumber && vars.trackUrl ? `
+          ${/\[button:[^|\]]+\|[^\]]+\]/i.test(bodyContent) ? '' : orderNumber && vars.trackUrl ? `
           <div style="text-align: center; margin: 28px 0 16px;">
             <a href="${trackUrl}" style="display: inline-block; background: #7c3aed; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 12px 28px; border-radius: 10px;">
               Track Order Live
+            </a>
+          </div>
+          ` : vars.cartUrl && !orderNumber && !vars.remainingStock ? `
+          <div style="text-align: center; margin: 28px 0 16px;">
+            <a href="${escapeHtml(vars.checkoutUrl || vars.cartUrl)}" style="display: inline-block; background: #7c3aed; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 12px 28px; border-radius: 10px;">
+              Complete Checkout Now
+            </a>
+          </div>
+          ` : vars.wishlistUrl && !orderNumber && !vars.remainingStock ? `
+          <div style="text-align: center; margin: 28px 0 16px;">
+            <a href="${escapeHtml(vars.wishlistUrl)}" style="display: inline-block; background: #7c3aed; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 12px 28px; border-radius: 10px;">
+              View My Wishlist
             </a>
           </div>
           ` : vars.accountUrl && !orderNumber && !vars.remainingStock ? `

@@ -41,7 +41,7 @@ async function pushCartToServer(items: CartItem[]): Promise<void> {
     if (!auth.currentUser) return;
     const headers = await getAuthHeaders();
     const payload = items.map((item) => ({
-      productId: item.id,
+      productId: item.id || (item as any)._id || '',
       name: item.name,
       image: Array.isArray(item.images) && item.images[0] ? item.images[0] : '',
       price: item.price,
@@ -51,7 +51,10 @@ async function pushCartToServer(items: CartItem[]): Promise<void> {
 
     await fetch('/api/cart', {
       method: payload.length === 0 ? 'DELETE' : 'POST',
-      headers,
+      headers: {
+        ...headers,
+        ...(payload.length > 0 ? { 'Content-Type': 'application/json' } : {}),
+      },
       body: payload.length === 0 ? undefined : JSON.stringify({ items: payload }),
     });
   } catch {
@@ -63,10 +66,11 @@ export function useCart() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isInitialized, setIsInitialized] = useState(false);
   const authUserRef = useRef<User | null>(null);
+  const isStaffOrAdminRef = useRef<boolean>(false);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const scheduleServerSync = useCallback((items: CartItem[], immediate = false) => {
-    if (!authUserRef.current) return;
+    if (!authUserRef.current || isStaffOrAdminRef.current) return;
     if (syncTimerRef.current) {
       clearTimeout(syncTimerRef.current);
       syncTimerRef.current = null;
@@ -89,10 +93,30 @@ export function useCart() {
       setCart(getCartFromStorage());
     };
 
-    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+    const unsubAuth = onAuthStateChanged(auth, async (currentUser) => {
       const prevUid = authUserRef.current?.uid;
       authUserRef.current = currentUser;
-      if (currentUser && currentUser.uid !== prevUid) {
+      if (!currentUser) {
+        isStaffOrAdminRef.current = false;
+        return;
+      }
+      if (currentUser.uid !== prevUid) {
+        try {
+          const token = await currentUser.getIdToken();
+          const meRes = await fetch('/api/auth/me', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (meRes.ok) {
+            const meData = await meRes.json();
+            const roleLower = String(meData?.role || '').toLowerCase();
+            isStaffOrAdminRef.current = ['admin', 'manager', 'staff'].includes(roleLower);
+          } else {
+            isStaffOrAdminRef.current = false;
+          }
+        } catch {
+          isStaffOrAdminRef.current = false;
+        }
+        if (isStaffOrAdminRef.current) return;
         const latest = getCartFromStorage();
         if (latest.length > 0) {
           scheduleServerSync(latest, true);
@@ -123,7 +147,7 @@ export function useCart() {
     }
     setCart(updatedCart);
     saveCartToStorage(updatedCart);
-    scheduleServerSync(updatedCart);
+    scheduleServerSync(updatedCart, true);
     trackAddToCart(product, quantity);
   };
 

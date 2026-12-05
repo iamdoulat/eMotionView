@@ -29,7 +29,7 @@ export const PUBLIC_ADMIN_SETTINGS_IDS = new Set([
   'paypal_payment',
 ]);
 
-export const SELF_SCOPED_COLLECTIONS = new Set(['users', 'customers', 'wishlists', 'orders']);
+export const SELF_SCOPED_COLLECTIONS = new Set(['staffs', 'users', 'customers', 'wishlists', 'orders']);
 
 const PUBLIC_GENERAL_FIELDS = new Set([
   '_id',

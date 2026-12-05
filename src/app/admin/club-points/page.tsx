@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { type User, users as placeholderUsers } from "@/lib/placeholder-data";
+import { type User } from "@/lib/placeholder-data";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -207,13 +207,18 @@ export default function ClubPointsPage() {
   const fetchData = async () => {
     setIsLoadingCustomers(true);
     try {
-      // 1. Fetch Customers
-      const res = await fetch("/api/data/customers");
-      const data = res.ok ? await res.json() : [];
+      // 1. Fetch real registered Customers (excluding staff/admin & demo seed rows)
+      const res = await fetch("/api/admin/customers");
+      const data = res.ok ? await res.json() : { customers: [] };
+      const list = Array.isArray(data?.customers)
+        ? data.customers
+        : Array.isArray(data)
+        ? data
+        : [];
 
-      if (Array.isArray(data) && data.length > 0) {
+      if (list.length > 0) {
         setCustomers(
-          data.map((u: any) => ({
+          list.map((u: any) => ({
             id: u.uid || u._id || u.id,
             uid: u.uid || u._id || u.id,
             name: u.name || "Customer",
@@ -228,28 +233,10 @@ export default function ClubPointsPage() {
           }))
         );
       } else {
-        // Fallback to placeholder customers
-        const fallback = placeholderUsers
-          .filter((u) => u.role === "Customer")
-          .map((u, idx) => ({
-            ...u,
-            id: u.uid || `cust_seed_${idx + 1}`,
-            points: u.points !== undefined ? u.points : (idx + 1) * 125,
-            avatar: u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=0284c7&color=fff`,
-          }));
-        setCustomers(fallback);
+        setCustomers([]);
       }
     } catch {
-      // Fallback on error
-      const fallback = placeholderUsers
-        .filter((u) => u.role === "Customer")
-        .map((u, idx) => ({
-          ...u,
-          id: u.uid || `cust_seed_${idx + 1}`,
-          points: u.points !== undefined ? u.points : (idx + 1) * 125,
-          avatar: u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name)}&background=0284c7&color=fff`,
-        }));
-      setCustomers(fallback);
+      setCustomers([]);
     } finally {
       setIsLoadingCustomers(false);
     }

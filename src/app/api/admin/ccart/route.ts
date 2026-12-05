@@ -10,6 +10,11 @@ import {
   removeUserWishlistItem,
   verifyAndCleanUserCarts,
 } from '@/lib/cart-sync-server';
+import {
+  getUserAutomationSummaryMap,
+  runAutomationForSingleUser,
+  runDailyAutomationSweep,
+} from '@/lib/automation-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,9 +25,40 @@ async function loadCcartAndWishlistPayload() {
     getVerifiedUserWishlists(),
   ]);
 
+  const cartUserIds = cartData.carts.map((c) => c.userId);
+  const wishlistUserIds = wishlistData.wishlists.map((w) => w.userId);
+
+  const [cartAutoMap, wishlistAutoMap] = await Promise.all([
+    getUserAutomationSummaryMap(cartUserIds, 'abandoned_cart'),
+    getUserAutomationSummaryMap(wishlistUserIds, 'wishlist_added'),
+  ]);
+
+  const enrichedCarts = cartData.carts.map((c) => ({
+    ...c,
+    automation: cartAutoMap.get(c.userId) || {
+      status: 'idle' as const,
+      pendingCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      cancelledCount: 0,
+    },
+  }));
+
+  const enrichedWishlists = wishlistData.wishlists.map((w) => ({
+    ...w,
+    automation: wishlistAutoMap.get(w.userId) || {
+      status: 'idle' as const,
+      pendingCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      cancelledCount: 0,
+    },
+  }));
+
   return {
-    ...cartData,
-    wishlists: wishlistData.wishlists,
+    carts: enrichedCarts,
+    stats: cartData.stats,
+    wishlists: enrichedWishlists,
     wishlistStats: wishlistData.stats,
     abandonedThresholdMs: ABANDONED_CART_THRESHOLD_MS,
     verifyIntervalMs: VERIFY_INTERVAL_MS,
@@ -54,12 +90,27 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const body = await req.json().catch(() => ({}));
+
+    if (body?.action === 'run_user_automation') {
+      const userId = String(body?.userId || '').trim();
+      const trigger =
+        body?.trigger === 'wishlist_added' ? 'wishlist_added' : 'abandoned_cart';
+      if (!userId) {
+        return NextResponse.json({ error: 'userId is required' }, { status: 400 });
+      }
+      const runResult = await runAutomationForSingleUser({ trigger, userId });
+      const payload = await loadCcartAndWishlistPayload();
+      return NextResponse.json({ success: true, runResult, ...payload });
+    }
+
+    await runDailyAutomationSweep().catch(() => {});
     const payload = await loadCcartAndWishlistPayload();
     return NextResponse.json(payload);
   } catch (error: any) {
-    console.error('Admin ccart manual verify error:', error);
+    console.error('Admin ccart manual verify/run error:', error);
     return NextResponse.json(
-      { error: error?.message || 'Failed to verify abandoned carts' },
+      { error: error?.message || 'Failed to verify or run abandoned cart automation' },
       { status: 500 }
     );
   }

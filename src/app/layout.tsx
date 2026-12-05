@@ -110,11 +110,11 @@ export const viewport: Viewport = {
 };
 
 const defaultSettings = {
-  logo: 'https://placehold.co/150x50.png',
+  logo: '',
   logoWidth: 180,
   logoHeight: 54,
-  companyName: 'eMotionView',
-  storeName: 'eMotionView',
+  companyName: 'Online Store',
+  storeName: 'Online Store',
   favicon: '/favicon.ico',
   defaultLanguage: 'en',
   defaultTheme: 'system' as 'light' | 'dark' | 'system',

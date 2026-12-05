@@ -12,10 +12,13 @@ export type AuthUser = FirebaseUser;
 export function useAuth() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [role, setRole] = useState<UserRole | undefined>(undefined);
+  const [permissions, setPermissions] = useState<string[] | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
   const hasMounted = useHasMounted();
 
-  const fetchUserRole = async (firebaseUser: FirebaseUser): Promise<UserRole | undefined> => {
+  const fetchUserAccess = async (
+    firebaseUser: FirebaseUser
+  ): Promise<{ role?: UserRole; permissions?: string[] }> => {
     try {
       const token = await firebaseUser.getIdToken();
       const resMe = await fetch('/api/auth/me', {
@@ -23,10 +26,13 @@ export function useAuth() {
       });
       if (resMe.ok) {
         const data = await resMe.json();
-        if (data.role) return data.role as UserRole;
+        return {
+          role: data.role as UserRole | undefined,
+          permissions: Array.isArray(data.permissions) ? (data.permissions as string[]) : undefined,
+        };
       }
     } catch {}
-    return undefined;
+    return {};
   };
 
   useEffect(() => {
@@ -34,12 +40,14 @@ export function useAuth() {
 
     const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
-        const resolvedRole = await fetchUserRole(firebaseUser);
+        const access = await fetchUserAccess(firebaseUser);
         setUser(firebaseUser);
-        setRole(resolvedRole);
+        setRole(access.role);
+        setPermissions(access.permissions);
       } else {
         setUser(null);
         setRole(undefined);
+        setPermissions(undefined);
       }
       setIsLoading(false);
     });
@@ -47,5 +55,5 @@ export function useAuth() {
     return () => unsubscribe();
   }, [hasMounted]);
 
-  return { user, role, isLoading: isLoading || !hasMounted };
+  return { user, role, permissions, isLoading: isLoading || !hasMounted };
 }

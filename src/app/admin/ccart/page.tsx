@@ -9,11 +9,23 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useCurrency } from "@/hooks/use-currency";
 import { useToast } from "@/hooks/use-toast";
 import { getAuthHeaders } from "@/lib/db";
 import { normalizeCartImage } from "@/lib/cart-utils";
 import {
+  BellRing,
+  CheckCircle2,
   Clock,
   ExternalLink,
   Heart,
@@ -22,11 +34,13 @@ import {
   Phone,
   RefreshCw,
   Search,
+  Send,
   ShoppingBag,
   Trash2,
   UserCheck,
   Users,
   AlertTriangle,
+  XCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +60,19 @@ interface AdminCartItem {
   isAbandoned: boolean;
 }
 
+interface UserAutomationSummary {
+  status: "pending" | "sending" | "sent" | "failed" | "cancelled" | "idle";
+  pendingCount: number;
+  sentCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  lastChannel?: "email" | "whatsapp" | "sms";
+  lastRunAt?: string;
+  nextRunAt?: string;
+  lastCouponCode?: string;
+  lastError?: string;
+}
+
 interface AdminUserCart {
   userId: string;
   userName: string;
@@ -61,6 +88,7 @@ interface AdminUserCart {
   isAbandoned: boolean;
   abandonedItemsCount: number;
   abandonedValue: number;
+  automation?: UserAutomationSummary;
 }
 
 interface CartStats {
@@ -91,6 +119,7 @@ interface AdminUserWishlist {
   items: AdminWishlistItem[];
   totalValue: number;
   updatedAt?: string;
+  automation?: UserAutomationSummary;
 }
 
 interface WishlistStats {
@@ -115,6 +144,98 @@ function formatCountdown(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function AutomationStatusBadge({
+  automation,
+}: {
+  automation?: UserAutomationSummary;
+}) {
+  const s = automation?.status || "idle";
+
+  if (s === "sending") {
+    return (
+      <Badge
+        variant="outline"
+        className="text-[11px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30 gap-1"
+      >
+        <Loader2 className="h-3 w-3 animate-spin" />
+        Sending...
+      </Badge>
+    );
+  }
+
+  if (s === "pending") {
+    const nextLabel = automation?.nextRunAt
+      ? `Next: ${new Date(automation.nextRunAt).toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        })}`
+      : "Queued";
+    return (
+      <Badge
+        variant="outline"
+        title={nextLabel}
+        className="text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 gap-1"
+      >
+        <Clock className="h-3 w-3" />
+        Pending ({automation?.pendingCount || 1}) • {nextLabel}
+      </Badge>
+    );
+  }
+
+  if (s === "sent") {
+    const chan = automation?.lastChannel ? automation.lastChannel.toUpperCase() : "";
+    return (
+      <Badge
+        variant="outline"
+        title={
+          automation?.lastCouponCode
+            ? `Coupon sent: ${automation.lastCouponCode}`
+            : undefined
+        }
+        className="text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 gap-1"
+      >
+        <CheckCircle2 className="h-3 w-3" />
+        Sent ({automation?.sentCount || 1})
+        {chan ? ` • ${chan}` : ""}
+      </Badge>
+    );
+  }
+
+  if (s === "failed") {
+    return (
+      <Badge
+        variant="outline"
+        title={automation?.lastError || "Dispatch failed"}
+        className="text-[11px] font-bold bg-destructive/10 text-destructive border-destructive/30 gap-1"
+      >
+        <XCircle className="h-3 w-3" />
+        Failed
+      </Badge>
+    );
+  }
+
+  if (s === "cancelled") {
+    return (
+      <Badge
+        variant="outline"
+        title={automation?.lastError || "Cancelled / Blocked"}
+        className="text-[11px] font-semibold bg-muted text-muted-foreground border-border gap-1"
+      >
+        Cancelled
+      </Badge>
+    );
+  }
+
+  return (
+    <Badge
+      variant="outline"
+      className="text-[11px] font-medium bg-background text-muted-foreground border-border"
+    >
+      Not Sent
+    </Badge>
+  );
+}
+
 export default function AdminAbandonedCartsPage() {
   const { formatPrice } = useCurrency();
   const { toast } = useToast();
@@ -127,10 +248,21 @@ export default function AdminAbandonedCartsPage() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [deletingWishlistKey, setDeletingWishlistKey] = useState<string | null>(null);
-  const [tab, setTab] = useState<"abandoned" | "all">("abandoned");
+  const [tab, setTab] = useState<"abandoned" | "all">("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [wishlistSearch, setWishlistSearch] = useState("");
   const [nextVerifyInSec, setNextVerifyInSec] = useState(FIVE_MINUTES_SECONDS);
+
+  // Manual Yes/No Run Notification Dialog State
+  const [runConfirmTarget, setRunConfirmTarget] = useState<{
+    trigger: "abandoned_cart" | "wishlist_added";
+    userId: string;
+    userName: string;
+    userEmail: string;
+    userPhone?: string;
+    itemsCount: number;
+  } | null>(null);
+  const [isRunningAutomation, setIsRunningAutomation] = useState(false);
 
   const applyCcartResponse = useCallback((data: any) => {
     setCarts(Array.isArray(data.carts) ? data.carts : []);
@@ -262,6 +394,57 @@ export default function AdminAbandonedCartsPage() {
       });
     } finally {
       setDeletingWishlistKey(null);
+    }
+  };
+
+  const handleConfirmRunAutomation = async () => {
+    if (!runConfirmTarget) return;
+    setIsRunningAutomation(true);
+    try {
+      const headers = {
+        ...(await getAuthHeaders()),
+        "Content-Type": "application/json",
+      };
+      const res = await fetch("/api/admin/ccart", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "run_user_automation",
+          trigger: runConfirmTarget.trigger,
+          userId: runConfirmTarget.userId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to run notification automation");
+      }
+      applyCcartResponse(data);
+      const r = data.runResult || {
+        sentCount: 0,
+        cancelledCount: 0,
+        failedCount: 0,
+        details: [],
+      };
+      toast({
+        title:
+          r.sentCount > 0
+            ? `Notification Sent (${r.sentCount})`
+            : "Notification Run Completed",
+        description:
+          Array.isArray(r.details) && r.details.length > 0
+            ? r.details.join(" • ")
+            : `Sent: ${r.sentCount}, Cancelled: ${r.cancelledCount}, Failed: ${r.failedCount}`,
+        variant: r.sentCount === 0 && r.failedCount > 0 ? "destructive" : "default",
+      });
+      setRunConfirmTarget(null);
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Run Failed",
+        description: error?.message || "Could not run notification workflow.",
+      });
+    } finally {
+      setIsRunningAutomation(false);
     }
   };
 
@@ -428,7 +611,7 @@ export default function AdminAbandonedCartsPage() {
                 : "bg-card text-muted-foreground border-border hover:text-foreground"
             )}
           >
-            All Registered Carts ({stats?.totalUsers ?? 0})
+            All Customer Carts ({stats?.totalUsers ?? 0})
           </button>
         </div>
 
@@ -449,7 +632,7 @@ export default function AdminAbandonedCartsPage() {
           <div className="flex items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base sm:text-lg font-bold text-foreground">
-                User-Wise Cart Products
+                Customer-Wise Cart Products
               </CardTitle>
               <CardDescription>
                 Shows product image, name, quantity, price, time elapsed, and recovery/removal actions.
@@ -459,7 +642,7 @@ export default function AdminAbandonedCartsPage() {
               variant="outline"
               className="rounded-full bg-primary/10 text-primary border-primary/25 font-bold text-xs px-2.5"
             >
-              {visibleCarts.length} {visibleCarts.length === 1 ? "user" : "users"}
+              {visibleCarts.length} {visibleCarts.length === 1 ? "customer" : "customers"}
             </Badge>
           </div>
         </CardHeader>
@@ -474,7 +657,7 @@ export default function AdminAbandonedCartsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="min-w-[210px]">Registered User</TableHead>
+                    <TableHead className="min-w-[210px]">Customer</TableHead>
                     <TableHead className="min-w-[260px]">Product</TableHead>
                     <TableHead className="text-center">Qty</TableHead>
                     <TableHead className="text-right">Price</TableHead>
@@ -505,6 +688,7 @@ export default function AdminAbandonedCartsPage() {
                                 {cart.userPhone}
                               </span>
                             )}
+                            <AutomationStatusBadge automation={cart.automation} />
                           </div>
                         </TableCell>
                         <TableCell className="text-right font-bold text-xs text-primary py-2.5">
@@ -524,7 +708,26 @@ export default function AdminAbandonedCartsPage() {
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right py-2.5">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() =>
+                                setRunConfirmTarget({
+                                  trigger: "abandoned_cart",
+                                  userId: cart.userId,
+                                  userName: cart.userName,
+                                  userEmail: cart.userEmail,
+                                  userPhone: cart.userPhone,
+                                  itemsCount: cart.items.length,
+                                })
+                              }
+                              className="h-7 px-2.5 rounded-lg text-xs font-semibold gap-1 bg-primary text-primary-foreground hover:bg-primary/90"
+                              title="Run Abandoned Cart Notification Workflow (Yes/No)"
+                            >
+                              <BellRing className="h-3 w-3" />
+                              Run Notify
+                            </Button>
                             {cart.userEmail && (
                               <Button
                                 asChild
@@ -539,7 +742,7 @@ export default function AdminAbandonedCartsPage() {
                                   )}`}
                                 >
                                   <Mail className="mr-1 h-3 w-3" />
-                                  Notify
+                                  Email
                                 </a>
                               </Button>
                             )}
@@ -669,6 +872,17 @@ export default function AdminAbandonedCartsPage() {
                   ? "Products left unpurchased in a registered customer's cart for over 1 hour will appear here automatically."
                   : "When logged-in shoppers add products to their cart, they are tracked here and cleared once purchased or removed."}
               </p>
+              {tab === "abandoned" && (stats?.totalUsers ?? 0) > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setTab("all")}
+                  className="mt-4 rounded-xl text-xs"
+                >
+                  View {stats?.totalUsers} Active Registered Cart(s)
+                </Button>
+              )}
             </div>
           )}
         </CardContent>
@@ -684,10 +898,10 @@ export default function AdminAbandonedCartsPage() {
               </span>
               <div>
                 <CardTitle className="font-headline text-xl font-bold text-foreground">
-                  Registered User Wishlists
+                  Registered Customer Wishlists
                 </CardTitle>
                 <CardDescription className="text-sm text-muted-foreground mt-0.5">
-                  User-wise wishlist products saved by registered customers for follow-up &amp; demand insights.
+                  Customer-wise wishlist products saved by registered shoppers (Staff &amp; Admin excluded) for follow-up &amp; demand insights.
                 </CardDescription>
               </div>
             </div>
@@ -728,7 +942,7 @@ export default function AdminAbandonedCartsPage() {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/30">
-                    <TableHead className="min-w-[200px]">Registered User</TableHead>
+                    <TableHead className="min-w-[200px]">Customer</TableHead>
                     <TableHead className="min-w-[260px]">Wishlist Product</TableHead>
                     <TableHead className="text-right w-[120px]">Price</TableHead>
                     <TableHead className="text-center w-[150px]">Stock Status</TableHead>
@@ -761,6 +975,7 @@ export default function AdminAbandonedCartsPage() {
                                 {wl.userPhone}
                               </span>
                             )}
+                            <AutomationStatusBadge automation={wl.automation} />
                           </div>
                         </TableCell>
                         <TableCell className="text-right font-bold text-xs text-primary py-2.5">
@@ -775,7 +990,26 @@ export default function AdminAbandonedCartsPage() {
                           </Badge>
                         </TableCell>
                         <TableCell className="text-right py-2.5">
-                          <div className="inline-flex items-center gap-1.5">
+                          <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() =>
+                                setRunConfirmTarget({
+                                  trigger: "wishlist_added",
+                                  userId: wl.userId,
+                                  userName: wl.userName,
+                                  userEmail: wl.userEmail,
+                                  userPhone: wl.userPhone,
+                                  itemsCount: wl.items.length,
+                                })
+                              }
+                              className="h-7 px-2.5 rounded-lg text-xs font-semibold gap-1 bg-rose-600 hover:bg-rose-700 text-white"
+                              title="Run Wishlist Notification Workflow (Yes/No)"
+                            >
+                              <BellRing className="h-3 w-3" />
+                              Run Notify
+                            </Button>
                             {wl.userEmail && (
                               <Button
                                 asChild
@@ -790,7 +1024,7 @@ export default function AdminAbandonedCartsPage() {
                                   )}`}
                                 >
                                   <Mail className="mr-1 h-3 w-3" />
-                                  Notify
+                                  Email
                                 </a>
                               </Button>
                             )}
@@ -922,6 +1156,88 @@ export default function AdminAbandonedCartsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Confirmation Dialog (Yes / No) to Run Automation Notification for Customer */}
+      <AlertDialog
+        open={Boolean(runConfirmTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isRunningAutomation) setRunConfirmTarget(null);
+        }}
+      >
+        <AlertDialogContent className="rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Send className="h-5 w-5 text-primary" />
+              {runConfirmTarget?.trigger === "wishlist_added"
+                ? "Run Wishlist Notification?"
+                : "Run Abandoned Cart Notification?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3 pt-1 text-sm text-muted-foreground">
+                <p>
+                  Do you want to run the configured{" "}
+                  <strong className="text-foreground">
+                    {runConfirmTarget?.trigger === "wishlist_added"
+                      ? "Wishlist Reminder"
+                      : "Abandoned Cart Recovery"}
+                  </strong>{" "}
+                  workflow (Email, WhatsApp &amp; SMS) immediately for this customer?
+                </p>
+
+                {runConfirmTarget && (
+                  <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-1 text-xs">
+                    <div>
+                      <span className="text-muted-foreground">Customer:</span>{" "}
+                      <strong className="text-foreground">{runConfirmTarget.userName}</strong>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Email:</span>{" "}
+                      <span className="text-foreground">
+                        {runConfirmTarget.userEmail || "Not available"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Mobile:</span>{" "}
+                      <span className="text-foreground font-mono">
+                        {runConfirmTarget.userPhone || "Not available (WhatsApp/SMS locked if Number Verification is enabled)"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground">Products:</span>{" "}
+                      <strong className="text-foreground">{runConfirmTarget.itemsCount} item(s)</strong>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={isRunningAutomation}
+              onClick={() => setRunConfirmTarget(null)}
+              className="rounded-xl"
+            >
+              No
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isRunningAutomation}
+              onClick={(e) => {
+                e.preventDefault();
+                handleConfirmRunAutomation();
+              }}
+              className="rounded-xl bg-primary text-primary-foreground font-semibold gap-1.5"
+            >
+              {isRunningAutomation ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+              {isRunningAutomation ? "Sending..." : "Yes, Run Notification"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

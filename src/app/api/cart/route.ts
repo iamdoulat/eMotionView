@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedUser } from '@/lib/server-auth';
+import { getAuthenticatedUser, isAdminRole } from '@/lib/server-auth';
 import { getMongoDb } from '@/lib/mongodb';
 import { syncAuthenticatedUserCart, USER_CARTS_COLLECTION } from '@/lib/cart-sync-server';
 
@@ -11,6 +11,13 @@ export async function POST(req: NextRequest) {
     const user = await getAuthenticatedUser(req);
     if (!user) {
       return NextResponse.json({ synced: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Keep Staff / Admin accounts out of customer shopping cart tracking & automations
+    if (isAdminRole(user.role)) {
+      const db = await getMongoDb();
+      await db.collection(USER_CARTS_COLLECTION).deleteOne({ _id: user.uid as any });
+      return NextResponse.json({ synced: false, skippedAdmin: true, count: 0 });
     }
 
     const body = await req.json().catch(() => ({}));
@@ -31,6 +38,13 @@ export async function DELETE(req: NextRequest) {
     const user = await getAuthenticatedUser(req);
     if (!user) {
       return NextResponse.json({ synced: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Keep Staff / Admin accounts out of customer shopping cart tracking & automations
+    if (isAdminRole(user.role)) {
+      const db = await getMongoDb();
+      await db.collection(USER_CARTS_COLLECTION).deleteOne({ _id: user.uid as any });
+      return NextResponse.json({ synced: false, skippedAdmin: true, count: 0 });
     }
 
     const db = await getMongoDb();

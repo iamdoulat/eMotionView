@@ -57,6 +57,8 @@ export interface EventMatrixSettings {
   newAccount: EventNotificationChannel;
   passwordReset: EventNotificationChannel;
   lowStock: EventNotificationChannel;
+  abandonedCart: EventNotificationChannel;
+  wishlistReminder: EventNotificationChannel;
   stockAlert: {
     adminEmail: boolean;
     adminWhatsApp: boolean;
@@ -173,6 +175,22 @@ export const defaultNotificationSettings: NotificationSettings = {
       adminEmail: true,
       adminWhatsApp: true,
       adminSMS: true,
+    },
+    abandonedCart: {
+      customerEmail: true,
+      customerWhatsApp: true,
+      customerSMS: true,
+      adminEmail: false,
+      adminWhatsApp: false,
+      adminSMS: false,
+    },
+    wishlistReminder: {
+      customerEmail: true,
+      customerWhatsApp: true,
+      customerSMS: false,
+      adminEmail: false,
+      adminWhatsApp: false,
+      adminSMS: false,
     },
     stockAlert: {
       adminEmail: true,

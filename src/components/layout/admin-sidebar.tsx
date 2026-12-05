@@ -43,9 +43,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
+import { canAccessAdminPath } from "@/lib/staff-permissions";
+import { Badge } from "@/components/ui/badge";
 
 const topNavItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
@@ -71,7 +73,7 @@ const mainNavItems = [
   { href: "/admin/inventory", label: "Inventory", icon: Boxes },
   { href: "/admin/payments", label: "Payments", icon: Tag },
   { href: "/admin/customers", label: "Customers", icon: Users },
-  { href: "/admin/users", label: "Staff", icon: UserCog },
+  { href: "/admin/staffs", label: "Staffs", icon: UserCog },
   { href: "/admin/club-points", label: "Club Points", icon: Award },
 ];
 
@@ -92,12 +94,35 @@ const settingsNavItems = [
   { href: "/admin/settings/storage", label: "Storage", icon: HardDrive },
 ];
 
-export function AdminSidebar() {
+export function AdminSidebar({
+  role,
+  permissions,
+}: {
+  role?: string;
+  permissions?: string[];
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [isProductsOpen, setIsProductsOpen] = useState(() => pathname.startsWith('/admin/products'));
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => pathname.startsWith('/admin/settings'));
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const visibleTopNavItems = useMemo(
+    () => (role ? topNavItems.filter((item) => canAccessAdminPath(role, permissions, item.href)) : topNavItems),
+    [role, permissions]
+  );
+  const visibleProductNavItems = useMemo(
+    () => (role ? productNavItems.filter((item) => canAccessAdminPath(role, permissions, item.href)) : productNavItems),
+    [role, permissions]
+  );
+  const visibleMainNavItems = useMemo(
+    () => (role ? mainNavItems.filter((item) => canAccessAdminPath(role, permissions, item.href)) : mainNavItems),
+    [role, permissions]
+  );
+  const visibleSettingsNavItems = useMemo(
+    () => (role ? settingsNavItems.filter((item) => canAccessAdminPath(role, permissions, item.href)) : settingsNavItems),
+    [role, permissions]
+  );
 
   const handleSignOut = async () => {
     try {
@@ -120,7 +145,7 @@ export function AdminSidebar() {
           Back to Store
         </Link>
       </Button>
-      {topNavItems.map((item) => (
+      {visibleTopNavItems.map((item) => (
         <Button
           key={item.href}
           asChild
@@ -135,36 +160,38 @@ export function AdminSidebar() {
         </Button>
       ))}
 
-      <Collapsible open={isProductsOpen} onOpenChange={setIsProductsOpen} className="w-full space-y-1">
-        <CollapsibleTrigger asChild>
-          <Button variant={pathname.startsWith('/admin/products') ? "default" : "ghost"} className="justify-between w-full">
-            <div className="flex items-center gap-2">
-              <Package className="h-4 w-4" />
-              Products
-            </div>
-            <ChevronsUpDown className="h-4 w-4" />
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-1 space-y-1">
-          {productNavItems.map((item) => (
-            <Button
-              key={item.href}
-              asChild
-              variant={pathname === item.href ? "secondary" : "ghost"}
-              className="justify-start w-full"
-              size="sm"
-              onClick={onNavigate}
-            >
-              <Link href={item.href}>
-                <item.icon className="mr-2 h-4 w-4" />
-                {item.label}
-              </Link>
+      {visibleProductNavItems.length > 0 && (
+        <Collapsible open={isProductsOpen} onOpenChange={setIsProductsOpen} className="w-full space-y-1">
+          <CollapsibleTrigger asChild>
+            <Button variant={pathname.startsWith('/admin/products') ? "default" : "ghost"} className="justify-between w-full">
+              <div className="flex items-center gap-2">
+                <Package className="h-4 w-4" />
+                Products
+              </div>
+              <ChevronsUpDown className="h-4 w-4" />
             </Button>
-          ))}
-        </CollapsibleContent>
-      </Collapsible>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-1 space-y-1">
+            {visibleProductNavItems.map((item) => (
+              <Button
+                key={item.href}
+                asChild
+                variant={pathname === item.href ? "secondary" : "ghost"}
+                className="justify-start w-full"
+                size="sm"
+                onClick={onNavigate}
+              >
+                <Link href={item.href}>
+                  <item.icon className="mr-2 h-4 w-4" />
+                  {item.label}
+                </Link>
+              </Button>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
 
-      {mainNavItems.map((item) => (
+      {visibleMainNavItems.map((item) => (
         <Button
           key={item.href}
           asChild
@@ -179,34 +206,36 @@ export function AdminSidebar() {
         </Button>
       ))}
 
-      <Collapsible open={isSettingsOpen} onOpenChange={setIsSettingsOpen} className="w-full space-y-1">
-        <CollapsibleTrigger asChild>
-          <Button variant={pathname.startsWith('/admin/settings') ? "default" : "ghost"} className="justify-between w-full">
-            <div className="flex items-center gap-2">
-              <Settings className="h-4 w-4" />
-              Settings
-            </div>
-            <ChevronsUpDown className="h-4 w-4" />
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="pt-1 space-y-1">
-          {settingsNavItems.map((item) => (
-            <Button
-              key={item.href}
-              asChild
-              variant={pathname.startsWith(item.href) ? "secondary" : "ghost"}
-              className="justify-start w-full"
-              size="sm"
-              onClick={onNavigate}
-            >
-              <Link href={item.href}>
-                <item.icon className="mr-2 h-4 w-4" />
-                {item.label}
-              </Link>
+      {visibleSettingsNavItems.length > 0 && (
+        <Collapsible open={isSettingsOpen} onOpenChange={setIsSettingsOpen} className="w-full space-y-1">
+          <CollapsibleTrigger asChild>
+            <Button variant={pathname.startsWith('/admin/settings') ? "default" : "ghost"} className="justify-between w-full">
+              <div className="flex items-center gap-2">
+                <Settings className="h-4 w-4" />
+                Settings
+              </div>
+              <ChevronsUpDown className="h-4 w-4" />
             </Button>
-          ))}
-        </CollapsibleContent>
-      </Collapsible>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-1 space-y-1">
+            {visibleSettingsNavItems.map((item) => (
+              <Button
+                key={item.href}
+                asChild
+                variant={pathname.startsWith(item.href) ? "secondary" : "ghost"}
+                className="justify-start w-full"
+                size="sm"
+                onClick={onNavigate}
+              >
+                <Link href={item.href}>
+                  <item.icon className="mr-2 h-4 w-4" />
+                  {item.label}
+                </Link>
+              </Button>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
 
       <div className="flex-grow" />
 
@@ -245,8 +274,13 @@ export function AdminSidebar() {
 
       <aside className="hidden lg:block sticky top-24">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
             <CardTitle className="font-headline">Admin Panel</CardTitle>
+            {role && (
+              <Badge variant="outline" className="text-[10px] font-semibold">
+                {role}
+              </Badge>
+            )}
           </CardHeader>
           <CardContent className="flex flex-col gap-2 p-4 min-h-[calc(100vh-8rem)]">
             {navContent()}

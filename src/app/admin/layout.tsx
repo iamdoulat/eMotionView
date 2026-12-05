@@ -14,5 +14,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect("/account");
   }
 
-  return <AdminShell>{children}</AdminShell>;
+  return (
+    <AdminShell
+      initialRole={adminUser.role}
+      initialPermissions={adminUser.permissions}
+    >
+      {children}
+    </AdminShell>
+  );
 }

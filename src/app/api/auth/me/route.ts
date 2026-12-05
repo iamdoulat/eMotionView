@@ -35,6 +35,7 @@ export async function GET(req: NextRequest) {
       uid: user.uid,
       email: user.email,
       role: user.role,
+      permissions: user.permissions,
     });
   } catch {
     return NextResponse.json({ error: 'Internal error' }, { status: 500 });
