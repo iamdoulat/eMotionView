@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { Currency } from '@/lib/placeholder-data';
 import { formatPrice, getCurrencySymbol } from '@/lib/currency';
 
@@ -101,7 +101,7 @@ export function useCurrency() {
         };
     }, []);
 
-    const updateCurrency = (newCurrency: Currency) => {
+    const updateCurrency = useCallback((newCurrency: Currency) => {
         setCurrency(newCurrency);
         notify(newCurrency);
         if (typeof window !== 'undefined') {
@@ -109,13 +109,18 @@ export function useCurrency() {
                 localStorage.setItem(CACHE_KEY, JSON.stringify({ value: newCurrency, ts: Date.now() }));
             } catch { }
         }
-    };
+    }, []);
+
+    const formatAmount = useCallback(
+        (amount: number) => formatPrice(amount, currency),
+        [currency]
+    );
 
     return {
         currency,
         isLoading,
         setCurrency: updateCurrency,
         symbol: getCurrencySymbol(currency),
-        formatPrice: (amount: number) => formatPrice(amount, currency),
+        formatPrice: formatAmount,
     };
 }

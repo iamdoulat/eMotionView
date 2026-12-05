@@ -39,10 +39,13 @@ export default function OrderDetailPage() {
     const pdfRef = useRef<HTMLDivElement>(null);
     const id = params.id;
 
+    const userUid = user?.uid;
+    const userEmail = user?.email;
+
     useEffect(() => {
         if (isAuthLoading) return;
 
-        if (!user) {
+        if (!userUid) {
             router.push('/sign-in');
             return;
         }
@@ -53,11 +56,13 @@ export default function OrderDetailPage() {
             return;
         }
 
+        let active = true;
         const fetchOrder = async () => {
             setIsLoading(true);
             try {
                 const orderRef = doc(db, 'orders', id as string);
                 const docSnap = await getDoc(orderRef);
+                if (!active) return;
 
                 if (docSnap.exists()) {
                     const foundOrder = docToJSON(docSnap) as Order;
@@ -65,12 +70,14 @@ export default function OrderDetailPage() {
                     // Verify the order belongs to the current user OR user is admin/staff
                     const isAdminUser = role && ['Admin', 'Manager', 'Staff'].includes(role);
                     const orderBelongsToUser =
-                        foundOrder.userId === user.uid ||
-                        (!!foundOrder.customerEmail && foundOrder.customerEmail === user.email);
+                        foundOrder.userId === userUid ||
+                        (!!foundOrder.customerEmail &&
+                            !!userEmail &&
+                            foundOrder.customerEmail.toLowerCase() === userEmail.toLowerCase());
 
                     if (!orderBelongsToUser && !isAdminUser) {
                         console.error("Order does not belong to current user");
-                        setOrder(null);
+                        if (active) setOrder(null);
                     } else {
                         // Inherit phone from customer profile if missing in order
                         if (foundOrder.shippingAddress && !foundOrder.shippingAddress.phone && foundOrder.userId) {
@@ -88,35 +95,51 @@ export default function OrderDetailPage() {
                             }
                         }
 
+                        if (!active) return;
                         setOrder(foundOrder);
                         setFormattedDate(new Date(foundOrder.date).toLocaleDateString());
                         setFormattedInvoiceDate(new Date(foundOrder.date).toLocaleDateString());
-
-                        // Generate QR code with order details
-                        // Generate QR code with order details
-                        const totalQty = foundOrder.items.reduce((sum, item) => sum + item.quantity, 0);
-                        const paymentMethodLabel = foundOrder.paymentMethod === 'cod' ? 'COD' : foundOrder.paymentMethod === 'bkash' ? 'bKash' : foundOrder.paymentMethod?.toUpperCase() || 'N/A';
-                        const shippingMethodLabel = foundOrder.shippingMethod?.title || 'Standard Shipping';
-
-                        const qrData = `Order: ${foundOrder.orderNumber}\nCustomer: ${foundOrder.customerName}\nDate: ${new Date(foundOrder.date).toLocaleDateString()}\nQty: ${totalQty}\nTotal: ${formatPrice(foundOrder.total)}\nPayment: ${paymentMethodLabel}\nShipping: ${shippingMethodLabel}`;
-
-                        QRCode.toDataURL(qrData, { width: 112, margin: 1 })
-                            .then(url => setQrCodeUrl(url))
-                            .catch(err => console.error('QR Code generation error:', err));
                     }
                 } else {
-                    setOrder(null);
+                    if (active) setOrder(null);
                 }
             } catch (error) {
                 console.error("Failed to fetch order:", error);
-                setOrder(null);
+                if (active) setOrder(null);
             } finally {
-                setIsLoading(false);
+                if (active) setIsLoading(false);
             }
         };
 
         fetchOrder();
-    }, [id, user, role, isAuthLoading, router, formatPrice]);
+        return () => {
+            active = false;
+        };
+    }, [id, userUid, userEmail, role, isAuthLoading, router]);
+
+    useEffect(() => {
+        if (!order) return;
+        let active = true;
+        const totalQty = order.items.reduce((sum, item) => sum + item.quantity, 0);
+        const paymentMethodLabel =
+            order.paymentMethod === 'cod'
+                ? 'COD'
+                : order.paymentMethod === 'bkash'
+                ? 'bKash'
+                : order.paymentMethod?.toUpperCase() || 'N/A';
+        const shippingMethodLabel = order.shippingMethod?.title || 'Standard Shipping';
+        const qrData = `Order: ${order.orderNumber}\nCustomer: ${order.customerName}\nDate: ${new Date(order.date).toLocaleDateString()}\nQty: ${totalQty}\nTotal: ${formatPrice(order.total)}\nPayment: ${paymentMethodLabel}\nShipping: ${shippingMethodLabel}`;
+
+        QRCode.toDataURL(qrData, { width: 112, margin: 1 })
+            .then((url) => {
+                if (active) setQrCodeUrl(url);
+            })
+            .catch((err) => console.error('QR Code generation error:', err));
+
+        return () => {
+            active = false;
+        };
+    }, [order, formatPrice]);
 
     const handleDownloadInvoice = () => {
         const input = pdfRef.current;
