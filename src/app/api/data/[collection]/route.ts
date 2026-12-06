@@ -170,8 +170,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ col
         body = { _id: user.uid, productIds };
       } else if (collection === 'reviews') {
         body = sanitizeReviewWrite(body, user.uid);
-        if (!body.productId || !body.title || !body.comment) {
-          return NextResponse.json({ error: 'productId, title, and comment are required' }, { status: 400 });
+        if (!body.productId || !body.comment) {
+          return NextResponse.json({ error: 'productId and comment are required' }, { status: 400 });
         }
       } else {
         // Orders MUST be created through /api/orders/create or payment gateway execution endpoints!

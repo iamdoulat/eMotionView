@@ -130,8 +130,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
           return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
         }
         dataToSave = sanitizeReviewWrite(rawData, user.uid);
-        if (!dataToSave.productId || !dataToSave.title || !dataToSave.comment) {
-          return NextResponse.json({ error: 'productId, title, and comment are required' }, { status: 400 });
+        if (!dataToSave.productId || !dataToSave.comment) {
+          return NextResponse.json({ error: 'productId and comment are required' }, { status: 400 });
         }
       } else {
         // Orders cannot be client-created/modified directly via /api/data/orders/*

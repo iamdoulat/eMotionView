@@ -285,7 +285,7 @@ export function sanitizeReviewWrite(incoming: Record<string, any>, userUid: stri
     author: String(incoming.author || 'Customer').trim().slice(0, 100),
     avatar: typeof incoming.avatar === 'string' ? incoming.avatar.trim().slice(0, 500) : '',
     rating: numRating,
-    title: String(incoming.title || '').trim().slice(0, 150),
+    title: typeof incoming.title === 'string' ? incoming.title.trim().slice(0, 150) : '',
     comment: String(incoming.comment || '').trim().slice(0, 2000),
     date: new Date().toISOString(),
     status: 'pending',

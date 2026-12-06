@@ -224,7 +224,7 @@ export default function ReviewsPage() {
                         {[...Array(5)].map((_, i) => <Star key={i} className={`h-4 w-4 ${i < review.rating ? 'text-yellow-400' : 'text-gray-300'}`} fill={i < review.rating ? 'currentColor' : 'transparent'}/>)}
                       </div>
                       
-                      <p className="font-medium">{review.title}</p>
+                      {review.title && <p className="font-medium">{review.title}</p>}
                       <p className="text-sm text-muted-foreground mt-1">{review.comment}</p>
 
                       <div className="text-sm mt-3">
