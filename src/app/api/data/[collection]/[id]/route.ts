@@ -150,7 +150,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
     await updateOne(collection, { _id: id } as any, dataToSave, true);
     revalidatePublicCache(collection, id);
     if (!isAdmin && collection === 'wishlists' && Array.isArray((dataToSave as any).productIds) && (dataToSave as any).productIds.length > 0) {
-      enqueueAutomationForWishlist(user.uid, (dataToSave as any).productIds).catch(() => {});
+      enqueueAutomationForWishlist(user.uid, (dataToSave as any).productIds).catch(() => { });
     }
     if (SITEMAP_COLLECTIONS.has(collection)) {
       triggerSitemapRegeneration();

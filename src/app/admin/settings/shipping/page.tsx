@@ -14,7 +14,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -35,8 +43,21 @@ import {
   AlertTriangle,
   MapPin,
   Sparkles,
+  CreditCard,
+  ShieldCheck,
+  RotateCcw,
+  Clock,
+  PackageCheck,
+  Headphones,
+  PhoneCall,
 } from 'lucide-react';
 import type { ShippingSettings, ShippingMethod } from '@/lib/placeholder-data';
+import {
+  DEFAULT_DELIVERY_SERVICES,
+  normalizeDeliveryServices,
+  type DeliveryServiceColor,
+  type DeliveryServiceIcon,
+} from '@/lib/delivery-services';
 
 const customMethodSchema = z.object({
   id: z.string().min(1),
@@ -44,6 +65,31 @@ const customMethodSchema = z.object({
   cost: z.coerce.number().min(0, 'Cost must be 0 or greater'),
   description: z.string().optional().default(''),
   isEnabled: z.boolean().default(true),
+});
+
+const deliveryServiceItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1, 'Service title is required'),
+  description: z.string().optional().default(''),
+  icon: z.enum([
+    'truck',
+    'credit-card',
+    'shield-check',
+    'rotate-ccw',
+    'clock',
+    'package-check',
+    'headphones',
+  ]).default('shield-check'),
+  color: z.enum(['emerald', 'blue', 'primary', 'amber', 'rose']).default('primary'),
+  enabled: z.boolean().default(true),
+});
+
+const deliveryServicesSchema = z.object({
+  sectionTitle: z.string().min(1, 'Card title is required'),
+  showSupportHotline: z.boolean().default(true),
+  supportLabel: z.string().optional().default('Need Help?'),
+  supportPhone: z.string().optional().default(''),
+  items: z.array(deliveryServiceItemSchema).default([]),
 });
 
 const shippingSettingsSchema = z.object({
@@ -65,6 +111,7 @@ const shippingSettingsSchema = z.object({
     description: z.string().optional().default(''),
   }),
   customMethods: z.array(customMethodSchema).default([]),
+  deliveryServices: deliveryServicesSchema,
 });
 
 type ShippingSettingsFormData = z.infer<typeof shippingSettingsSchema>;
@@ -88,6 +135,34 @@ const DEFAULT_VALUES: ShippingSettingsFormData = {
     description: 'Pick up directly from our store location',
   },
   customMethods: [],
+  deliveryServices: DEFAULT_DELIVERY_SERVICES,
+};
+
+function renderServiceIcon(icon: DeliveryServiceIcon, className = 'h-4 w-4') {
+  switch (icon) {
+    case 'truck':
+      return <Truck className={className} />;
+    case 'credit-card':
+      return <CreditCard className={className} />;
+    case 'rotate-ccw':
+      return <RotateCcw className={className} />;
+    case 'clock':
+      return <Clock className={className} />;
+    case 'package-check':
+      return <PackageCheck className={className} />;
+    case 'headphones':
+      return <Headphones className={className} />;
+    default:
+      return <ShieldCheck className={className} />;
+  }
+}
+
+const SERVICE_COLOR_CLASSES: Record<DeliveryServiceColor, string> = {
+  emerald: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+  blue: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
+  primary: 'bg-primary/10 text-primary',
+  amber: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+  rose: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
 };
 
 export default function ShippingSettingsPage() {
@@ -105,6 +180,15 @@ export default function ShippingSettingsPage() {
   const { fields: customFields, append, remove } = useFieldArray({
     control: form.control,
     name: 'customMethods',
+  });
+
+  const {
+    fields: serviceFields,
+    append: appendService,
+    remove: removeService,
+  } = useFieldArray({
+    control: form.control,
+    name: 'deliveryServices.items',
   });
 
   useEffect(() => {
@@ -159,6 +243,7 @@ export default function ShippingSettingsPage() {
               description: localPickup?.description || 'Pick up from our store location',
             },
             customMethods: extraMethods,
+            deliveryServices: normalizeDeliveryServices((data as any)?.deliveryServices),
           };
         }
 
@@ -219,8 +304,9 @@ export default function ShippingSettingsPage() {
         },
       ];
 
-      const settingsData: ShippingSettings = {
+      const settingsData: ShippingSettings & { deliveryServices: ReturnType<typeof normalizeDeliveryServices> } = {
         methods,
+        deliveryServices: normalizeDeliveryServices(data.deliveryServices),
         updatedAt: new Date().toISOString(),
         updatedBy: user.uid,
       };
@@ -230,7 +316,7 @@ export default function ShippingSettingsPage() {
       form.reset(data);
       toast({
         title: 'Shipping Settings Saved',
-        description: 'Delivery methods have been updated.',
+        description: 'Delivery methods and Delivery & Services card have been updated.',
       });
     } catch (error) {
       console.error('Error saving shipping settings:', error);
@@ -704,12 +790,221 @@ export default function ShippingSettingsPage() {
             )}
           </Card>
 
+          {/* 5. Product Page Delivery & Services Card Editor */}
+          <Card className="border-primary/25 shadow-xs">
+            <CardHeader className="pb-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/25">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-lg">Product Page &ldquo;Delivery &amp; Services&rdquo; Card</CardTitle>
+                    <CardDescription className="mt-0.5">
+                      Customize delivery promises, cash on delivery, warranty, return policy, and support hotline shown on every product page
+                    </CardDescription>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    appendService({
+                      id: `service_${Date.now().toString().slice(-4)}`,
+                      title: 'Express Support',
+                      description: 'Dedicated support & fast processing',
+                      icon: 'package-check',
+                      color: 'primary',
+                      enabled: true,
+                    })
+                  }
+                >
+                  <Plus className="h-4 w-4 mr-1.5" />
+                  Add Highlight
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="ds-section-title">Card Heading Title</Label>
+                  <Input
+                    id="ds-section-title"
+                    placeholder="Delivery & Services"
+                    {...form.register('deliveryServices.sectionTitle')}
+                  />
+                </div>
+                <div className="flex items-center justify-between rounded-xl border p-3 bg-muted/20">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="ds-hotline-switch" className="text-sm font-semibold">
+                      Show Support Hotline
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                      Displays &ldquo;Need Help?&rdquo; phone link at card footer
+                    </p>
+                  </div>
+                  <Switch
+                    id="ds-hotline-switch"
+                    checked={watched.deliveryServices?.showSupportHotline ?? true}
+                    onCheckedChange={(c) =>
+                      form.setValue('deliveryServices.showSupportHotline', c, { shouldDirty: true })
+                    }
+                  />
+                </div>
+              </div>
+
+              {(watched.deliveryServices?.showSupportHotline ?? true) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border p-4 bg-muted/20">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ds-support-label" className="text-xs">
+                      Support Label
+                    </Label>
+                    <Input
+                      id="ds-support-label"
+                      placeholder="Need Help?"
+                      {...form.register('deliveryServices.supportLabel')}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ds-support-phone" className="text-xs">
+                      Support Phone Number
+                    </Label>
+                    <Input
+                      id="ds-support-phone"
+                      placeholder="09677460460"
+                      {...form.register('deliveryServices.supportPhone')}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <Separator />
+
+              <div className="space-y-3">
+                <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Service Highlights ({serviceFields.length})
+                </Label>
+                {serviceFields.map((field, index) => {
+                  const itemValues = watched.deliveryServices?.items?.[index];
+                  return (
+                    <div key={field.id} className="rounded-xl border p-4 space-y-3 bg-secondary/20">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <Switch
+                            checked={itemValues?.enabled ?? true}
+                            onCheckedChange={(c) =>
+                              form.setValue(`deliveryServices.items.${index}.enabled`, c, {
+                                shouldDirty: true,
+                              })
+                            }
+                          />
+                          <div
+                            className={cn(
+                              'h-7 w-7 rounded-lg flex items-center justify-center shrink-0',
+                              SERVICE_COLOR_CLASSES[itemValues?.color || 'primary']
+                            )}
+                          >
+                            {renderServiceIcon(itemValues?.icon || 'shield-check', 'h-4 w-4')}
+                          </div>
+                          <span className="text-sm font-semibold">
+                            {itemValues?.title || `Highlight #${index + 1}`}
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 px-2"
+                          onClick={() => removeService(index)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Title</Label>
+                          <Input
+                            placeholder="e.g. Fast Delivery"
+                            {...form.register(`deliveryServices.items.${index}.title`)}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Icon</Label>
+                          <Select
+                            value={itemValues?.icon || 'shield-check'}
+                            onValueChange={(val) =>
+                              form.setValue(
+                                `deliveryServices.items.${index}.icon`,
+                                val as DeliveryServiceIcon,
+                                { shouldDirty: true }
+                              )
+                            }
+                          >
+                            <SelectTrigger className="h-9 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="truck">Truck (Delivery)</SelectItem>
+                              <SelectItem value="credit-card">Card / COD</SelectItem>
+                              <SelectItem value="shield-check">Shield (Authentic)</SelectItem>
+                              <SelectItem value="rotate-ccw">Return / Replacement</SelectItem>
+                              <SelectItem value="clock">Clock (Speed)</SelectItem>
+                              <SelectItem value="package-check">Package Verified</SelectItem>
+                              <SelectItem value="headphones">Support</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Badge Color</Label>
+                          <Select
+                            value={itemValues?.color || 'primary'}
+                            onValueChange={(val) =>
+                              form.setValue(
+                                `deliveryServices.items.${index}.color`,
+                                val as DeliveryServiceColor,
+                                { shouldDirty: true }
+                              )
+                            }
+                          >
+                            <SelectTrigger className="h-9 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="emerald">Emerald Green</SelectItem>
+                              <SelectItem value="blue">Blue</SelectItem>
+                              <SelectItem value="primary">Brand Purple</SelectItem>
+                              <SelectItem value="amber">Amber Gold</SelectItem>
+                              <SelectItem value="rose">Rose Red</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Description (new lines create separate lines)</Label>
+                        <Textarea
+                          rows={2}
+                          placeholder="Inside Dhaka: ৳60 (24-48h)&#10;Outside Dhaka: ৳120 (2-4 days)"
+                          className="text-xs resize-none"
+                          {...form.register(`deliveryServices.items.${index}.description`)}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="flex justify-end">
             <Button
               type="submit"
               disabled={isSaving}
               size="lg"
-              className="bg-purple-700 hover:bg-purple-800 dark:bg-purple-600 dark:hover:bg-purple-500 text-white"
+              className="bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 hover:opacity-95 text-white shadow-md shadow-primary/25 border-0"
             >
               {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
               Save Shipping Settings
@@ -769,6 +1064,63 @@ export default function ShippingSettingsPage() {
                   </div>
                 ))
               )}
+            </CardContent>
+          </Card>
+
+          {/* Product Page Delivery & Services Live Preview */}
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2">
+                <Truck className="h-4 w-4 text-primary" />
+                <CardTitle className="text-base">
+                  {watched.deliveryServices?.sectionTitle || 'Delivery & Services'}
+                </CardTitle>
+              </div>
+              <CardDescription className="text-xs">
+                Live preview on <code className="font-mono">/products/[id]</code>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              {(watched.deliveryServices?.items || [])
+                .filter((it) => it.enabled !== false)
+                .map((it, i, arr) => (
+                  <div
+                    key={it.id || i}
+                    className={cn(
+                      'flex items-start gap-2.5',
+                      i < arr.length - 1 && 'pb-2.5 border-b border-border/60'
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        'h-7 w-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5',
+                        SERVICE_COLOR_CLASSES[it.color || 'primary']
+                      )}
+                    >
+                      {renderServiceIcon(it.icon || 'shield-check', 'h-4 w-4')}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-foreground">{it.title}</div>
+                      {it.description && (
+                        <div className="text-muted-foreground text-[11px] mt-0.5 whitespace-pre-line">
+                          {it.description}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              {(watched.deliveryServices?.showSupportHotline ?? true) &&
+                Boolean(watched.deliveryServices?.supportPhone?.trim()) && (
+                  <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground flex items-center gap-1.5">
+                      <PhoneCall className="h-3.5 w-3.5 text-primary" />
+                      {watched.deliveryServices?.supportLabel || 'Need Help?'}
+                    </span>
+                    <span className="font-bold text-primary">
+                      {watched.deliveryServices?.supportPhone}
+                    </span>
+                  </div>
+                )}
             </CardContent>
           </Card>
         </div>

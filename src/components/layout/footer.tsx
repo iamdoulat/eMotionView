@@ -96,8 +96,13 @@ export async function Footer() {
     ? (footerSettings as any).supportLinks
     : defaultSupportLinks;
 
+  const serviceCenterAddress =
+    footerSettings.contact?.serviceCenter !== undefined
+      ? footerSettings.contact.serviceCenter
+      : defaultFooterSettings.contact.serviceCenter;
+
   return (
-    <footer className="border-t border-gray-800">
+    <footer className="border-t border-gray-800 selection:bg-amber-400 selection:text-slate-950">
       <div className="bg-[#1e2128] text-gray-300">
         <div className="footer-inner container mx-auto px-4 pt-12 md:pt-14 pb-[104px] md:pb-6">
 
@@ -326,15 +331,17 @@ export async function Footer() {
                 </li>
 
                 {/* Service Center */}
-                <li className="flex gap-3 items-start">
-                  <Users className="h-5 w-5 text-amber-500 mt-0.5 shrink-0" />
-                  <div className="space-y-0.5">
-                    <span className="font-bold text-white text-xs block">Service Center</span>
-                    <span className="text-gray-400 text-xs leading-relaxed block">
-                      Multiplan Centre Shop No-629, Level 6, Multiplan Centre, New Elephant Road
-                    </span>
-                  </div>
-                </li>
+                {serviceCenterAddress?.trim() && (
+                  <li className="flex gap-3 items-start">
+                    <Users className="h-5 w-5 text-amber-500 mt-0.5 shrink-0" />
+                    <div className="space-y-0.5">
+                      <span className="font-bold text-white text-xs block">Service Center</span>
+                      <span className="text-gray-400 text-xs leading-relaxed block">
+                        {serviceCenterAddress}
+                      </span>
+                    </div>
+                  </li>
+                )}
 
                 {/* Phone & Email */}
                 <li className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 pt-1">

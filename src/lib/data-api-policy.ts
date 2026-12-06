@@ -165,7 +165,12 @@ export function sanitizeDocForResponse(collection: string, rawDoc: any, isAdmin:
       return { _id: 'currency', id: 'currency', currency: doc.currency || 'BDT' };
     }
     if (docId === 'shipping') {
-      return { _id: 'shipping', id: 'shipping', methods: Array.isArray(doc.methods) ? doc.methods : [] };
+      return {
+        _id: 'shipping',
+        id: 'shipping',
+        methods: Array.isArray(doc.methods) ? doc.methods : [],
+        ...(doc.deliveryServices ? { deliveryServices: doc.deliveryServices } : {}),
+      };
     }
     if (docId === 'invoice') {
       return doc;

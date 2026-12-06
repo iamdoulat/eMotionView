@@ -6,6 +6,11 @@ import { sanitizeDocForResponse, rewriteR2Value } from '@/lib/data-api-policy';
 import { stripPublicProductSecrets } from '@/lib/security';
 import type { Brand, Category, Product, Review, Supplier, TopbarSettings } from '@/lib/placeholder-data';
 import { buildCategoryHierarchy, getCategoryId, getDescendantCategoryIds } from '@/lib/category-hierarchy';
+import {
+  DEFAULT_DELIVERY_SERVICES,
+  normalizeDeliveryServices,
+  type DeliveryServicesConfig,
+} from '@/lib/delivery-services';
 
 // Projection for product catalog grids (excludes heavy HTML descriptions, specs, and paid digital secrets)
 const PRODUCT_CARD_PROJECTION: Record<string, 0 | 1> = {
@@ -140,6 +145,24 @@ export const getCachedTopbarSettings = cache(
     },
     ['public-settings-topbar'],
     { revalidate: 120, tags: ['public-settings', 'settings-topbar'] }
+  )
+);
+
+/**
+ * Public Delivery & Services card configuration (from admin_settings/shipping).
+ */
+export const getCachedDeliveryServices = cache(
+  unstable_cache(
+    async (): Promise<DeliveryServicesConfig> => {
+      try {
+        const doc = await findOne('admin_settings', { _id: 'shipping' } as any);
+        return toPlainJson(normalizeDeliveryServices((doc as any)?.deliveryServices));
+      } catch {
+        return DEFAULT_DELIVERY_SERVICES;
+      }
+    },
+    ['public-admin-settings-shipping'],
+    { revalidate: 120, tags: ['public-settings', 'admin-settings-shipping'] }
   )
 );
 
@@ -471,6 +494,13 @@ export function revalidatePublicCache(collection: string, docId?: string) {
         }
         if (docId === 'tracking') revalidateTag('settings-tracking');
         if (docId === 'topbar') revalidateTag('settings-topbar');
+        break;
+      case 'admin_settings':
+        revalidateTag('public-settings');
+        if (docId === 'shipping') {
+          revalidateTag('admin-settings-shipping');
+          revalidatePath('/products', 'layout');
+        }
         break;
     }
   } catch {

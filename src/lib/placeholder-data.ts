@@ -439,6 +439,7 @@ export interface FooterSettings {
   }[];
   contact: {
     address: string;
+    serviceCenter?: string;
     phone: string;
     email: string;
   };
@@ -998,6 +999,7 @@ export const defaultFooterSettings: FooterSettings = {
   ],
   contact: {
     address: "10/25 (9th Commercial Floor), Eastern Plaza, 70 Bir Uttam C.R Datta Road, Hatirpool, Dhaka-1205",
+    serviceCenter: "Multiplan Centre Shop No-629, Level 6, Multiplan Centre, New Elephant Road",
     phone: "09677460460",
     email: "motionview22@gmail.com.bd",
   },

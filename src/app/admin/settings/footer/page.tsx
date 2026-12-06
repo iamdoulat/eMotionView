@@ -52,7 +52,8 @@ import {
   Linkedin,
   Youtube,
   Save,
-  Info
+  Info,
+  Wrench
 } from "lucide-react";
 import { doc, getDoc, setDoc } from '@/lib/db';
 import { uploadFile, getFileUrl } from '@/lib/r2';
@@ -111,6 +112,7 @@ const footerSettingsSchema = z.object({
   companyLinks: z.array(linkSchema),
   contact: z.object({
     address: z.string().min(1, 'Address is required'),
+    serviceCenter: z.string().optional().default(''),
     phone: z.string().min(1, 'Phone is required'),
     email: z.string().email('Valid email is required').or(z.literal('')),
   }),
@@ -229,6 +231,10 @@ export default function FooterSettingsPage() {
           const settings: FooterSettings = {
             ...defaultFooterSettings,
             ...raw,
+            contact: {
+              ...defaultFooterSettings.contact,
+              ...(raw.contact || {}),
+            },
             storeName: raw.storeName || defaultFooterSettings.storeName || "eMotionView",
             showStoreName: raw.showStoreName !== false,
             membershipsEnabled: raw.membershipsEnabled === true,
@@ -359,6 +365,7 @@ export default function FooterSettingsPage() {
         companyLinks: data.companyLinks || [],
         contact: {
           address: data.contact.address,
+          serviceCenter: data.contact.serviceCenter ?? '',
           phone: data.contact.phone,
           email: data.contact.email,
         },
@@ -703,6 +710,15 @@ export default function FooterSettingsPage() {
                       </p>
                       <span className="line-clamp-2 pl-5 text-[11px] text-gray-400">{watchedValues.contact?.address || "Address"}</span>
                     </div>
+                    {watchedValues.contact?.serviceCenter?.trim() && (
+                      <div>
+                        <p className="flex items-start gap-1.5">
+                          <Wrench className="h-3.5 w-3.5 mt-0.5 shrink-0 text-amber-500" />
+                          <span className="font-semibold text-white">Service Center:</span>
+                        </p>
+                        <span className="line-clamp-2 pl-5 text-[11px] text-gray-400">{watchedValues.contact.serviceCenter}</span>
+                      </div>
+                    )}
                     <p className="flex items-center gap-1.5">
                       <Phone className="h-3.5 w-3.5 shrink-0 text-amber-500" />
                       <span className="text-gray-300 font-semibold">{watchedValues.contact?.phone || "Phone"}</span>
@@ -949,6 +965,21 @@ export default function FooterSettingsPage() {
                     {...register('contact.address')}
                     placeholder="10/25 (9th Commercial Floor), Eastern Plaza, Dhaka-1205"
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="contact.serviceCenter" className="text-sm font-medium flex items-center gap-1.5">
+                    <Wrench className="h-4 w-4 text-amber-500" />
+                    Service Center Address
+                  </Label>
+                  <Input
+                    id="contact.serviceCenter"
+                    {...register('contact.serviceCenter')}
+                    placeholder="Multiplan Centre Shop No-629, Level 6, Multiplan Centre, New Elephant Road"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Displayed under &quot;Service Center&quot; in the footer Reach Us section. Leave blank to hide.
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
