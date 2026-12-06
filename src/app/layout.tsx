@@ -179,17 +179,23 @@ export default async function RootLayout({
       ? rawDefaultTheme
       : 'system';
 
+  const resolvedStoreName =
+    (typeof (settings as any).storeName === 'string' && (settings as any).storeName.trim()) ||
+    (typeof settings.companyName === 'string' && settings.companyName.trim()) ||
+    'Online Store';
+
   return (
     <html
       lang={siteLanguage}
       data-default-theme={siteDefaultTheme}
+      data-store-name={resolvedStoreName}
       className={cn("h-full", inter.variable, spaceGrotesk.variable)}
       suppressHydrationWarning
     >
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var dt=${JSON.stringify(siteDefaultTheme)};var t=localStorage.getItem('theme');var d=t==='dark'||(t!=='light'&&(dt==='dark'||(dt==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches)));var root=document.documentElement;root.classList.toggle('dark',d);root.style.colorScheme=d?'dark':'light';var sc=d?'#000000':'#ffffff';var ab=d?'black':'default';var upsert=function(id,name,val){var el=document.getElementById(id)||document.head.querySelector('meta[name="'+name+'"]');if(el){el.id=id;el.removeAttribute('media');el.setAttribute('content',val);}else{var m=document.createElement('meta');m.id=id;m.name=name;m.content=val;document.head.appendChild(m);}};upsert('emv-theme-color','theme-color',sc);upsert('emv-apple-status-bar','apple-mobile-web-app-status-bar-style',ab);upsert('emv-ms-navbutton-color','msapplication-navbutton-color',sc);}catch(e){};try{if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){for(var i=0;i<r.length;i++){var u=(r[i].active&&r[i].active.scriptURL)||(r[i].installing&&r[i].installing.scriptURL)||(r[i].waiting&&r[i].waiting.scriptURL)||'';${
+            __html: `(function(){try{localStorage.setItem('eMV_storeName',${JSON.stringify(resolvedStoreName)});}catch(e){};try{var dt=${JSON.stringify(siteDefaultTheme)};var t=localStorage.getItem('theme');var d=t==='dark'||(t!=='light'&&(dt==='dark'||(dt==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches)));var root=document.documentElement;root.classList.toggle('dark',d);root.style.colorScheme=d?'dark':'light';var sc=d?'#000000':'#ffffff';var ab=d?'black':'default';var upsert=function(id,name,val){var el=document.getElementById(id)||document.head.querySelector('meta[name="'+name+'"]');if(el){el.id=id;el.removeAttribute('media');el.setAttribute('content',val);}else{var m=document.createElement('meta');m.id=id;m.name=name;m.content=val;document.head.appendChild(m);}};upsert('emv-theme-color','theme-color',sc);upsert('emv-apple-status-bar','apple-mobile-web-app-status-bar-style',ab);upsert('emv-ms-navbutton-color','msapplication-navbutton-color',sc);}catch(e){};try{if('serviceWorker' in navigator){navigator.serviceWorker.getRegistrations().then(function(r){for(var i=0;i<r.length;i++){var u=(r[i].active&&r[i].active.scriptURL)||(r[i].installing&&r[i].installing.scriptURL)||(r[i].waiting&&r[i].waiting.scriptURL)||'';${
               process.env.NODE_ENV !== 'production'
                 ? "r[i].unregister().catch(function(){});"
                 : "if(u.indexOf('/firebase-messaging-sw.js')!==-1){r[i].unregister().catch(function(){});}else if(u.indexOf('/sw.js')!==-1){r[i].update().catch(function(){});}"

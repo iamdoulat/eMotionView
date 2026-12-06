@@ -487,7 +487,7 @@ export default function AdminAbandonedCartsPage() {
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <span className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-xs shrink-0">
+          <span className="flex items-center justify-center w-10 h-10 rounded-full bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white shadow-md shadow-primary/25 shrink-0">
             <ShoppingBag className="h-5 w-5" />
           </span>
           <div>
@@ -893,7 +893,7 @@ export default function AdminAbandonedCartsPage() {
         <CardHeader className="border-b border-border/60 pb-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3">
-              <span className="flex items-center justify-center w-10 h-10 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25 shrink-0">
+              <span className="flex items-center justify-center w-10 h-10 rounded-full bg-gradient-to-br from-rose-500 via-pink-500 to-fuchsia-600 text-white shadow-md shadow-rose-500/25 shrink-0">
                 <Heart className="h-5 w-5" />
               </span>
               <div>
@@ -934,7 +934,7 @@ export default function AdminAbandonedCartsPage() {
 
         <CardContent className="p-0">
           {isLoading ? (
-            <div className="py-12">
+            <div className="flex w-full items-center justify-center py-16">
               <LoadingSpinner size="md" label="Loading user wishlists..." />
             </div>
           ) : visibleWishlists.length > 0 ? (

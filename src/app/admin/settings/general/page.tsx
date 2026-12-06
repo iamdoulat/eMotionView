@@ -332,10 +332,20 @@ export default function GeneralSettingsPage() {
       const docRef = doc({} as any, 'settings', 'general');
       await setDoc(docRef, payload, { merge: true });
 
-      // Sync language code and default theme on the live document
+      // Sync language code, store name, and default theme on the live document
       if (typeof document !== 'undefined') {
+        const nextStoreName = (payload.storeName || payload.companyName || '').trim();
         document.documentElement.lang = payload.defaultLanguage || 'en';
         document.documentElement.dataset.defaultTheme = payload.defaultTheme || 'system';
+        if (nextStoreName) {
+          document.documentElement.dataset.storeName = nextStoreName;
+          try {
+            localStorage.setItem('eMV_storeName', nextStoreName);
+          } catch {}
+          window.dispatchEvent(
+            new CustomEvent('store:branding-updated', { detail: { storeName: nextStoreName } })
+          );
+        }
         if (form.formState.dirtyFields.defaultTheme) {
           try {
             localStorage.removeItem('theme');

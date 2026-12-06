@@ -253,7 +253,14 @@ export function AdminSidebar({
   return (
     <>
       <div className="lg:hidden mb-2 flex items-center justify-between border rounded-lg p-3 bg-card">
-        <span className="font-headline font-semibold text-base">Admin Panel</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-headline font-semibold text-base whitespace-nowrap">Admin Panel</span>
+          {role && (
+            <Badge className="h-5 px-2 text-[10px] font-bold uppercase tracking-wider bg-gradient-to-r from-primary to-fuchsia-600 text-white border-0">
+              {role}
+            </Badge>
+          )}
+        </div>
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
             <Button variant="outline" size="sm">
@@ -273,14 +280,16 @@ export function AdminSidebar({
       </div>
 
       <aside className="hidden lg:block sticky top-24">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-            <CardTitle className="font-headline">Admin Panel</CardTitle>
+        <Card className="overflow-hidden">
+          <CardHeader className="relative pt-5 pb-3 px-4 border-b border-border/50">
             {role && (
-              <Badge variant="outline" className="text-[10px] font-semibold">
+              <Badge className="absolute top-2.5 right-3 h-5 px-2 text-[10px] font-bold uppercase tracking-wider bg-gradient-to-r from-primary to-fuchsia-600 text-white border-0 shadow-xs">
                 {role}
               </Badge>
             )}
+            <CardTitle className="font-headline text-xl font-bold tracking-tight whitespace-nowrap pr-14">
+              Admin Panel
+            </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2 p-4 min-h-[calc(100vh-8rem)]">
             {navContent()}

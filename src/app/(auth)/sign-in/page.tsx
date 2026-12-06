@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { StoreLoadingSpinner } from '@/components/store-loading-spinner';
 import { CaptchaWidget, useAuthSecuritySettings } from '@/components/auth/captcha-widget';
 import { AuthStoreLogo } from '@/components/auth/auth-branding';
 import { useToast } from '@/hooks/use-toast';
@@ -541,13 +542,7 @@ function SignInForm() {
 export default function SignInPage() {
   return (
     <Suspense
-      fallback={
-        <Card className="w-full max-w-md mx-auto my-8 rounded-2xl">
-          <CardContent className="flex items-center justify-center p-12">
-            <LoadingSpinner size="lg" label="Loading sign in..." />
-          </CardContent>
-        </Card>
-      }
+      fallback={<StoreLoadingSpinner fullScreen size="lg" />}
     >
       <SignInForm />
     </Suspense>

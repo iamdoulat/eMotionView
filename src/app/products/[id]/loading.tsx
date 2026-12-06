@@ -1,11 +1,20 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { StoreLoadingSpinner } from "@/components/store-loading-spinner";
+import { getCachedGeneralSettings } from "@/lib/public-data";
 
-export default function ProductDetailLoading() {
+export default async function ProductDetailLoading() {
+  const settings: any = await getCachedGeneralSettings().catch(() => ({}));
+  const storeName =
+    (typeof settings?.storeName === "string" && settings.storeName.trim()) ||
+    (typeof settings?.companyName === "string" && settings.companyName.trim()) ||
+    "";
+
   return (
     <div className="bg-background pb-20">
+      <StoreLoadingSpinner fullScreen size="lg" initialStoreName={storeName} />
       <div className="container mx-auto px-4 py-6 space-y-6 animate-in fade-in duration-200">
-        {/* Top Loading Indicator & Breadcrumb Skeleton */}
+        {/* Breadcrumb Skeleton */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <Skeleton className="h-4 w-12" />
@@ -14,7 +23,6 @@ export default function ProductDetailLoading() {
             <Skeleton className="h-4 w-4 rounded-full" />
             <Skeleton className="h-4 w-40" />
           </div>
-          <LoadingSpinner size="sm" label="Loading product..." className="flex-row" />
         </div>
 
         {/* Main Gallery + Buy Box + Delivery Card */}

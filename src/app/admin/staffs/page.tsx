@@ -474,46 +474,66 @@ export default function AdminStaffsPage() {
   return (
     <div className="space-y-6">
       {/* ========================================================= */}
-      {/* TOP HEADER & ACTION BAR                                  */}
+      {/* TOP HEADER CARD & ACTION BAR                             */}
       {/* ========================================================= */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Staff & Access Control</h1>
-            <Badge variant="outline" className="border-primary/30 text-primary">
-              Internal Team
-            </Badge>
+      <Card className="rounded-2xl border-border/80 shadow-xs bg-card overflow-hidden">
+        <CardContent className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/25">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Staff &amp; Access Control</h1>
+                <Badge className="bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-0 text-[11px] shadow-xs">
+                  Internal Team
+                </Badge>
+              </div>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                All Admins, Managers, and Staff accounts live here under Administration. Shoppers live separately in Customers.
+              </p>
+            </div>
           </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            All Admins, Managers, and Staff accounts live here under Administration. Shoppers live separately in Customers.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm" className="gap-2">
-            <Link href="/admin/customers">
-              <Users className="h-4 w-4 text-primary" />
-              <span className="hidden sm:inline">Customers</span>
-            </Link>
-          </Button>
-          <Button variant="outline" size="sm" onClick={fetchUsers} disabled={isLoading} className="gap-2">
-            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Refresh</span>
-          </Button>
-          <Button onClick={() => handleOpenForm()} className="gap-2 shadow-sm">
-            <UserPlus className="h-4 w-4" />
-            <span>Add Staff Member</span>
-          </Button>
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Button
+              asChild
+              size="sm"
+              className="h-9 rounded-xl gap-1.5 text-xs font-semibold bg-gradient-to-r from-cyan-600 via-blue-600 to-indigo-600 hover:opacity-95 text-white shadow-md shadow-blue-500/20 border-0"
+            >
+              <Link href="/admin/customers">
+                <Users className="h-3.5 w-3.5" />
+                <span>Customers</span>
+              </Link>
+            </Button>
+            <Button
+              size="sm"
+              onClick={fetchUsers}
+              disabled={isLoading}
+              className="h-9 rounded-xl gap-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 hover:opacity-95 text-white shadow-md shadow-indigo-500/20 border-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => handleOpenForm()}
+              className="h-9 rounded-xl gap-1.5 text-xs font-semibold bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 hover:opacity-95 text-white shadow-md shadow-primary/25 border-0"
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              <span>Add Staff Member</span>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* ========================================================= */}
       {/* METRIC CARDS                                             */}
       {/* ========================================================= */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Card className="border-border/60 shadow-sm bg-gradient-to-br from-card to-card/50">
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/25">
               <Users className="h-5 w-5" />
             </div>
             <div>
@@ -524,9 +544,9 @@ export default function AdminStaffsPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-border/60 shadow-sm bg-gradient-to-br from-card to-card/50">
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-rose-500/10 text-rose-600 flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-rose-500 via-red-500 to-pink-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/25">
               <ShieldAlert className="h-5 w-5" />
             </div>
             <div>
@@ -537,9 +557,9 @@ export default function AdminStaffsPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-border/60 shadow-sm bg-gradient-to-br from-card to-card/50">
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
@@ -550,9 +570,9 @@ export default function AdminStaffsPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-border/60 shadow-sm bg-gradient-to-br from-card to-card/50">
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/25">
               <CheckCircle2 className="h-5 w-5" />
             </div>
             <div>
@@ -659,7 +679,7 @@ export default function AdminStaffsPage() {
                 Showing {filteredStaff.length} of {staffMembers.length} staff accounts
               </CardDescription>
             </div>
-            <Badge variant="secondary" className="font-mono text-xs">
+            <Badge className="font-mono text-xs bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white border-0 shadow-xs">
               {filteredStaff.length} Result{filteredStaff.length === 1 ? "" : "s"}
             </Badge>
           </div>

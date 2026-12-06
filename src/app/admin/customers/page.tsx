@@ -271,7 +271,7 @@ export default function AdminCustomersPage() {
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <span className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-xs shrink-0">
+          <span className="flex items-center justify-center w-10 h-10 rounded-full bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white shadow-md shadow-primary/25 shrink-0">
             <Users className="h-5 w-5" />
           </span>
           <div>
@@ -288,21 +288,19 @@ export default function AdminCustomersPage() {
           <Button
             asChild
             size="sm"
-            variant="outline"
-            className="h-9 rounded-xl text-xs font-semibold gap-1.5"
+            className="h-9 rounded-xl text-xs font-semibold gap-1.5 bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 hover:opacity-95 text-white shadow-md shadow-primary/25 border-0"
           >
             <Link href="/admin/staffs">
-              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+              <ShieldCheck className="h-3.5 w-3.5" />
               Staffs &amp; Admin Team
             </Link>
           </Button>
           <Button
             type="button"
             size="sm"
-            variant="outline"
             disabled={isRefreshing || isLoading}
             onClick={() => fetchCustomers(true)}
-            className="h-9 rounded-xl text-xs font-semibold gap-1.5"
+            className="h-9 rounded-xl text-xs font-semibold gap-1.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-600 hover:opacity-95 text-white shadow-md shadow-blue-500/20 border-0"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
             Refresh
@@ -316,7 +314,9 @@ export default function AdminCustomersPage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs font-semibold">
               <span>Total Customers</span>
-              <Users className="h-4 w-4 text-primary" />
+              <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/25">
+                <Users className="h-4 w-4" />
+              </span>
             </CardDescription>
             <CardTitle className="text-2xl font-black text-foreground">
               {stats?.totalCustomers ?? customers.length}
@@ -331,7 +331,9 @@ export default function AdminCustomersPage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs font-semibold">
               <span>Buying Customers</span>
-              <ShoppingBag className="h-4 w-4 text-emerald-500" />
+              <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/25">
+                <ShoppingBag className="h-4 w-4" />
+              </span>
             </CardDescription>
             <CardTitle className="text-2xl font-black text-foreground">
               {stats?.buyingCustomers ?? 0}
@@ -346,7 +348,9 @@ export default function AdminCustomersPage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs font-semibold">
               <span>Customer Lifetime Value</span>
-              <Wallet className="h-4 w-4 text-primary" />
+              <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
+                <Wallet className="h-4 w-4" />
+              </span>
             </CardDescription>
             <CardTitle className="text-2xl font-black text-primary">
               {formatPrice(stats?.totalSpent ?? 0)}
@@ -361,7 +365,9 @@ export default function AdminCustomersPage() {
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs font-semibold">
               <span>Club Loyalty Points</span>
-              <Award className="h-4 w-4 text-amber-500" />
+              <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
+                <Award className="h-4 w-4" />
+              </span>
             </CardDescription>
             <CardTitle className="text-2xl font-black text-foreground">
               {(stats?.totalPoints ?? 0).toLocaleString()}

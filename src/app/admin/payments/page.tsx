@@ -646,8 +646,8 @@ export default function PaymentsPage() {
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Total Revenue Collected</span>
-              <div className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-                <TrendingUp className="h-4 w-4" />
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/25">
+                <TrendingUp className="h-5 w-5" />
               </div>
             </div>
             <div className="mt-3">
@@ -666,8 +666,8 @@ export default function PaymentsPage() {
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Payment Success Rate</span>
-              <div className="h-8 w-8 rounded-lg bg-blue-500/10 text-blue-600 flex items-center justify-center">
-                <CheckCircle2 className="h-4 w-4" />
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
+                <CheckCircle2 className="h-5 w-5" />
               </div>
             </div>
             <div className="mt-3">
@@ -686,8 +686,8 @@ export default function PaymentsPage() {
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Pending / COD Volume</span>
-              <div className="h-8 w-8 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center">
-                <Clock className="h-4 w-4" />
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
+                <Clock className="h-5 w-5" />
               </div>
             </div>
             <div className="mt-3">
@@ -706,8 +706,8 @@ export default function PaymentsPage() {
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-muted-foreground">Failed & Refunds</span>
-              <div className="h-8 w-8 rounded-lg bg-red-500/10 text-destructive flex items-center justify-center">
-                <AlertTriangle className="h-4 w-4" />
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-rose-500 via-red-500 to-pink-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/25">
+                <AlertTriangle className="h-5 w-5" />
               </div>
             </div>
             <div className="mt-3">
@@ -743,23 +743,21 @@ export default function PaymentsPage() {
 
             <div className="flex items-center gap-2.5">
               <Button
-                variant="outline"
                 size="sm"
                 onClick={fetchOrders}
                 disabled={isLoading}
-                className="h-9 text-xs font-medium border-border hover:bg-muted"
+                className="h-9 rounded-xl text-xs font-semibold bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-600 hover:opacity-95 text-white shadow-md shadow-blue-500/20 border-0"
               >
                 <RefreshCw className={`mr-2 h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
                 Refresh
               </Button>
               <Button
-                variant="outline"
                 size="sm"
                 onClick={exportToCSV}
                 disabled={filteredOrders.length === 0}
-                className="h-9 text-xs font-semibold border-border hover:bg-muted"
+                className="h-9 rounded-xl text-xs font-semibold bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 hover:opacity-95 text-white shadow-md shadow-primary/25 border-0"
               >
-                <Download className="mr-2 h-3.5 w-3.5 text-primary" />
+                <Download className="mr-2 h-3.5 w-3.5" />
                 Export CSV
               </Button>
             </div>

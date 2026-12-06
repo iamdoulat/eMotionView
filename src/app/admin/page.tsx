@@ -351,7 +351,7 @@ export default function AdminDashboardPage() {
       <Card className="border-border/80 shadow-xs bg-card overflow-hidden">
         <CardContent className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/20 shadow-xs">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/25">
               <LayoutDashboard className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -440,7 +440,7 @@ export default function AdminDashboardPage() {
                   </div>
                 )}
               </div>
-              <div className="h-10 w-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/25">
                 <DollarSign className="h-5 w-5" />
               </div>
             </div>
@@ -477,7 +477,7 @@ export default function AdminDashboardPage() {
                   </div>
                 )}
               </div>
-              <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-500/25">
                 <ShoppingBag className="h-5 w-5" />
               </div>
             </div>
@@ -515,7 +515,7 @@ export default function AdminDashboardPage() {
                   </div>
                 )}
               </div>
-              <div className="h-10 w-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
                 <Users className="h-5 w-5" />
               </div>
             </div>
@@ -553,7 +553,7 @@ export default function AdminDashboardPage() {
                   </div>
                 )}
               </div>
-              <div className="h-10 w-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
                 <Eye className="h-5 w-5" />
               </div>
             </div>
@@ -589,7 +589,7 @@ export default function AdminDashboardPage() {
               {loading ? "—" : metrics.pendingCount}
             </p>
           </div>
-          <div className="h-8 w-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-amber-500/25">
             <Clock className="h-4 w-4" />
           </div>
         </Link>
@@ -606,7 +606,7 @@ export default function AdminDashboardPage() {
               {loading ? "—" : metrics.inTransitCount}
             </p>
           </div>
-          <div className="h-8 w-8 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-sky-500/25">
             <Truck className="h-4 w-4" />
           </div>
         </Link>
@@ -623,7 +623,7 @@ export default function AdminDashboardPage() {
               {loading ? "—" : products.length}
             </p>
           </div>
-          <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-purple-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-purple-500/25">
             <Package className="h-4 w-4" />
           </div>
         </Link>
@@ -645,7 +645,7 @@ export default function AdminDashboardPage() {
               {loading ? "—" : metrics.lowStockCount}
             </p>
           </div>
-          <div className="h-8 w-8 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-rose-500/25">
             <AlertTriangle className="h-4 w-4" />
           </div>
         </Link>

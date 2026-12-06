@@ -436,47 +436,64 @@ export default function ClubPointsPage() {
       {/* ========================================================= */}
       {/* TOP HEADER & ACTION CONTROLS                             */}
       {/* ========================================================= */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">Club Points & Loyalty System</h1>
-            <Badge
-              variant="outline"
-              className={
-                isEnabled
-                  ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30 gap-1.5"
-                  : "bg-muted text-muted-foreground border-border gap-1.5"
-              }
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${isEnabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"}`} />
-              {isEnabled ? "System Active" : "System Disabled"}
-            </Badge>
+      <Card className="rounded-2xl border-border/80 shadow-xs bg-card overflow-hidden">
+        <CardContent className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
+              <Award className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Club Points &amp; Loyalty System</h1>
+                <Badge
+                  variant="outline"
+                  className={
+                    isEnabled
+                      ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30 gap-1.5"
+                      : "bg-muted text-muted-foreground border-border gap-1.5"
+                  }
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${isEnabled ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground"}`} />
+                  {isEnabled ? "System Active" : "System Disabled"}
+                </Badge>
+              </div>
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+                Configure customer cashback reward formulas, redemption conversion thresholds, and manage loyalty balances.
+              </p>
+            </div>
           </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Configure customer cashback reward formulas, redemption conversion thresholds, and manage loyalty balances.
-          </p>
-        </div>
 
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={fetchData} disabled={isLoadingCustomers} className="gap-2">
-            <RefreshCw className={`h-4 w-4 ${isLoadingCustomers ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Refresh</span>
-          </Button>
-          <Button onClick={handleSaveConfig} disabled={isSavingConfig} className="gap-2 shadow-sm">
-            {isSavingConfig ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings2 className="h-4 w-4" />}
-            <span>Save Rules</span>
-          </Button>
-        </div>
-      </div>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <Button
+              size="sm"
+              onClick={fetchData}
+              disabled={isLoadingCustomers}
+              className="h-9 rounded-xl gap-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-600 hover:opacity-95 text-white shadow-md shadow-blue-500/20 border-0"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoadingCustomers ? "animate-spin" : ""}`} />
+              <span>Refresh</span>
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleSaveConfig}
+              disabled={isSavingConfig}
+              className="h-9 rounded-xl gap-1.5 text-xs font-semibold bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 hover:opacity-95 text-white shadow-md shadow-primary/25 border-0"
+            >
+              {isSavingConfig ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Settings2 className="h-3.5 w-3.5" />}
+              <span>Save Rules</span>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* ========================================================= */}
       {/* EXECUTIVE KPI SUMMARY CARDS                              */}
       {/* ========================================================= */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {/* Points In Circulation */}
-        <Card className="border-border/60 shadow-sm bg-gradient-to-br from-card to-card/50">
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
               <Coins className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -490,9 +507,9 @@ export default function ClubPointsPage() {
         </Card>
 
         {/* Loyalty Members */}
-        <Card className="border-border/60 shadow-sm bg-gradient-to-br from-card to-card/50">
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/25">
               <Award className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -511,9 +528,9 @@ export default function ClubPointsPage() {
         </Card>
 
         {/* Earning Formula */}
-        <Card className="border-border/60 shadow-sm bg-gradient-to-br from-card to-card/50">
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-indigo-500/10 text-indigo-600 flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
               <TrendingUp className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -527,9 +544,9 @@ export default function ClubPointsPage() {
         </Card>
 
         {/* Redemption Policy */}
-        <Card className="border-border/60 shadow-sm bg-gradient-to-br from-card to-card/50">
+        <Card className="rounded-2xl border-border/80 shadow-xs">
           <CardContent className="p-4 flex items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/25">
               <Wallet className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -545,20 +562,32 @@ export default function ClubPointsPage() {
       {/* MAIN 4 TABS NAVIGATION                                   */}
       {/* ========================================================= */}
       <Tabs defaultValue="configurations" className="space-y-6">
-        <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full h-auto p-1 bg-muted/60 border border-border/50">
-          <TabsTrigger value="configurations" className="text-xs py-2 gap-2">
+        <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full h-auto gap-2 p-1.5 bg-muted/40 border border-border/60 rounded-2xl">
+          <TabsTrigger
+            value="configurations"
+            className="text-xs font-semibold py-2.5 gap-2 rounded-xl border border-border/80 bg-card text-foreground/80 hover:bg-muted/60 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-600 data-[state=active]:via-primary data-[state=active]:to-fuchsia-600 data-[state=active]:text-white data-[state=active]:border-transparent data-[state=active]:shadow-md"
+          >
             <Sliders className="h-4 w-4" />
             <span>Rules & Conversion</span>
           </TabsTrigger>
-          <TabsTrigger value="customer-points" className="text-xs py-2 gap-2">
+          <TabsTrigger
+            value="customer-points"
+            className="text-xs font-semibold py-2.5 gap-2 rounded-xl border border-border/80 bg-card text-foreground/80 hover:bg-muted/60 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-600 data-[state=active]:via-primary data-[state=active]:to-fuchsia-600 data-[state=active]:text-white data-[state=active]:border-transparent data-[state=active]:shadow-md"
+          >
             <Coins className="h-4 w-4" />
             <span>Customer Balances ({customers.length})</span>
           </TabsTrigger>
-          <TabsTrigger value="tiers" className="text-xs py-2 gap-2">
-            <Crown className="h-4 w-4 text-amber-500" />
+          <TabsTrigger
+            value="tiers"
+            className="text-xs font-semibold py-2.5 gap-2 rounded-xl border border-border/80 bg-card text-foreground/80 hover:bg-muted/60 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-600 data-[state=active]:via-primary data-[state=active]:to-fuchsia-600 data-[state=active]:text-white data-[state=active]:border-transparent data-[state=active]:shadow-md"
+          >
+            <Crown className="h-4 w-4 text-amber-500 in-data-[state=active]:text-white" />
             <span>VIP Loyalty Tiers</span>
           </TabsTrigger>
-          <TabsTrigger value="history" className="text-xs py-2 gap-2">
+          <TabsTrigger
+            value="history"
+            className="text-xs font-semibold py-2.5 gap-2 rounded-xl border border-border/80 bg-card text-foreground/80 hover:bg-muted/60 transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-600 data-[state=active]:via-primary data-[state=active]:to-fuchsia-600 data-[state=active]:text-white data-[state=active]:border-transparent data-[state=active]:shadow-md"
+          >
             <History className="h-4 w-4" />
             <span>Points Ledger ({transactions.length})</span>
           </TabsTrigger>

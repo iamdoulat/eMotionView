@@ -581,70 +581,72 @@ export default function AdminCouponsPage() {
 
   return (
     <div className="container mx-auto p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-400 flex items-center justify-center shadow-xs">
+      {/* Header Card */}
+      <Card className="rounded-2xl border-border/80 shadow-xs bg-card overflow-hidden">
+        <CardContent className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shadow-md shadow-primary/25 shrink-0">
               <TicketPercent className="h-6 w-6" />
             </div>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white font-headline">
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground font-headline">
                 Promo &amp; Voucher Codes
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">
+              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
                 Create, configure, and track discounts and promotional vouchers for checkout.
               </p>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={fetchCoupons}
-            className="rounded-xl gap-1.5 h-10 text-xs font-semibold"
-            disabled={isLoading}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
-
-          {coupons.length === 0 && !isLoading && (
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleSeedDefaults}
-              className="rounded-xl gap-1.5 h-10 text-xs font-bold border-purple-200 text-purple-700 hover:bg-purple-50"
+              onClick={fetchCoupons}
+              className="rounded-xl gap-1.5 h-9 text-xs font-semibold"
+              disabled={isLoading}
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              Add Sample Promos
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+              Refresh
             </Button>
-          )}
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleOpenCreate}
-            className="rounded-xl gap-2 h-10 px-4 text-xs font-bold bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:via-indigo-700 hover:to-purple-800 text-white shadow-md shadow-purple-600/20"
-          >
-            <PlusCircle className="h-4 w-4" />
-            Create Coupon
-          </Button>
-        </div>
-      </div>
+            {coupons.length === 0 && !isLoading && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSeedDefaults}
+                className="rounded-xl gap-1.5 h-9 text-xs font-bold border-purple-200 text-purple-700 hover:bg-purple-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Add Sample Promos
+              </Button>
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleOpenCreate}
+              className="rounded-xl gap-2 h-9 px-4 text-xs font-bold bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 hover:opacity-95 text-white shadow-md shadow-primary/25 border-0"
+            >
+              <PlusCircle className="h-4 w-4" />
+              Create Coupon
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="rounded-2xl border-slate-200/80 shadow-2xs">
+        <Card className="rounded-2xl border-border/80 shadow-2xs">
           <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Total Vouchers
             </CardTitle>
-            <TicketPercent className="h-4 w-4 text-purple-600" />
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-primary/25">
+              <TicketPercent className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-black text-slate-900 dark:text-white">
@@ -656,12 +658,14 @@ export default function AdminCouponsPage() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-slate-200/80 shadow-2xs">
+        <Card className="rounded-2xl border-border/80 shadow-2xs">
           <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Active Promos
             </CardTitle>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/25">
+              <CheckCircle2 className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
@@ -673,12 +677,14 @@ export default function AdminCouponsPage() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-slate-200/80 shadow-2xs">
+        <Card className="rounded-2xl border-border/80 shadow-2xs">
           <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Total Redemptions
             </CardTitle>
-            <Users className="h-4 w-4 text-indigo-600" />
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
+              <Users className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
@@ -690,12 +696,14 @@ export default function AdminCouponsPage() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-2xl border-slate-200/80 shadow-2xs">
+        <Card className="rounded-2xl border-border/80 shadow-2xs">
           <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Discount Models
             </CardTitle>
-            <Percent className="h-4 w-4 text-purple-600" />
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
+              <Percent className="h-4 w-4" />
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-sm font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
@@ -856,7 +864,7 @@ export default function AdminCouponsPage() {
                         <TableCell>
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
-                              <span className="font-mono font-black text-sm text-purple-700 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 border border-purple-200/80 px-2.5 py-1 rounded-lg tracking-wider">
+                              <span className="font-mono font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 px-3 py-1 rounded-lg tracking-wider shadow-xs">
                                 {coupon.code}
                               </span>
                               <Button

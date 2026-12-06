@@ -15,8 +15,45 @@ function NavigationLoaderInner() {
   const searchParams = useSearchParams();
   const [isNavigating, setIsNavigating] = useState(false);
   const [showFloatingSpinner, setShowFloatingSpinner] = useState(false);
+  const [storeName, setStoreName] = useState("");
   const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const failSafeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const syncName = () => {
+      const domName = document.documentElement.dataset.storeName?.trim() || "";
+      if (domName) {
+        setStoreName(domName);
+        return;
+      }
+      try {
+        const cached = localStorage.getItem("eMV_storeName")?.trim() || "";
+        if (cached) {
+          setStoreName(cached);
+          return;
+        }
+      } catch {}
+      fetch("/api/data/settings?id=general", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const resolved =
+            (typeof data?.storeName === "string" && data.storeName.trim()) ||
+            (typeof data?.companyName === "string" && data.companyName.trim()) ||
+            "";
+          if (resolved) setStoreName(resolved);
+        })
+        .catch(() => {});
+    };
+
+    syncName();
+    const handleUpdate = (e: Event) => {
+      const custom = e as CustomEvent<{ storeName?: string }>;
+      const next = custom?.detail?.storeName?.trim() || "";
+      if (next) setStoreName(next);
+    };
+    window.addEventListener("store:branding-updated", handleUpdate);
+    return () => window.removeEventListener("store:branding-updated", handleUpdate);
+  }, []);
 
   const stopLoading = useCallback(() => {
     if (delayTimerRef.current) clearTimeout(delayTimerRef.current);
@@ -106,17 +143,17 @@ function NavigationLoaderInner() {
         <div className="h-full w-1/2 bg-gradient-to-r from-[#7E22CE] via-[#ff00ff] to-indigo-500 rounded-full animate-nav-progress shadow-[0_0_10px_hsl(var(--primary)/0.7)]" />
       </div>
 
-      {/* Floating Glassmorphic Spinner Pill during delayed transitions */}
+      {/* Floating Centered Spinner Pill during delayed transitions */}
       {showFloatingSpinner && (
         <div
           aria-live="polite"
-          className="fixed top-24 left-1/2 -translate-x-1/2 z-[95] pointer-events-none animate-in fade-in zoom-in-95 duration-150"
+          className="fixed inset-0 z-[95] flex items-center justify-center pointer-events-none px-4 animate-in fade-in zoom-in-95 duration-150"
         >
-          <div className="flex items-center gap-3 rounded-full border border-primary/25 bg-card/95 backdrop-blur-md px-4 py-2 shadow-xl shadow-primary/10 dark:shadow-black/50">
-            <LoadingSpinner size="sm" />
-            <span className="text-xs font-bold text-foreground tracking-tight">
-              Loading page...
-            </span>
+          <div className="rounded-2xl border border-primary/25 bg-card/95 backdrop-blur-md px-6 py-4 shadow-2xl shadow-primary/15 dark:shadow-black/60">
+            <LoadingSpinner
+              size="md"
+              label={storeName ? `Loading ${storeName}...` : "Loading..."}
+            />
           </div>
         </div>
       )}

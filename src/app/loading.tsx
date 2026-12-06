@@ -1,12 +1,17 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { StoreLoadingSpinner } from "@/components/store-loading-spinner";
+import { getCachedGeneralSettings } from "@/lib/public-data";
 
-export default function RootLoading() {
+export default async function RootLoading() {
+  const settings: any = await getCachedGeneralSettings().catch(() => ({}));
+  const storeName =
+    (typeof settings?.storeName === "string" && settings.storeName.trim()) ||
+    (typeof settings?.companyName === "string" && settings.companyName.trim()) ||
+    "";
+
   return (
     <div className="container mx-auto px-4 py-6 space-y-8 animate-in fade-in duration-200">
-      <div className="flex items-center justify-center py-4">
-        <LoadingSpinner size="md" label="Loading eMotionView..." />
-      </div>
+      <StoreLoadingSpinner fullScreen size="lg" initialStoreName={storeName} />
 
       {/* Hero + Category Skeleton */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">

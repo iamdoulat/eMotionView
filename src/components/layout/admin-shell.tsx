@@ -5,7 +5,8 @@ import { AdminSidebar } from "@/components/layout/admin-sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { Loader2, ShieldAlert, ArrowRight } from "lucide-react";
+import { ShieldAlert, ArrowRight } from "lucide-react";
+import { StoreLoadingSpinner } from "@/components/store-loading-spinner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { canAccessAdminPath, getFirstAccessibleAdminPath } from "@/lib/staff-permissions";
@@ -40,11 +41,7 @@ export function AdminShell({
   }, [user, isAuthorized, isLoading, router]);
 
   if (isLoading || !user || !isAuthorized) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin" />
-      </div>
-    );
+    return <StoreLoadingSpinner fullScreen size="lg" />;
   }
 
   const hasRouteAccess = canAccessAdminPath(effectiveRole, effectivePermissions, pathname);

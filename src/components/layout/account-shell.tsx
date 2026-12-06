@@ -4,7 +4,7 @@ import { AccountSidebar } from "@/components/layout/account-sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { StoreLoadingSpinner } from "@/components/store-loading-spinner";
 
 const isCustomerRole = (role?: string) => !role || role.toLowerCase() === 'customer';
 
@@ -27,19 +27,11 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   }, [user, isStaff, isOrderDetailPage, isLoading, router]);
 
   if (isLoading || !user) {
-    return (
-      <div className="flex h-[calc(100vh-8rem)] w-full items-center justify-center">
-        <LoadingSpinner size="lg" label="Loading your account..." />
-      </div>
-    );
+    return <StoreLoadingSpinner fullScreen size="lg" />;
   }
 
   if (!isOrderDetailPage && isStaff) {
-    return (
-      <div className="flex h-[calc(100vh-8rem)] w-full items-center justify-center">
-        <LoadingSpinner size="lg" label="Redirecting to dashboard..." />
-      </div>
-    );
+    return <StoreLoadingSpinner fullScreen size="lg" />;
   }
 
   return (

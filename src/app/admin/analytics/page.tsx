@@ -163,7 +163,9 @@ export default function AdminAnalyticsPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-green-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-500/25">
+              <DollarSign className="h-5 w-5" />
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatPrice(totalRevenue)}</div>
@@ -173,7 +175,9 @@ export default function AdminAnalyticsPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Orders</CardTitle>
-            <CreditCard className="h-4 w-4 text-muted-foreground" />
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-purple-500/25">
+              <CreditCard className="h-5 w-5" />
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{validOrders.length}</div>
@@ -183,7 +187,9 @@ export default function AdminAnalyticsPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Customers</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/25">
+              <Users className="h-5 w-5" />
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{customersCount}</div>
@@ -193,7 +199,9 @@ export default function AdminAnalyticsPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Conversion Rate</CardTitle>
-            <Eye className="h-4 w-4 text-muted-foreground" />
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
+              <Eye className="h-5 w-5" />
+            </div>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{conversionRate}%</div>
