@@ -12,11 +12,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Star, MessageSquare, Trash2, CheckCircle, XCircle, Clock, Loader2 } from "lucide-react";
+import { Star, MessageSquare, HelpCircle, Trash2, CheckCircle, XCircle, Clock, Loader2 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { collection, getDocs, doc, updateDoc, deleteDoc, docToJSON } from '@/lib/db';
 import { db } from '@/lib/db';
+import { AdminQuestionsPanel } from '@/components/admin/admin-questions-panel';
 
 type FilterStatus = "all" | Review['status'];
 
@@ -24,6 +25,7 @@ export default function ReviewsPage() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [activeSection, setActiveSection] = useState<'reviews' | 'questions'>('reviews');
   const [filter, setFilter] = useState<FilterStatus>('all');
   const [reviewToReply, setReviewToReply] = useState<Review | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -166,7 +168,26 @@ export default function ReviewsPage() {
   };
 
   return (
-    <>
+    <div className="space-y-6">
+      <Tabs value={activeSection} onValueChange={(v) => setActiveSection(v as 'reviews' | 'questions')}>
+        <TabsList className="h-auto p-1 bg-muted/60 border border-border/60 rounded-xl gap-1">
+          <TabsTrigger
+            value="reviews"
+            className="gap-2 rounded-lg px-4 py-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-600 data-[state=active]:via-primary data-[state=active]:to-fuchsia-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+          >
+            <MessageSquare className="h-4 w-4" />
+            Customer Reviews
+          </TabsTrigger>
+          <TabsTrigger
+            value="questions"
+            className="gap-2 rounded-lg px-4 py-2 data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-600 data-[state=active]:via-primary data-[state=active]:to-fuchsia-600 data-[state=active]:text-white data-[state=active]:shadow-sm"
+          >
+            <HelpCircle className="h-4 w-4" />
+            Questions &amp; Answers
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="reviews" className="mt-4">
       <Card>
         <CardHeader>
           <CardTitle>Product Reviews</CardTitle>
@@ -307,6 +328,12 @@ export default function ReviewsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+        </TabsContent>
+
+        <TabsContent value="questions" className="mt-4">
+          <AdminQuestionsPanel products={allProducts} />
+        </TabsContent>
+      </Tabs>
+    </div>
   );
 }

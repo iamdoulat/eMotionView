@@ -11,8 +11,9 @@ import {
   type DeliveryServiceIcon,
 } from '@/lib/delivery-services';
 import { sanitizeServerHtml } from '@/lib/security-server';
-import type { Product, Review, Brand } from '@/lib/placeholder-data';
+import type { Product, ProductQuestion, Review, Brand } from '@/lib/placeholder-data';
 import { Reviews } from '@/components/reviews';
+import { ProductQuestions } from '@/components/product-questions';
 import { ProductDetailsClient } from '@/components/product-details-client';
 import { ProductNavTabs } from '@/components/product-nav-tabs';
 import { formatVideoEmbedUrl } from '@/lib/video-utils';
@@ -99,6 +100,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const productWithCalculatedRating = detail.product as Product;
   const product = productWithCalculatedRating;
   const approvedReviews = (detail.approvedReviews || []) as Review[];
+  const productQuestions = ((detail as any).productQuestions || []) as ProductQuestion[];
   const averageRating = detail.averageRating || 0;
   const productBrand = (detail.productBrand || undefined) as Brand | undefined;
 
@@ -252,14 +254,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                       <HelpCircle className="h-5 w-5 text-primary" />
                       <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Questions & Answers</h2>
                     </div>
-                    <Card className="rounded-2xl border-border/80 shadow-xs">
-                      <CardHeader className="py-4 px-6 border-b bg-muted/20">
-                        <CardTitle className="text-sm font-semibold">Community Questions</CardTitle>
-                      </CardHeader>
-                      <CardContent className="p-6">
-                        <p className="text-xs sm:text-sm text-muted-foreground">Have a question about this product? Contact our support hotline or submit an inquiry to get an expert answer.</p>
-                      </CardContent>
-                    </Card>
+                    <ProductQuestions productId={product.id} questions={productQuestions} />
                   </section>
 
                   {videoEmbedUrl && (

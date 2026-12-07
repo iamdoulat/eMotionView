@@ -4,7 +4,7 @@ import { unstable_cache, revalidateTag, revalidatePath } from 'next/cache';
 import { aggregate, findMany, findOne } from '@/lib/mongodb';
 import { sanitizeDocForResponse, rewriteR2Value } from '@/lib/data-api-policy';
 import { stripPublicProductSecrets } from '@/lib/security';
-import type { Brand, Category, Product, Review, Supplier, TopbarSettings } from '@/lib/placeholder-data';
+import type { Brand, Category, Product, ProductQuestion, Review, Supplier, TopbarSettings } from '@/lib/placeholder-data';
 import { buildCategoryHierarchy, getCategoryId, getDescendantCategoryIds } from '@/lib/category-hierarchy';
 import {
   DEFAULT_DELIVERY_SERVICES,
@@ -398,12 +398,16 @@ export const getCachedProductDetail = cache(async (slug: string) => {
         const safeProduct = stripPublicProductSecrets(rewriteR2Value(productDoc)) as Product;
         const productId = String(safeProduct.id || (safeProduct as any)._id || '');
 
-        const [reviewDocs, brands] = await Promise.all([
+        const [reviewDocs, questionDocs, brands] = await Promise.all([
           findMany('reviews', { productId, status: 'approved' } as any),
+          findMany('product_questions', { productId } as any),
           findMany('brands'),
         ]);
 
         const approvedReviews = reviewDocs.map((r) => rewriteR2Value(r) as Review);
+        const productQuestions = questionDocs
+          .map((q) => rewriteR2Value(q) as ProductQuestion)
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
         const reviewCount = approvedReviews.length;
         const averageRating =
           reviewCount > 0 ? approvedReviews.reduce((acc, r) => acc + r.rating, 0) / reviewCount : 0;
@@ -419,6 +423,7 @@ export const getCachedProductDetail = cache(async (slug: string) => {
             reviewCount,
           } as Product,
           approvedReviews,
+          productQuestions,
           averageRating,
           productBrand: productBrand || null,
         });
@@ -427,7 +432,7 @@ export const getCachedProductDetail = cache(async (slug: string) => {
       }
     },
     ['public-product-detail', slug],
-    { revalidate: 60, tags: ['products', 'reviews', 'brands', `product-${slug}`] }
+    { revalidate: 60, tags: ['products', 'reviews', 'product_questions', 'brands', `product-${slug}`] }
   );
   return fetcher();
 });
@@ -476,6 +481,9 @@ export function revalidatePublicCache(collection: string, docId?: string) {
         break;
       case 'reviews':
         revalidateTag('reviews');
+        break;
+      case 'product_questions':
+        revalidateTag('product_questions');
         break;
       case 'public_content':
         revalidateTag('public-content');

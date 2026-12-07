@@ -4,6 +4,7 @@ import { getAuthenticatedUser, isAdminRole, requireAdmin } from '@/lib/server-au
 import { triggerSitemapRegeneration } from '@/lib/sitemap-generator';
 import { revalidatePublicCache } from '@/lib/public-data';
 import { enqueueAutomationForWishlist } from '@/lib/automation-server';
+import { hasUserPurchasedProduct } from '@/lib/purchase-verification';
 import {
   COLLECTION_NAME_RE,
   PUBLIC_ADMIN_SETTINGS_IDS,
@@ -15,6 +16,7 @@ import {
   prepareAdminWriteData,
   sanitizeCustomerSelfUpdate,
   sanitizeDocForResponse,
+  sanitizeProductQuestionWrite,
   sanitizeReviewWrite,
 } from '@/lib/data-api-policy';
 
@@ -172,6 +174,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ col
         body = sanitizeReviewWrite(body, user.uid);
         if (!body.productId || !body.comment) {
           return NextResponse.json({ error: 'productId and comment are required' }, { status: 400 });
+        }
+        const purchased = await hasUserPurchasedProduct(user.uid, body.productId);
+        if (!purchased) {
+          return NextResponse.json(
+            { error: 'Only customers who have purchased this product can submit a review.' },
+            { status: 403 }
+          );
+        }
+      } else if (collection === 'product_questions') {
+        body = sanitizeProductQuestionWrite(body, user.uid);
+        if (!body.productId || !body.question) {
+          return NextResponse.json({ error: 'productId and question are required' }, { status: 400 });
+        }
+        const purchased = await hasUserPurchasedProduct(user.uid, body.productId);
+        if (purchased) {
+          return NextResponse.json(
+            { error: 'Pre-purchase questions are closed because you have already purchased this product.' },
+            { status: 403 }
+          );
         }
       } else {
         // Orders MUST be created through /api/orders/create or payment gateway execution endpoints!

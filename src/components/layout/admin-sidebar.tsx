@@ -14,6 +14,7 @@ import {
   Boxes,
   Award,
   MessageSquare,
+  HelpCircle,
   ChevronsUpDown,
   Tag,
   Palette,
@@ -65,6 +66,7 @@ const productNavItems = [
   { href: "/admin/products/attributes", label: "Attributes", icon: Palette },
   { href: "/admin/products/suppliers", label: "Suppliers", icon: Building },
   { href: "/admin/products/reviews", label: "Reviews", icon: MessageSquare },
+  { href: "/admin/products/questions", label: "Q & A", icon: HelpCircle },
   { href: "/admin/products/import", label: "Bulk Import", icon: FileUp },
   { href: "/admin/products/export", label: "Bulk Export", icon: FileDown },
 ];

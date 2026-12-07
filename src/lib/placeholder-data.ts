@@ -47,6 +47,22 @@ export type Review = {
   };
 };
 
+export interface ProductQuestion {
+  id: string;
+  productId: string;
+  userId: string;
+  author: string;
+  avatar?: string;
+  question: string;
+  date: string;
+  status: 'unanswered' | 'answered';
+  reply?: {
+    text: string;
+    date: string;
+    author: string;
+  };
+}
+
 export type ShippingAddress = {
   fullName?: string;
   firstName?: string;

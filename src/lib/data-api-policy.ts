@@ -14,6 +14,7 @@ export const PUBLIC_COLLECTION_READS = new Set([
   'public_content',
   'pages',
   'reviews',
+  'product_questions',
 ]);
 
 export const PUBLIC_SETTINGS_IDS = new Set(['general', 'topbar', 'tracking']);
@@ -294,6 +295,18 @@ export function sanitizeReviewWrite(incoming: Record<string, any>, userUid: stri
     comment: String(incoming.comment || '').trim().slice(0, 2000),
     date: new Date().toISOString(),
     status: 'pending',
+  };
+}
+
+export function sanitizeProductQuestionWrite(incoming: Record<string, any>, userUid: string): Record<string, any> {
+  return {
+    productId: String(incoming.productId || '').trim().slice(0, 100),
+    userId: userUid,
+    author: String(incoming.author || 'Customer').trim().slice(0, 100),
+    avatar: typeof incoming.avatar === 'string' ? incoming.avatar.trim().slice(0, 500) : '',
+    question: String(incoming.question || '').trim().slice(0, 2000),
+    date: new Date().toISOString(),
+    status: 'unanswered',
   };
 }
 

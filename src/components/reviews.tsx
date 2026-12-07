@@ -19,16 +19,18 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  HelpCircle,
   Lock,
   LogIn,
   MessageSquare,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Star,
   UserPlus,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/hooks/use-auth";
+import { useProductPurchaseStatus } from "@/hooks/use-product-purchase-status";
 import { getAuthHeaders } from "@/lib/client-auth";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +76,8 @@ export function Reviews({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { toast } = useToast();
-  const { user, isLoading } = useAuth();
+  const { user, isAuthLoading, hasPurchased, isCheckingPurchase } =
+    useProductPurchaseStatus(productId);
   const pathname = usePathname() || "/";
   const signInHref = `/sign-in?redirect=${encodeURIComponent(`${pathname}#reviews`)}`;
   const signUpHref = `/sign-up?redirect=${encodeURIComponent(`${pathname}#reviews`)}`;
@@ -251,7 +254,7 @@ export function Reviews({
             </div>
           </CardHeader>
 
-          {isLoading ? (
+          {isAuthLoading || isCheckingPurchase ? (
             <CardContent className="p-5 space-y-3">
               <Skeleton className="h-6 w-32" />
               <Skeleton className="h-24 w-full rounded-xl" />
@@ -293,6 +296,31 @@ export function Reviews({
                   </Link>
                 </Button>
               </div>
+            </CardContent>
+          ) : !hasPurchased ? (
+            <CardContent className="p-6 text-center space-y-4">
+              <div className="mx-auto h-12 w-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-500/20">
+                <ShoppingBag className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-foreground">
+                  Purchase required to write a review
+                </p>
+                <p className="text-xs text-muted-foreground max-w-xs mx-auto leading-relaxed">
+                  You haven&apos;t purchased this product yet. Have a question before buying? Ask in Questions &amp; Answers above — reviews unlock after your purchase.
+                </p>
+              </div>
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="rounded-xl gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
+              >
+                <a href="#questions">
+                  <HelpCircle className="h-4 w-4" />
+                  Ask a Question Instead
+                </a>
+              </Button>
             </CardContent>
           ) : (
             <form onSubmit={handleSubmit}>
