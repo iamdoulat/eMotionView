@@ -162,9 +162,11 @@ export function FooterClient({
   }
 
   const companyLinks: Array<{ label: string; href: string; target?: string; id?: string }> =
-    secondaryMenu && Array.isArray(secondaryMenu) && secondaryMenu.length > 0
+    Array.isArray(footerSettings.companyLinks)
+      ? footerSettings.companyLinks
+      : secondaryMenu && Array.isArray(secondaryMenu) && secondaryMenu.length > 0
       ? secondaryMenu.filter((m: any) => m.isEnabled !== false)
-      : footerSettings.companyLinks || [];
+      : [];
 
   const supportLinks: Array<{ label: string; href: string; target?: string; id?: string }> =
     (footerSettings as any).supportLinks &&
