@@ -30,6 +30,8 @@ import { DesktopCartDrawer } from "@/components/cart/desktop-cart-drawer"
 import { dispatchOpenCartDrawer } from "@/lib/cart-utils"
 import { CategoryMegaDropdown } from "@/components/category-mega-panel"
 import { buildCategoryMenuTree, type CategoryMenuItem } from "@/lib/category-hierarchy"
+import { buildWhatsappHref } from "@/lib/whatsapp-utils"
+import { WhatsappIcon } from "@/components/icons/whatsapp-icon"
 
 function TopbarAnnouncements({
   announcements,
@@ -165,6 +167,9 @@ export function Header({
           showPhone: initialTopbarSettings.showPhone !== false,
           phoneNumber: initialTopbarSettings.phoneNumber || '',
           phoneLabel: initialTopbarSettings.phoneLabel || '',
+          showWhatsapp: Boolean(initialTopbarSettings.showWhatsapp),
+          whatsappUrl: initialTopbarSettings.whatsappUrl || '',
+          whatsappLabel: initialTopbarSettings.whatsappLabel || 'WhatsApp',
           showAccount: initialTopbarSettings.showAccount !== false,
           showOrderTrack: initialTopbarSettings.showOrderTrack !== false,
           orderTrackLabel: initialTopbarSettings.orderTrackLabel || 'Order Track',
@@ -233,6 +238,9 @@ export function Header({
             showPhone: data.showPhone !== false,
             phoneNumber: data.phoneNumber || '',
             phoneLabel: data.phoneLabel || '',
+            showWhatsapp: Boolean(data.showWhatsapp),
+            whatsappUrl: data.whatsappUrl || '',
+            whatsappLabel: data.whatsappLabel || 'WhatsApp',
             showAccount: data.showAccount !== false,
             showOrderTrack: data.showOrderTrack !== false,
             orderTrackLabel: data.orderTrackLabel || 'Order Track',
@@ -533,6 +541,23 @@ export function Header({
 
             {/* Right Controls */}
             <div className="flex items-center gap-4 text-sm">
+              {topbarSettings.showWhatsapp && buildWhatsappHref(topbarSettings.whatsappUrl) && (
+                <a
+                  href={buildWhatsappHref(topbarSettings.whatsappUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="WhatsApp Support"
+                  className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 font-medium transition-colors"
+                >
+                  <WhatsappIcon className="h-4 w-4 shrink-0" />
+                  <span>{topbarSettings.whatsappLabel?.trim() || "WhatsApp"}</span>
+                </a>
+              )}
+
+              {topbarSettings.showWhatsapp && buildWhatsappHref(topbarSettings.whatsappUrl) && topbarSettings.showPhone && topbarSettings.phoneNumber && (
+                <span className="text-muted-foreground">|</span>
+              )}
+
               {topbarSettings.showPhone && topbarSettings.phoneNumber && (
                 <a
                   href={`tel:${topbarSettings.phoneNumber}`}

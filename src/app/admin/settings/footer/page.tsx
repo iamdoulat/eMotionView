@@ -59,6 +59,8 @@ import { doc, getDoc, setDoc } from '@/lib/db';
 import { uploadFile, getFileUrl } from '@/lib/r2';
 import { useToast } from '@/hooks/use-toast';
 import { defaultFooterSettings, type FooterSettings } from '@/lib/placeholder-data';
+import { buildWhatsappHref } from '@/lib/whatsapp-utils';
+import { WhatsappIcon } from '@/components/icons/whatsapp-icon';
 
 const urlOrHash = z.string().optional().default('');
 
@@ -115,7 +117,10 @@ const footerSettingsSchema = z.object({
     address: z.string().min(1, 'Address is required'),
     serviceCenter: z.string().optional().default(''),
     phone: z.string().min(1, 'Phone is required'),
+    phoneLabel: z.string().optional().default(''),
     email: z.string().email('Valid email is required').or(z.literal('')),
+    whatsapp: z.string().optional().default(''),
+    whatsappLabel: z.string().optional().default(''),
   }),
   memberships: z.array(membershipSchema),
   membershipsEnabled: z.boolean().default(false),
@@ -163,6 +168,7 @@ const PRESET_SECURITY_BADGES = [
 export default function FooterSettingsPage() {
   const { toast } = useToast();
   const [currentSettings, setCurrentSettings] = useState<FooterSettings>(defaultFooterSettings);
+  const [isFetchingSettings, setIsFetchingSettings] = useState(true);
   const [showLivePreview, setShowLivePreview] = useState(true);
   const [activeTab, setActiveTab] = useState("identity");
 
@@ -296,6 +302,8 @@ export default function FooterSettingsPage() {
       } catch (error) {
         console.error("Failed to fetch footer settings:", error);
         toast({ variant: 'destructive', title: 'Error', description: 'Could not load footer settings from database.' });
+      } finally {
+        setIsFetchingSettings(false);
       }
     };
     fetchFooterSettings();
@@ -385,7 +393,10 @@ export default function FooterSettingsPage() {
           address: data.contact.address,
           serviceCenter: data.contact.serviceCenter ?? '',
           phone: data.contact.phone,
+          phoneLabel: data.contact.phoneLabel ?? '',
           email: data.contact.email,
+          whatsapp: data.contact.whatsapp ?? '',
+          whatsappLabel: data.contact.whatsappLabel ?? '',
         },
         memberships: [],
         membershipsEnabled: data.membershipsEnabled === true,
@@ -617,6 +628,56 @@ export default function FooterSettingsPage() {
 
           <CardContent className="p-0">
             <div className="bg-[#1e2128] text-gray-300 p-6 md:p-8 rounded-b-lg font-sans">
+              {isFetchingSettings ? (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8">
+                    <div className="space-y-3 lg:col-span-4">
+                      <div className="flex items-center gap-2.5">
+                        <Skeleton className="h-10 w-10 rounded-md bg-white/10" />
+                        <Skeleton className="h-7 w-36 bg-white/10" />
+                      </div>
+                      <Skeleton className="h-3.5 w-full max-w-sm bg-white/10" />
+                      <Skeleton className="h-3.5 w-5/6 max-w-sm bg-white/10" />
+                      <div className="flex gap-3 pt-2">
+                        <Skeleton className="h-9 w-28 bg-white/10" />
+                        <Skeleton className="h-9 w-28 bg-white/10" />
+                      </div>
+                      <div className="flex gap-2 pt-2">
+                        {[1, 2, 3, 4, 5].map((i) => (
+                          <Skeleton key={i} className="h-7 w-7 rounded-full bg-white/10" />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-2 lg:col-span-2">
+                      <Skeleton className="h-3.5 w-20 bg-white/10" />
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <Skeleton key={i} className="h-3 w-24 bg-white/10" />
+                      ))}
+                    </div>
+                    <div className="space-y-2 lg:col-span-2">
+                      <Skeleton className="h-3.5 w-20 bg-white/10" />
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <Skeleton key={i} className="h-3 w-24 bg-white/10" />
+                      ))}
+                    </div>
+                    <div className="space-y-2.5 lg:col-span-4">
+                      <Skeleton className="h-3.5 w-24 bg-white/10" />
+                      <Skeleton className="h-9 w-full bg-white/10" />
+                      <Skeleton className="h-9 w-full bg-white/10" />
+                      <Skeleton className="h-4 w-56 bg-white/10" />
+                      <Skeleton className="h-4 w-48 bg-white/10" />
+                    </div>
+                  </div>
+                  <div className="border-t border-gray-700/80 pt-4 flex justify-center">
+                    <Skeleton className="h-12 w-full max-w-2xl bg-white/10" />
+                  </div>
+                  <div className="border-t border-gray-700/80 pt-4 flex justify-between items-center">
+                    <Skeleton className="h-3.5 w-56 bg-white/10" />
+                    <Skeleton className="h-6 w-32 bg-white/10" />
+                  </div>
+                </div>
+              ) : (
+              <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 mb-6">
                 {/* Brand & Store Name Column */}
                 <div className="space-y-3 lg:col-span-4">
@@ -755,14 +816,33 @@ export default function FooterSettingsPage() {
                         <span className="line-clamp-2 pl-5 text-[11px] text-gray-400">{watchedValues.contact.serviceCenter}</span>
                       </div>
                     )}
-                    <p className="flex items-center gap-1.5">
-                      <Phone className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                      <span className="text-gray-300 font-semibold">{watchedValues.contact?.phone || "Phone"}</span>
-                    </p>
-                    <p className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
+                      <a
+                        href={watchedValues.contact?.phone ? `tel:${watchedValues.contact.phone}` : "#"}
+                        className="flex items-center gap-1.5 text-gray-300 hover:text-white font-semibold transition-colors"
+                      >
+                        <Phone className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                        <span>{watchedValues.contact?.phoneLabel?.trim() || watchedValues.contact?.phone || "Phone"}</span>
+                      </a>
+                      {buildWhatsappHref(watchedValues.contact?.whatsapp) && (
+                        <a
+                          href={buildWhatsappHref(watchedValues.contact?.whatsapp)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 font-medium transition-colors"
+                        >
+                          <WhatsappIcon className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          <span>{watchedValues.contact?.whatsappLabel?.trim() || "WhatsApp Support"}</span>
+                        </a>
+                      )}
+                    </div>
+                    <a
+                      href={watchedValues.contact?.email ? `mailto:${watchedValues.contact.email}` : "#"}
+                      className="flex items-center gap-1.5 text-gray-300 hover:text-white transition-colors"
+                    >
                       <Mail className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                      <span className="text-gray-300">{watchedValues.contact?.email || "Email"}</span>
-                    </p>
+                      <span className="truncate">{watchedValues.contact?.email || "Email"}</span>
+                    </a>
                   </div>
                 </div>
               </div>
@@ -795,12 +875,20 @@ export default function FooterSettingsPage() {
                   })}
                 </div>
               </div>
+              </>
+              )}
             </div>
           </CardContent>
         </Card>
       )}
 
       {/* Main Settings Tabs Form */}
+      {isFetchingSettings ? (
+        <div className="space-y-4">
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-80 w-full rounded-xl" />
+        </div>
+      ) : (
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="grid grid-cols-2 md:grid-cols-6 h-auto p-1 bg-muted/80 rounded-xl gap-1">
@@ -1022,27 +1110,65 @@ export default function FooterSettingsPage() {
                   <div className="space-y-2">
                     <Label htmlFor="contact.phone" className="text-sm font-medium flex items-center gap-1.5">
                       <Phone className="h-4 w-4 text-emerald-500" />
-                      Customer Support Hotline / Phone
+                      Customer Support Hotline / Phone (tel: link)
                     </Label>
                     <Input
                       id="contact.phone"
                       {...register('contact.phone')}
                       placeholder="09677460460"
+                      className="font-mono text-sm"
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="contact.email" className="text-sm font-medium flex items-center gap-1.5">
-                      <Mail className="h-4 w-4 text-blue-500" />
-                      Support Email
+                    <Label htmlFor="contact.phoneLabel" className="text-sm font-medium">
+                      Hotline Display Label (Optional)
                     </Label>
                     <Input
-                      id="contact.email"
-                      type="email"
-                      {...register('contact.email')}
-                      placeholder="support@emotionview.com.bd"
+                      id="contact.phoneLabel"
+                      {...register('contact.phoneLabel')}
+                      placeholder="09677460460 or Hotline: 09677460460"
                     />
                   </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="contact.whatsapp" className="text-sm font-medium flex items-center gap-1.5">
+                      <WhatsappIcon className="h-4 w-4 text-emerald-500" />
+                      WhatsApp Support (Number or Link)
+                    </Label>
+                    <Input
+                      id="contact.whatsapp"
+                      {...register('contact.whatsapp')}
+                      placeholder="01712345678 or https://wa.me/8801712345678"
+                      className="font-mono text-sm"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="contact.whatsappLabel" className="text-sm font-medium">
+                      WhatsApp Display Label (Optional)
+                    </Label>
+                    <Input
+                      id="contact.whatsappLabel"
+                      {...register('contact.whatsappLabel')}
+                      placeholder="WhatsApp Support"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="contact.email" className="text-sm font-medium flex items-center gap-1.5">
+                    <Mail className="h-4 w-4 text-blue-500" />
+                    Support Email
+                  </Label>
+                  <Input
+                    id="contact.email"
+                    type="email"
+                    {...register('contact.email')}
+                    placeholder="support@emotionview.com.bd"
+                  />
                 </div>
               </CardContent>
             </Card>
@@ -1929,6 +2055,7 @@ export default function FooterSettingsPage() {
           </div>
         </div>
       </form>
+      )}
     </div>
   );
 }

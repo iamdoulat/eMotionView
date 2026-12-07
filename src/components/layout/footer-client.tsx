@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { FooterSettings } from "@/lib/placeholder-data";
+import { buildWhatsappHref } from "@/lib/whatsapp-utils";
+import { WhatsappIcon } from "@/components/icons/whatsapp-icon";
 
 function getMembershipBadgeImage(member: { id: string; image?: string; name?: string }): string | null {
   if (member.image && !member.image.includes("placehold.co")) {
@@ -174,7 +176,11 @@ export function FooterClient({
   const headOfficeAddress = footerSettings.contact?.address?.trim() || "";
   const serviceCenterAddress = footerSettings.contact?.serviceCenter?.trim() || "";
   const contactPhone = footerSettings.contact?.phone?.trim() || "";
+  const contactPhoneLabel = footerSettings.contact?.phoneLabel?.trim() || contactPhone;
   const contactEmail = footerSettings.contact?.email?.trim() || "";
+  const contactWhatsapp = footerSettings.contact?.whatsapp?.trim() || "";
+  const contactWhatsappLabel = footerSettings.contact?.whatsappLabel?.trim() || "WhatsApp Support";
+  const contactWhatsappHref = buildWhatsappHref(contactWhatsapp);
 
   return (
     <footer className="border-t border-gray-800 selection:bg-amber-400 selection:text-slate-950">
@@ -417,7 +423,7 @@ export function FooterClient({
             )}
 
             {/* Column 4: REACH US */}
-            {(headOfficeAddress || serviceCenterAddress || contactPhone || contactEmail) && (
+            {(headOfficeAddress || serviceCenterAddress || contactPhone || contactEmail || contactWhatsappHref) && (
               <div className="space-y-4 col-span-2 md:col-span-1 lg:col-span-4">
                 <h4 className="font-headline font-bold text-sm tracking-wider uppercase text-amber-500">
                   REACH US
@@ -447,30 +453,44 @@ export function FooterClient({
                     </li>
                   )}
 
-                  {(contactPhone || contactEmail) && (
-                    <li className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 pt-1">
+                  {(contactPhone || contactWhatsappHref) && (
+                    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
                       {contactPhone && (
                         <div className="flex items-center gap-2">
                           <Phone className="h-4 w-4 text-amber-500 shrink-0" />
                           <a
                             href={`tel:${contactPhone}`}
-                            className="text-gray-300 hover:text-white text-xs font-semibold"
+                            className="text-gray-300 hover:text-white text-xs font-semibold transition-colors"
                           >
-                            {contactPhone}
+                            {contactPhoneLabel}
                           </a>
                         </div>
                       )}
-                      {contactEmail && (
+                      {contactWhatsappHref && (
                         <div className="flex items-center gap-2">
-                          <Mail className="h-4 w-4 text-amber-500 shrink-0" />
+                          <WhatsappIcon className="h-4 w-4 text-emerald-400 shrink-0" />
                           <a
-                            href={`mailto:${contactEmail}`}
-                            className="text-gray-300 hover:text-white text-xs truncate max-w-[200px]"
+                            href={contactWhatsappHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-emerald-300 hover:text-emerald-200 text-xs font-semibold transition-colors"
                           >
-                            {contactEmail}
+                            {contactWhatsappLabel}
                           </a>
                         </div>
                       )}
+                    </li>
+                  )}
+
+                  {contactEmail && (
+                    <li className="flex items-center gap-2">
+                      <Mail className="h-4 w-4 text-amber-500 shrink-0" />
+                      <a
+                        href={`mailto:${contactEmail}`}
+                        className="text-gray-300 hover:text-white text-xs truncate max-w-[240px] transition-colors"
+                      >
+                        {contactEmail}
+                      </a>
                     </li>
                   )}
                 </ul>

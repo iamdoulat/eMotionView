@@ -54,6 +54,8 @@ import {
   type TopbarCustomLink
 } from '@/lib/placeholder-data';
 import { cn } from '@/lib/utils';
+import { buildWhatsappHref } from '@/lib/whatsapp-utils';
+import { WhatsappIcon } from '@/components/icons/whatsapp-icon';
 
 export default function TopbarSettingsPage() {
   const { toast } = useToast();
@@ -349,6 +351,15 @@ export default function TopbarSettingsPage() {
 
               {/* Right controls preview */}
               <div className="flex items-center gap-3 text-muted-foreground text-xs shrink-0">
+                {settings.showWhatsapp && buildWhatsappHref(settings.whatsappUrl) && (
+                  <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                    <WhatsappIcon className="h-3.5 w-3.5" />
+                    {settings.whatsappLabel?.trim() || "WhatsApp"}
+                  </span>
+                )}
+                {settings.showWhatsapp && buildWhatsappHref(settings.whatsappUrl) && settings.showPhone && settings.phoneNumber && (
+                  <span>|</span>
+                )}
                 {settings.showPhone && settings.phoneNumber && (
                   <span className="flex items-center gap-1 text-foreground">
                     <Phone className="h-3.5 w-3.5 text-primary" />
@@ -596,6 +607,50 @@ export default function TopbarSettingsPage() {
                 placeholder="09677460460 or Hotline: 09677460460"
                 className="h-9 text-xs sm:text-sm"
               />
+            </div>
+
+            <div className="pt-3 border-t border-border/60 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <WhatsappIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <div>
+                    <p className="text-xs font-semibold text-foreground">WhatsApp Support</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Show WhatsApp icon &amp; support link beside the hotline
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  checked={Boolean(settings.showWhatsapp)}
+                  onCheckedChange={(checked) => setSettings((prev) => ({ ...prev, showWhatsapp: checked }))}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="topbar-whatsapp-url" className="text-xs font-semibold">
+                  WhatsApp Number or Link
+                </Label>
+                <Input
+                  id="topbar-whatsapp-url"
+                  value={settings.whatsappUrl || ""}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, whatsappUrl: e.target.value }))}
+                  placeholder="01712345678 or https://wa.me/8801712345678"
+                  className="h-9 text-xs sm:text-sm font-mono"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="topbar-whatsapp-label" className="text-xs font-semibold">
+                  WhatsApp Label (Optional)
+                </Label>
+                <Input
+                  id="topbar-whatsapp-label"
+                  value={settings.whatsappLabel || ""}
+                  onChange={(e) => setSettings((prev) => ({ ...prev, whatsappLabel: e.target.value }))}
+                  placeholder="WhatsApp"
+                  className="h-9 text-xs sm:text-sm"
+                />
+              </div>
             </div>
           </CardContent>
         </Card>

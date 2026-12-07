@@ -407,6 +407,9 @@ export interface TopbarSettings {
   showPhone: boolean;
   phoneNumber: string;
   phoneLabel?: string;
+  showWhatsapp?: boolean;
+  whatsappUrl?: string;
+  whatsappLabel?: string;
   showAccount: boolean;
   accountLabel?: string;
   showOrderTrack: boolean;
@@ -461,7 +464,10 @@ export interface FooterSettings {
     address: string;
     serviceCenter?: string;
     phone: string;
+    phoneLabel?: string;
     email: string;
+    whatsapp?: string;
+    whatsappLabel?: string;
   };
   membershipsEnabled?: boolean;
   memberships: {
@@ -973,6 +979,9 @@ export const defaultTopbarSettings: TopbarSettings = {
   showPhone: true,
   phoneNumber: "09677460460",
   phoneLabel: "09677460460",
+  showWhatsapp: false,
+  whatsappUrl: "",
+  whatsappLabel: "WhatsApp",
   showAccount: true,
   accountLabel: "My Account",
   showOrderTrack: true,
@@ -1021,7 +1030,10 @@ export const defaultFooterSettings: FooterSettings = {
     address: "10/25 (9th Commercial Floor), Eastern Plaza, 70 Bir Uttam C.R Datta Road, Hatirpool, Dhaka-1205",
     serviceCenter: "Multiplan Centre Shop No-629, Level 6, Multiplan Centre, New Elephant Road",
     phone: "09677460460",
+    phoneLabel: "",
     email: "motionview22@gmail.com.bd",
+    whatsapp: "",
+    whatsappLabel: "WhatsApp Support",
   },
   membershipsEnabled: false,
   memberships: [

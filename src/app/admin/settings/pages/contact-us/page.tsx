@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
@@ -83,15 +84,15 @@ type StoreSettings = {
   contactNotificationEmail?: string;
 };
 
-const DEFAULT_STORE_SETTINGS: StoreSettings = {
-  storeName: "eMotionView",
-  companyName: "eMotionView Ltd.",
-  storeTagline: "The Biggest Smart Gadget & SmartPhone Collection in Bangladesh",
-  logo: "/api/r2/proxy?key=general%2F1780921429643-motion-logo.webp",
-  address: "10/25 (9th Commercial Floor), Eastern Plaza, 70 Bir Uttam C.R Datta Road, Hatirpool, Dhaka-1205",
-  phone: "09677460460",
-  email: "motionview22@gmail.com.bd",
-  contactNotificationEmail: "motionview22@gmail.com.bd",
+const EMPTY_STORE_SETTINGS: StoreSettings = {
+  storeName: "",
+  companyName: "",
+  storeTagline: "",
+  logo: "",
+  address: "",
+  phone: "",
+  email: "",
+  contactNotificationEmail: "",
 };
 
 export default function ContactUsSettingsPage() {
@@ -100,7 +101,7 @@ export default function ContactUsSettingsPage() {
   const [activeTab, setActiveTab] = useState("inbox");
   const [isLoading, setIsLoading] = useState(true);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
-  const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(EMPTY_STORE_SETTINGS);
 
   // Filter & Search
   const [searchQuery, setSearchQuery] = useState("");
@@ -125,14 +126,14 @@ export default function ContactUsSettingsPage() {
       if (docSnap && docSnap.exists()) {
         const data = docSnap.data();
         const loaded: StoreSettings = {
-          storeName: data.storeName || DEFAULT_STORE_SETTINGS.storeName,
-          companyName: data.companyName || DEFAULT_STORE_SETTINGS.companyName,
-          storeTagline: data.storeTagline || DEFAULT_STORE_SETTINGS.storeTagline,
-          logo: data.logo || DEFAULT_STORE_SETTINGS.logo,
-          address: data.address || DEFAULT_STORE_SETTINGS.address,
-          phone: data.phone || DEFAULT_STORE_SETTINGS.phone,
-          email: data.email || DEFAULT_STORE_SETTINGS.email,
-          contactNotificationEmail: data.contactNotificationEmail || data.email || DEFAULT_STORE_SETTINGS.email,
+          storeName: data.storeName || "",
+          companyName: data.companyName || "",
+          storeTagline: data.storeTagline || "",
+          logo: data.logo || "",
+          address: data.address || "",
+          phone: data.phone || "",
+          email: data.email || "",
+          contactNotificationEmail: data.contactNotificationEmail || data.email || "",
         };
         setStoreSettings(loaded);
         setCustomNotificationEmail(loaded.contactNotificationEmail || loaded.email);
@@ -276,6 +277,29 @@ export default function ContactUsSettingsPage() {
       setIsSavingEmail(false);
     }
   };
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-72" />
+            <Skeleton className="h-4 w-96" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-9 w-32" />
+            <Skeleton className="h-9 w-32" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-24 rounded-xl" />
+          ))}
+        </div>
+        <Skeleton className="h-96 rounded-xl" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
