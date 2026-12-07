@@ -35,6 +35,13 @@ export default function OrderDetailPage() {
     const [formattedInvoiceDate, setFormattedInvoiceDate] = useState('');
     const [qrCodeUrl, setQrCodeUrl] = useState('');
     const [copiedTrx, setCopiedTrx] = useState(false);
+    const [storeInfo, setStoreInfo] = useState<{ storeName: string; logo: string; address: string; phone: string; email: string }>({
+        storeName: '',
+        logo: '',
+        address: '',
+        phone: '',
+        email: '',
+    });
 
     const pdfRef = useRef<HTMLDivElement>(null);
     const id = params.id;
@@ -60,9 +67,23 @@ export default function OrderDetailPage() {
         const fetchOrder = async () => {
             setIsLoading(true);
             try {
-                const orderRef = doc(db, 'orders', id as string);
-                const docSnap = await getDoc(orderRef);
+                const [docSnap, generalSnap, homepageSnap] = await Promise.all([
+                    getDoc(doc(db, 'orders', id as string)),
+                    getDoc(doc(db, 'settings', 'general')),
+                    getDoc(doc(db, 'public_content', 'homepage')),
+                ]);
                 if (!active) return;
+
+                const general = generalSnap?.exists() ? generalSnap.data() : {};
+                const footer = homepageSnap?.exists() ? homepageSnap.data()?.footer || {} : {};
+                const footerContact = footer.contact || {};
+                setStoreInfo({
+                    storeName: general.storeName || footer.storeName || '',
+                    logo: general.logo || footer.logo || '',
+                    address: general.address || footerContact.address || '',
+                    phone: general.phone || footerContact.phone || '',
+                    email: general.contactNotificationEmail || general.email || footerContact.email || '',
+                });
 
                 if (docSnap.exists()) {
                     const foundOrder = docToJSON(docSnap) as Order;
@@ -263,10 +284,16 @@ export default function OrderDetailPage() {
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #333', paddingBottom: '1.5rem', marginBottom: '1.5rem' }}>
                             {/* Left: Logo and Company Info */}
                             <div style={{ flex: '1' }}>
-                                <img src="/logo.png" alt="eMotionView Logo" style={{ width: '180px', marginBottom: '0.5rem' }} />
-                                <h1 style={{ fontSize: '1.5em', fontWeight: 'bold', margin: '0.5rem 0 0.25rem' }}>eMotionView</h1>
-                                <p style={{ margin: 0, fontSize: '0.9em' }}>10/25 Eastern Plaza, Hatirpool, Dhaka-1205</p>
-                                <p style={{ margin: 0, fontSize: '0.9em' }}>Phone: 09677460460 | Email: motionview22@gmail.com.bd</p>
+                                {storeInfo.logo && (
+                                    <img src={storeInfo.logo} alt={`${storeInfo.storeName || 'Store'} Logo`} style={{ width: '180px', marginBottom: '0.5rem' }} />
+                                )}
+                                <h1 style={{ fontSize: '1.5em', fontWeight: 'bold', margin: '0.5rem 0 0.25rem' }}>{storeInfo.storeName || 'Online Store'}</h1>
+                                {storeInfo.address && <p style={{ margin: 0, fontSize: '0.9em' }}>{storeInfo.address}</p>}
+                                {(storeInfo.phone || storeInfo.email) && (
+                                    <p style={{ margin: 0, fontSize: '0.9em' }}>
+                                        {[storeInfo.phone ? `Phone: ${storeInfo.phone}` : '', storeInfo.email ? `Email: ${storeInfo.email}` : ''].filter(Boolean).join(' | ')}
+                                    </p>
+                                )}
                             </div>
 
                             {/* Center: QR Code */}

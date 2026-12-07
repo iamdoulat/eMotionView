@@ -46,6 +46,7 @@ export function ThankYouClientPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [copied, setCopied] = useState(false);
     const [copiedTrx, setCopiedTrx] = useState(false);
+    const [storeContact, setStoreContact] = useState<{ phone: string; email: string }>({ phone: '', email: '' });
     const { formatPrice } = useCurrency();
 
     useEffect(() => {
@@ -59,8 +60,11 @@ export function ThankYouClientPage() {
         const fetchOrder = async () => {
             setIsLoading(true);
             try {
-                const orderRef = doc(db, 'orders', orderId);
-                const orderSnap = await getDoc(orderRef);
+                const [orderSnap, generalSnap, homepageSnap] = await Promise.all([
+                    getDoc(doc(db, 'orders', orderId)),
+                    getDoc(doc(db, 'settings', 'general')),
+                    getDoc(doc(db, 'public_content', 'homepage')),
+                ]);
                 if (orderSnap.exists()) {
                     const loadedOrder = { id: orderSnap.id, ...orderSnap.data() } as Order;
                     setOrder(loadedOrder);
@@ -69,6 +73,13 @@ export function ThankYouClientPage() {
                 } else {
                     setOrder(null);
                 }
+
+                const general = generalSnap?.exists() ? generalSnap.data() : {};
+                const footerContact = homepageSnap?.exists() ? homepageSnap.data()?.footer?.contact || {} : {};
+                setStoreContact({
+                    phone: general.phone || footerContact.phone || '',
+                    email: general.contactNotificationEmail || general.email || footerContact.email || '',
+                });
             } catch (error) {
                 console.error("Error fetching order:", error);
                 setOrder(null);
@@ -503,16 +514,20 @@ export function ThankYouClientPage() {
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 self-stretch sm:self-auto shrink-0">
-                                <Button asChild size="sm" variant="outline" className="rounded-xl border-purple-200 text-purple-700 hover:bg-purple-100/60 font-bold text-xs h-9">
-                                    <a href="tel:09677460460" className="flex items-center gap-1.5">
-                                        <Phone className="h-3.5 w-3.5" /> 09677460460
-                                    </a>
-                                </Button>
-                                <Button asChild size="sm" variant="outline" className="rounded-xl border-purple-200 text-purple-700 hover:bg-purple-100/60 font-bold text-xs h-9">
-                                    <a href="mailto:info@motionview.com.bd" className="flex items-center gap-1.5">
-                                        <Mail className="h-3.5 w-3.5" /> Support Mail
-                                    </a>
-                                </Button>
+                                {storeContact.phone && (
+                                    <Button asChild size="sm" variant="outline" className="rounded-xl border-purple-200 text-purple-700 hover:bg-purple-100/60 font-bold text-xs h-9">
+                                        <a href={`tel:${storeContact.phone}`} className="flex items-center gap-1.5">
+                                            <Phone className="h-3.5 w-3.5" /> {storeContact.phone}
+                                        </a>
+                                    </Button>
+                                )}
+                                {storeContact.email && (
+                                    <Button asChild size="sm" variant="outline" className="rounded-xl border-purple-200 text-purple-700 hover:bg-purple-100/60 font-bold text-xs h-9">
+                                        <a href={`mailto:${storeContact.email}`} className="flex items-center gap-1.5">
+                                            <Mail className="h-3.5 w-3.5" /> Support Mail
+                                        </a>
+                                    </Button>
+                                )}
                             </div>
                         </div>
 

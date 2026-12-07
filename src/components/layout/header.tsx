@@ -24,26 +24,12 @@ import { signOut } from "firebase/auth"
 import { useCurrency } from "@/hooks/use-currency"
 import { currencies, currencyFlags, currencyNames } from "@/lib/currency"
 import { doc, getDoc } from "@/lib/db"
-import { defaultTopbarSettings, type TopbarSettings, type TopbarAnnouncementItem } from "@/lib/placeholder-data"
+import { type TopbarSettings, type TopbarAnnouncementItem } from "@/lib/placeholder-data"
 import { LiveSearch } from "./live-search"
 import { DesktopCartDrawer } from "@/components/cart/desktop-cart-drawer"
 import { dispatchOpenCartDrawer } from "@/lib/cart-utils"
 import { CategoryMegaDropdown } from "@/components/category-mega-panel"
 import { buildCategoryMenuTree, type CategoryMenuItem } from "@/lib/category-hierarchy"
-
-const categoryLinks: CategoryMenuItem[] = [
-  { id: 'smart-watches', name: 'Smart Watches', permalink: 'smart-watches', href: '/products?category=Wearables', children: [] },
-  { id: 'smart-phones', name: 'Smart Phones', permalink: 'smart-phones', href: '/products?category=Smartphones', children: [] },
-  { id: 'headphones', name: 'Headphones', permalink: 'headphones', href: '/products?category=Audio', children: [] },
-  { id: 'smart-tv', name: 'Smart TV & Accessories', permalink: 'smart-tv', href: '/products?category=Smart+Home', children: [] },
-  { id: 'computer', name: 'Computer & Accessories', permalink: 'computer', href: '/products?category=Laptops', children: [] },
-  { id: 'speakers', name: 'Wireless Speakers', permalink: 'speakers', href: '/products?category=Audio', children: [] },
-  { id: 'cameras', name: 'Security Cameras', permalink: 'cameras', href: '/products?category=Smart+Home', children: [] },
-  { id: 'appliances', name: 'Smart Home Appliances', permalink: 'appliances', href: '/products?category=Smart+Home', children: [] },
-  { id: 'charger', name: 'Charger & Cables', permalink: 'charger', href: '/products?category=Accessories', children: [] },
-  { id: 'powerbanks', name: 'Powerbanks', permalink: 'powerbanks', href: '/products?category=Accessories', children: [] },
-  { id: 'network', name: 'Network Components', permalink: 'network', href: '/products?category=Accessories', children: [] },
-]
 
 function TopbarAnnouncements({
   announcements,
@@ -125,42 +111,71 @@ export function Header({
   logoUrl,
   logoWidth = 180,
   logoHeight = 54,
-  companyName = "eMotionView",
+  companyName = "",
   initialTopbarSettings,
   initialCategories,
 }: HeaderProps) {
   const initialCleanLogo =
     logoUrl && !logoUrl.includes('placehold.co') && logoUrl !== '/logo.png' ? logoUrl : '';
   const [liveLogoUrl, setLiveLogoUrl] = useState<string>(initialCleanLogo);
+  const [liveStoreName, setLiveStoreName] = useState<string>(companyName);
+  const [isLogoLoading, setIsLogoLoading] = useState<boolean>(!initialCleanLogo);
   useEffect(() => {
     if (initialCleanLogo) {
       setLiveLogoUrl(initialCleanLogo);
+      setIsLogoLoading(false);
     } else {
+      let active = true;
+      setIsLogoLoading(true);
       fetch('/api/data/settings?id=general', { cache: 'no-store' })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
+          if (!active) return;
           const fresh = typeof data?.logo === 'string' ? data.logo.trim() : '';
           if (fresh && !fresh.includes('placehold.co') && fresh !== '/logo.png') {
             setLiveLogoUrl(fresh);
           }
+          const freshName =
+            (typeof data?.storeName === 'string' && data.storeName.trim()) ||
+            (typeof data?.companyName === 'string' && data.companyName.trim()) ||
+            '';
+          if (freshName) setLiveStoreName(freshName);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (active) setIsLogoLoading(false);
+        });
+      return () => {
+        active = false;
+      };
     }
   }, [initialCleanLogo]);
   const displayLogo = liveLogoUrl;
+  const resolvedStoreName = liveStoreName || companyName;
   const resolvedLogoWidth = Math.min(360, Math.max(60, Number(logoWidth) || 180));
   const resolvedLogoHeight = Math.min(80, Math.max(24, Number(logoHeight) || 54));
   const [isScrolled, setIsScrolled] = useState(false);
-  const [topbarSettings, setTopbarSettings] = useState<TopbarSettings>(() =>
+  const [topbarSettings, setTopbarSettings] = useState<TopbarSettings | null>(() =>
     initialTopbarSettings
       ? {
-          ...defaultTopbarSettings,
-          ...initialTopbarSettings,
-          announcements: initialTopbarSettings.announcements || defaultTopbarSettings.announcements,
-          customLinks: initialTopbarSettings.customLinks || defaultTopbarSettings.customLinks,
+          enabled: initialTopbarSettings.enabled !== false,
+          announcements: initialTopbarSettings.announcements || [],
+          animationSpeed: initialTopbarSettings.animationSpeed || 20,
+          isAnimationEnabled: initialTopbarSettings.isAnimationEnabled !== false,
+          showPhone: initialTopbarSettings.showPhone !== false,
+          phoneNumber: initialTopbarSettings.phoneNumber || '',
+          phoneLabel: initialTopbarSettings.phoneLabel || '',
+          showAccount: initialTopbarSettings.showAccount !== false,
+          showOrderTrack: initialTopbarSettings.showOrderTrack !== false,
+          orderTrackLabel: initialTopbarSettings.orderTrackLabel || 'Order Track',
+          orderTrackHref: initialTopbarSettings.orderTrackHref || '/track-order',
+          showCurrency: initialTopbarSettings.showCurrency !== false,
+          showThemeToggle: initialTopbarSettings.showThemeToggle !== false,
+          customLinks: initialTopbarSettings.customLinks || [],
         }
-      : defaultTopbarSettings
+      : null
   );
+  const [isTopbarLoading, setIsTopbarLoading] = useState<boolean>(!initialTopbarSettings);
   const { user, role, isLoading: isAuthLoading } = useAuth();
   const isAdmin = Boolean(role && ['admin', 'manager', 'staff'].includes(role.toLowerCase()));
   const router = useRouter();
@@ -170,29 +185,40 @@ export function Header({
   const searchWrapperRef = useRef<HTMLElement>(null);
 
   const [categories, setCategories] = useState<CategoryMenuItem[]>(() =>
-    initialCategories && initialCategories.length > 0 ? initialCategories : categoryLinks
+    initialCategories && initialCategories.length > 0 ? initialCategories : []
+  );
+  const [isCategoriesLoading, setIsCategoriesLoading] = useState<boolean>(
+    !(initialCategories && initialCategories.length > 0)
   );
   const [expandedMobileCatId, setExpandedMobileCatId] = useState<string | null>(null);
 
   useEffect(() => {
     // Skip redundant client fetches when SSR layout already injected hydrated categories/topbar settings
     if (!initialCategories || initialCategories.length === 0) {
+      const activeCats = true;
+      setIsCategoriesLoading(true);
       fetch('/api/data/categories')
         .then(res => res.ok ? res.json() : [])
         .then((data: any[]) => {
+          if (!activeCats) return;
           if (Array.isArray(data) && data.length > 0) {
             const dynamicTree = buildCategoryMenuTree(data);
-            if (dynamicTree.length > 0) {
-              setCategories(dynamicTree);
-            }
+            setCategories(dynamicTree);
           }
         })
-        .catch(() => { });
+        .catch(() => { })
+        .finally(() => {
+          if (activeCats) setIsCategoriesLoading(false);
+        });
     }
 
-    if (initialTopbarSettings) return;
+    if (initialTopbarSettings) {
+      setIsTopbarLoading(false);
+      return;
+    }
 
     let isMounted = true;
+    setIsTopbarLoading(true);
     const fetchTopbarSettings = async () => {
       try {
         const docRef = doc({} as any, 'settings', 'topbar');
@@ -200,14 +226,26 @@ export function Header({
         if (docSnap.exists() && isMounted) {
           const data = docSnap.data() as Partial<TopbarSettings>;
           setTopbarSettings({
-            ...defaultTopbarSettings,
-            ...data,
-            announcements: data.announcements || defaultTopbarSettings.announcements,
-            customLinks: data.customLinks || defaultTopbarSettings.customLinks,
+            enabled: data.enabled !== false,
+            announcements: data.announcements || [],
+            animationSpeed: data.animationSpeed || 20,
+            isAnimationEnabled: data.isAnimationEnabled !== false,
+            showPhone: data.showPhone !== false,
+            phoneNumber: data.phoneNumber || '',
+            phoneLabel: data.phoneLabel || '',
+            showAccount: data.showAccount !== false,
+            showOrderTrack: data.showOrderTrack !== false,
+            orderTrackLabel: data.orderTrackLabel || 'Order Track',
+            orderTrackHref: data.orderTrackHref || '/track-order',
+            showCurrency: data.showCurrency !== false,
+            showThemeToggle: data.showThemeToggle !== false,
+            customLinks: data.customLinks || [],
           });
         }
       } catch (err) {
-        console.warn('Could not load topbar settings, using default:', err);
+        console.warn('Could not load topbar settings:', err);
+      } finally {
+        if (isMounted) setIsTopbarLoading(false);
       }
     };
     fetchTopbarSettings();
@@ -472,7 +510,18 @@ export function Header({
         <DesktopCartDrawer />
       </ClientOnly>
       {/* Top Bar (Desktop only) - scrolls away naturally with the page, zero layout shift */}
-      {topbarSettings.enabled && (
+      {isTopbarLoading ? (
+        <div className="hidden md:block bg-secondary/50 border-b border-border">
+          <div className="container mx-auto flex h-10 items-center justify-between px-4">
+            <Skeleton className="h-4 w-56" />
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+          </div>
+        </div>
+      ) : topbarSettings?.enabled ? (
         <div className="hidden md:block bg-secondary/50 border-b border-border">
           <div className="container mx-auto flex h-10 items-center justify-between px-4 text-sm">
             {/* Animated Announcements / Slogans */}
@@ -543,7 +592,7 @@ export function Header({
             </div>
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Main Sticky Header - sticks to top:0 for the entire page */}
       <header
@@ -578,8 +627,19 @@ export function Header({
                 <div className="bg-primary px-3 py-2.5 flex items-center justify-between gap-2 shrink-0">
                   <SheetClose asChild>
                     <Link href="/" className="flex items-center gap-2 min-w-0">
-                      <Image src={displayLogo || "/icon.png"} alt={`${companyName} Logo`} width={28} height={28} className="rounded bg-white p-0.5 object-contain shrink-0" data-ai-hint="logo initial" />
-                      <span className="font-bold text-sm text-primary-foreground truncate">{companyName}</span>
+                      {isLogoLoading ? (
+                        <>
+                          <Skeleton className="h-7 w-7 rounded shrink-0 bg-white/25" />
+                          <Skeleton className="h-4 w-24 rounded bg-white/25" />
+                        </>
+                      ) : (
+                        <>
+                          {displayLogo && (
+                            <Image src={displayLogo} alt={`${resolvedStoreName || 'Store'} Logo`} width={28} height={28} className="rounded bg-white p-0.5 object-contain shrink-0" data-ai-hint="logo initial" />
+                          )}
+                          <span className="font-bold text-sm text-primary-foreground truncate">{resolvedStoreName}</span>
+                        </>
+                      )}
                     </Link>
                   </SheetClose>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -612,7 +672,13 @@ export function Header({
                       </span>
                     </div>
                     <div className="space-y-0.5">
-                      {categories.map((link) => {
+                      {isCategoriesLoading && categories.length === 0 ? (
+                        <div className="space-y-2 px-3 py-1">
+                          {[1, 2, 3, 4].map((i) => (
+                            <Skeleton key={i} className="h-7 w-full rounded-md" />
+                          ))}
+                        </div>
+                      ) : categories.map((link) => {
                         const hasChildren = link.children && link.children.length > 0;
                         const isExpanded = expandedMobileCatId === link.id;
                         return (
@@ -686,14 +752,16 @@ export function Header({
 
             {/* Desktop Logo */}
             <Link href="/" className="hidden items-center gap-2 md:flex shrink-0 dark:bg-white/95 dark:px-2.5 dark:py-1 dark:rounded-lg transition-colors">
-              {displayLogo ? (
+              {isLogoLoading ? (
+                <Skeleton className="h-9 w-36 rounded-md" />
+              ) : displayLogo ? (
                 <div
                   className="relative shrink-0"
                   style={{ width: `${resolvedLogoWidth}px`, height: `${resolvedLogoHeight}px` }}
                 >
                   <Image
                     src={displayLogo}
-                    alt={`${companyName} Logo`}
+                    alt={`${resolvedStoreName || 'Store'} Logo`}
                     fill
                     sizes={`${resolvedLogoWidth}px`}
                     priority
@@ -703,7 +771,7 @@ export function Header({
                 </div>
               ) : (
                 <span className="font-bold font-headline text-xl md:text-2xl text-foreground">
-                  {companyName}
+                  {resolvedStoreName}
                 </span>
               )}
             </Link>

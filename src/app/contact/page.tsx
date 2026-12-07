@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { doc, getDoc } from "@/lib/db";
 import { useToast } from "@/hooks/use-toast";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type StoreContactInfo = {
   storeName: string;
@@ -55,23 +56,22 @@ type StoreContactInfo = {
   email: string;
 };
 
-const DEFAULT_STORE_INFO: StoreContactInfo = {
-  storeName: "eMotionView",
-  companyName: "eMotionView Ltd.",
-  storeTagline: "The Biggest Smart Gadget & SmartPhone Collection in Bangladesh",
-  storeDescription:
-    "Motion View is the largest Eco Product importer and Distributor in Bangladesh, delivering official smartwatches, audio devices, lifestyle technology, and authorized warranties.",
-  logo: "/api/r2/proxy?key=general%2F1780921429643-motion-logo.webp",
-  address: "10/25 (9th Commercial Floor), Eastern Plaza, 70 Bir Uttam C.R Datta Road, Hatirpool, Dhaka-1205",
-  phone: "09677460460",
-  email: "motionview22@gmail.com.bd",
+const EMPTY_STORE_INFO: StoreContactInfo = {
+  storeName: "",
+  companyName: "",
+  storeTagline: "",
+  storeDescription: "",
+  logo: "",
+  address: "",
+  phone: "",
+  email: "",
 };
 
 export default function ContactPage() {
   const { toast } = useToast();
 
-  // Store information state
-  const [storeInfo, setStoreInfo] = useState<StoreContactInfo>(DEFAULT_STORE_INFO);
+  // Store information state (null until loaded from database)
+  const [storeInfo, setStoreInfo] = useState<StoreContactInfo | null>(null);
   const [isLoadingStoreInfo, setIsLoadingStoreInfo] = useState(true);
 
   // Form state
@@ -116,23 +116,27 @@ export default function ContactPage() {
     regenerateCaptcha();
     const fetchGeneralSettings = async () => {
       try {
-        const docRef = doc({} as any, "settings", "general");
-        const docSnap = await getDoc(docRef);
-        if (docSnap && docSnap.exists()) {
-          const data = docSnap.data();
-          setStoreInfo({
-            storeName: data.storeName || DEFAULT_STORE_INFO.storeName,
-            companyName: data.companyName || DEFAULT_STORE_INFO.companyName,
-            storeTagline: data.storeTagline || DEFAULT_STORE_INFO.storeTagline,
-            storeDescription: data.storeDescription || DEFAULT_STORE_INFO.storeDescription,
-            logo: data.logo || DEFAULT_STORE_INFO.logo,
-            address: data.address || DEFAULT_STORE_INFO.address,
-            phone: data.phone || DEFAULT_STORE_INFO.phone,
-            email: data.contactNotificationEmail || data.email || DEFAULT_STORE_INFO.email,
-          });
-        }
+        const [generalSnap, homepageSnap] = await Promise.all([
+          getDoc(doc({} as any, "settings", "general")),
+          getDoc(doc({} as any, "public_content", "homepage")),
+        ]);
+        const general = generalSnap?.exists() ? generalSnap.data() : {};
+        const footer = homepageSnap?.exists() ? homepageSnap.data()?.footer || {} : {};
+        const footerContact = footer.contact || {};
+
+        setStoreInfo({
+          storeName: general.storeName || footer.storeName || "",
+          companyName: general.companyName || "",
+          storeTagline: general.storeTagline || "",
+          storeDescription: general.storeDescription || footer.description || "",
+          logo: general.logo || footer.logo || "",
+          address: general.address || footerContact.address || "",
+          phone: general.phone || footerContact.phone || "",
+          email: general.contactNotificationEmail || general.email || footerContact.email || "",
+        });
       } catch (err) {
         console.error("Failed to load store settings for contact page:", err);
+        setStoreInfo(EMPTY_STORE_INFO);
       } finally {
         setIsLoadingStoreInfo(false);
       }
@@ -232,8 +236,16 @@ export default function ContactPage() {
             <span>Customer Care & Support</span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-foreground font-headline">
-            Get In Touch With <span className="text-primary">{storeInfo.storeName}</span>
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-foreground font-headline flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+            <span>Get In Touch</span>
+            {isLoadingStoreInfo ? (
+              <Skeleton className="inline-block h-9 sm:h-11 w-44 rounded-xl align-middle" />
+            ) : storeInfo?.storeName ? (
+              <>
+                <span>With</span>
+                <span className="text-primary">{storeInfo.storeName}</span>
+              </>
+            ) : null}
           </h1>
 
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
@@ -257,7 +269,13 @@ export default function ContactPage() {
                   <div>
                     <CardTitle className="text-xl font-bold">Send us a Message</CardTitle>
                     <CardDescription className="text-xs text-muted-foreground mt-0.5">
-                      Submissions are routed directly to the designated support mailbox ({storeInfo.email}).
+                      {isLoadingStoreInfo ? (
+                        <Skeleton className="h-3.5 w-64 mt-1" />
+                      ) : storeInfo?.email ? (
+                        <>Submissions are routed directly to the designated support mailbox ({storeInfo.email}).</>
+                      ) : (
+                        <>Submissions are routed directly to our support team.</>
+                      )}
                     </CardDescription>
                   </div>
                 </div>
@@ -496,13 +514,41 @@ export default function ContactPage() {
             <Card className="border border-border/70 shadow-md bg-card overflow-hidden">
               <div className="h-2 bg-gradient-to-r from-primary via-indigo-500 to-sky-500" />
               <CardContent className="p-6 space-y-5">
+                {isLoadingStoreInfo ? (
+                  <div className="space-y-5">
+                    <div className="flex items-center gap-4">
+                      <Skeleton className="h-16 w-16 rounded-xl shrink-0" />
+                      <div className="space-y-2 flex-1">
+                        <Skeleton className="h-6 w-40" />
+                        <Skeleton className="h-3.5 w-28" />
+                      </div>
+                    </div>
+                    <Skeleton className="h-4 w-full" />
+                    <div className="border-t border-border/60 pt-4 space-y-4">
+                      {[1, 2, 3, 4].map((row) => (
+                        <div key={row} className="flex items-start gap-3.5">
+                          <Skeleton className="h-9 w-9 rounded-lg shrink-0" />
+                          <div className="space-y-1.5 flex-1">
+                            <Skeleton className="h-3 w-28" />
+                            <Skeleton className="h-4 w-48" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="border-t border-border/60 pt-4 grid grid-cols-2 gap-2.5">
+                      <Skeleton className="h-9 w-full rounded-md" />
+                      <Skeleton className="h-9 w-full rounded-md" />
+                    </div>
+                  </div>
+                ) : (
+                  <>
                 {/* Logo & Store Name */}
                 <div className="flex items-center gap-4">
                   <div className="relative h-16 w-16 rounded-xl border bg-muted/30 p-2 shadow-xs shrink-0 flex items-center justify-center overflow-hidden">
-                    {storeInfo.logo ? (
+                    {storeInfo?.logo ? (
                       <Image
                         src={storeInfo.logo}
-                        alt={storeInfo.storeName}
+                        alt={storeInfo.storeName || "Store Logo"}
                         width={64}
                         height={64}
                         className="object-contain max-h-full max-w-full"
@@ -515,73 +561,83 @@ export default function ContactPage() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h2 className="text-xl font-bold text-foreground truncate font-headline">
-                        {storeInfo.storeName}
+                        {storeInfo?.storeName || "Official Store"}
                       </h2>
                       <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20 shrink-0">
                         Official Store
                       </Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">{storeInfo.companyName}</p>
+                    {storeInfo?.companyName && (
+                      <p className="text-xs text-muted-foreground mt-0.5">{storeInfo.companyName}</p>
+                    )}
                   </div>
                 </div>
 
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {storeInfo.storeTagline || storeInfo.storeDescription}
-                </p>
+                {(storeInfo?.storeTagline || storeInfo?.storeDescription) && (
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {storeInfo.storeTagline || storeInfo.storeDescription}
+                  </p>
+                )}
 
                 <div className="border-t border-border/60 pt-4 space-y-3.5">
                   {/* Phone / Hotline */}
-                  <div className="flex items-start gap-3.5 group">
-                    <div className="h-9 w-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
-                      <Phone className="h-4 w-4" />
+                  {storeInfo?.phone && (
+                    <div className="flex items-start gap-3.5 group">
+                      <div className="h-9 w-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <Phone className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                          Hotline / Contact Number
+                        </p>
+                        <a
+                          href={`tel:${storeInfo.phone}`}
+                          className="text-sm font-bold text-foreground hover:text-primary transition-colors block mt-0.5"
+                        >
+                          {storeInfo.phone}
+                        </a>
+                        <span className="text-[11px] text-muted-foreground">Available Sat - Thu (10am - 8pm)</span>
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                        Hotline / Contact Number
-                      </p>
-                      <a
-                        href={`tel:${storeInfo.phone}`}
-                        className="text-sm font-bold text-foreground hover:text-primary transition-colors block mt-0.5"
-                      >
-                        {storeInfo.phone}
-                      </a>
-                      <span className="text-[11px] text-muted-foreground">Available Sat - Thu (10am - 8pm)</span>
-                    </div>
-                  </div>
+                  )}
 
                   {/* Designated Email */}
-                  <div className="flex items-start gap-3.5 group">
-                    <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
-                      <Mail className="h-4 w-4" />
+                  {storeInfo?.email && (
+                    <div className="flex items-start gap-3.5 group">
+                      <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <Mail className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                          Official Support Email
+                        </p>
+                        <a
+                          href={`mailto:${storeInfo.email}`}
+                          className="text-sm font-bold text-foreground hover:text-primary transition-colors block mt-0.5 break-all"
+                        >
+                          {storeInfo.email}
+                        </a>
+                        <span className="text-[11px] text-muted-foreground">Direct response from administration</span>
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                        Official Support Email
-                      </p>
-                      <a
-                        href={`mailto:${storeInfo.email}`}
-                        className="text-sm font-bold text-foreground hover:text-primary transition-colors block mt-0.5 break-all"
-                      >
-                        {storeInfo.email}
-                      </a>
-                      <span className="text-[11px] text-muted-foreground">Direct response from administration</span>
-                    </div>
-                  </div>
+                  )}
 
                   {/* Office & Showroom Address */}
-                  <div className="flex items-start gap-3.5 group">
-                    <div className="h-9 w-9 rounded-lg bg-sky-500/10 text-sky-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
-                      <MapPin className="h-4 w-4" />
+                  {storeInfo?.address && (
+                    <div className="flex items-start gap-3.5 group">
+                      <div className="h-9 w-9 rounded-lg bg-sky-500/10 text-sky-600 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                        <MapPin className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                          Head Office & Showroom
+                        </p>
+                        <p className="text-xs text-foreground mt-0.5 leading-relaxed font-medium">
+                          {storeInfo.address}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                        Head Office & Showroom
-                      </p>
-                      <p className="text-xs text-foreground mt-0.5 leading-relaxed font-medium">
-                        {storeInfo.address}
-                      </p>
-                    </div>
-                  </div>
+                  )}
 
                   {/* Business Hours */}
                   <div className="flex items-start gap-3.5 group">
@@ -609,22 +665,24 @@ export default function ContactPage() {
                 {/* Direct Help Channels */}
                 <div className="border-t border-border/60 pt-4">
                   <p className="text-xs font-semibold text-foreground mb-2.5">Instant Channels</p>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Button
-                      asChild
-                      variant="outline"
-                      size="sm"
-                      className="text-xs font-medium justify-center h-9 border-border/80 hover:bg-emerald-500/10 hover:text-emerald-600 hover:border-emerald-500/30"
-                    >
-                      <a
-                        href={`https://wa.me/88${storeInfo.phone.replace(/[^0-9]/g, "")}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                  <div className={storeInfo?.phone ? "grid grid-cols-2 gap-2.5" : "grid grid-cols-1 gap-2.5"}>
+                    {storeInfo?.phone && (
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="sm"
+                        className="text-xs font-medium justify-center h-9 border-border/80 hover:bg-emerald-500/10 hover:text-emerald-600 hover:border-emerald-500/30"
                       >
-                        WhatsApp Chat
-                        <ExternalLink className="h-3 w-3 ml-1.5 opacity-70" />
-                      </a>
-                    </Button>
+                        <a
+                          href={`https://wa.me/88${storeInfo.phone.replace(/[^0-9]/g, "")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          WhatsApp Chat
+                          <ExternalLink className="h-3 w-3 ml-1.5 opacity-70" />
+                        </a>
+                      </Button>
+                    )}
 
                     <Button
                       asChild
@@ -639,10 +697,13 @@ export default function ContactPage() {
                     </Button>
                   </div>
                 </div>
+                  </>
+                )}
               </CardContent>
             </Card>
 
             {/* Embedded Google Map / Location Card */}
+            {(isLoadingStoreInfo || Boolean(storeInfo?.address)) && (
             <Card className="border border-border/70 shadow-sm overflow-hidden bg-card">
               <CardHeader className="p-4 pb-2">
                 <div className="flex items-center justify-between">
@@ -650,37 +711,47 @@ export default function ContactPage() {
                     <MapPin className="h-3.5 w-3.5 text-primary" />
                     Visit Our Showroom Location
                   </CardTitle>
-                  <Badge variant="outline" className="text-[10px]">Dhaka, BD</Badge>
+                  <Badge variant="outline" className="text-[10px]">Location Map</Badge>
                 </div>
               </CardHeader>
               <CardContent className="p-4 pt-1">
-                <div className="w-full h-44 rounded-lg overflow-hidden border border-border/60 relative bg-muted/40">
-                  <iframe
-                    title="eMotionView Eastern Plaza Location"
-                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3652.285854897269!2d90.39086727599026!3d23.737190089299444!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3755b8eb8309bf87%3A0x600f90e5fa33f993!2sEastern%20Plaza%2C%20Hatirpool%2C%20Dhaka%201205!5e0!3m2!1sen!2sbd!4v1700000000000!5m2!1sen!2sbd"
-                    width="100%"
-                    height="100%"
-                    style={{ border: 0 }}
-                    allowFullScreen={false}
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                    className="w-full h-full"
-                  />
-                </div>
-                <div className="mt-2.5 flex items-center justify-between text-[11px] text-muted-foreground">
-                  <span>Eastern Plaza (9th Floor), Hatirpool, Dhaka</span>
-                  <a
-                    href="https://maps.google.com/?q=Eastern+Plaza+Hatirpool+Dhaka"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-primary font-medium hover:underline flex items-center gap-1"
-                  >
-                    Open in Maps
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
+                {isLoadingStoreInfo ? (
+                  <div className="space-y-2.5">
+                    <Skeleton className="w-full h-44 rounded-lg" />
+                    <Skeleton className="h-4 w-3/4" />
+                  </div>
+                ) : (
+                  <>
+                    <div className="w-full h-44 rounded-lg overflow-hidden border border-border/60 relative bg-muted/40">
+                      <iframe
+                        title={`${storeInfo?.storeName || "Store"} Location Map`}
+                        src={`https://maps.google.com/maps?q=${encodeURIComponent(storeInfo!.address)}&output=embed`}
+                        width="100%"
+                        height="100%"
+                        style={{ border: 0 }}
+                        allowFullScreen={false}
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                        className="w-full h-full"
+                      />
+                    </div>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span className="truncate">{storeInfo!.address}</span>
+                      <a
+                        href={`https://maps.google.com/?q=${encodeURIComponent(storeInfo!.address)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary font-medium hover:underline flex items-center gap-1 shrink-0"
+                      >
+                        Open in Maps
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </>
+                )}
               </CardContent>
             </Card>
+            )}
 
             {/* Quick Guarantees Card */}
             <div className="grid grid-cols-2 gap-3 text-xs">

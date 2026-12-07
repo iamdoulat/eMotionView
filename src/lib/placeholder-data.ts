@@ -445,6 +445,10 @@ export interface FooterSettings {
     label: string;
     href: string;
   }[];
+  supportLinks?: {
+    label: string;
+    href: string;
+  }[];
   secondaryMenu?: {
     id?: string;
     label: string;

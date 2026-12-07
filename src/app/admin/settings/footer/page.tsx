@@ -110,6 +110,7 @@ const footerSettingsSchema = z.object({
     enabled: z.boolean().default(true),
   }),
   companyLinks: z.array(linkSchema),
+  supportLinks: z.array(linkSchema).default([]),
   contact: z.object({
     address: z.string().min(1, 'Address is required'),
     serviceCenter: z.string().optional().default(''),
@@ -136,6 +137,15 @@ const PRESET_COMPANY_LINKS = [
   { label: 'Support Center', href: '/support' },
   { label: 'Contact Us', href: '/contact' },
   { label: 'Order Track', href: '/track-order' },
+];
+
+const PRESET_SUPPORT_LINKS = [
+  { label: 'About Us', href: '/about' },
+  { label: 'Corporate Sales', href: '/contact' },
+  { label: 'Contact Us', href: '/contact' },
+  { label: 'Track Order', href: '/track-order' },
+  { label: 'FAQ', href: '/faq' },
+  { label: 'Blog', href: '/blog' },
 ];
 
 const PRESET_MEMBERSHIPS = [
@@ -188,6 +198,7 @@ export default function FooterSettingsPage() {
         imageUrl: m.image || "",
       })),
       membershipsEnabled: defaultFooterSettings.membershipsEnabled === true,
+      supportLinks: defaultFooterSettings.supportLinks || [],
       paymentMethodsImageUrl: defaultFooterSettings.paymentMethodsImage || "",
       securityBadges: defaultFooterSettings.securityBadges.map(b => ({
         ...b,
@@ -206,6 +217,11 @@ export default function FooterSettingsPage() {
   const { fields: companyLinkFields, append: appendCompanyLink, remove: removeCompanyLink, move: moveCompanyLink } = useFieldArray({
     control,
     name: "companyLinks",
+  });
+
+  const { fields: supportLinkFields, append: appendSupportLink, remove: removeSupportLink, move: moveSupportLink } = useFieldArray({
+    control,
+    name: "supportLinks",
   });
 
   const { fields: membershipFields, append: appendMembership, remove: removeMembership, move: moveMembership } = useFieldArray({
@@ -244,6 +260,7 @@ export default function FooterSettingsPage() {
             ...settings,
             storeName: settings.storeName || "eMotionView",
             showStoreName: settings.showStoreName !== false,
+            supportLinks: settings.supportLinks || [],
             logoUrl: settings.logo || "",
             appStore: {
               ...settings.appStore,
@@ -363,6 +380,7 @@ export default function FooterSettingsPage() {
           enabled: data.googlePlay.enabled,
         },
         companyLinks: data.companyLinks || [],
+        supportLinks: data.supportLinks || [],
         contact: {
           address: data.contact.address,
           serviceCenter: data.contact.serviceCenter ?? '',
@@ -599,9 +617,9 @@ export default function FooterSettingsPage() {
 
           <CardContent className="p-0">
             <div className="bg-[#1e2128] text-gray-300 p-6 md:p-8 rounded-b-lg font-sans">
-              <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-8 mb-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 mb-6">
                 {/* Brand & Store Name Column */}
-                <div className="space-y-3 lg:col-span-2">
+                <div className="space-y-3 lg:col-span-4">
                   <div className="flex items-center gap-2.5">
                     {liveLogo && (
                       <div className="relative w-10 h-10 bg-white rounded-md p-1 shrink-0 flex items-center justify-center overflow-hidden">
@@ -685,7 +703,7 @@ export default function FooterSettingsPage() {
                 </div>
 
                 {/* Company Links Column */}
-                <div className="space-y-2">
+                <div className="space-y-2 lg:col-span-2">
                   <h4 className="font-bold text-xs tracking-wider uppercase text-amber-500">Company</h4>
                   <ul className="space-y-1.5 text-xs text-gray-400">
                     {(watchedValues.companyLinks || []).slice(0, 6).map((link, idx) => (
@@ -699,8 +717,26 @@ export default function FooterSettingsPage() {
                   </ul>
                 </div>
 
+                {/* Support Links Column */}
+                <div className="space-y-2 lg:col-span-2">
+                  <h4 className="font-bold text-xs tracking-wider uppercase text-amber-500">Support</h4>
+                  <ul className="space-y-1.5 text-xs text-gray-400">
+                    {(watchedValues.supportLinks || []).slice(0, 6).map((link, idx) => (
+                      <li key={idx} className="hover:text-white transition-colors truncate">
+                        {link.label || 'Link Label'}
+                      </li>
+                    ))}
+                    {(watchedValues.supportLinks?.length || 0) > 6 && (
+                      <li className="text-[10px] text-gray-500 italic">+{(watchedValues.supportLinks?.length || 0) - 6} more links</li>
+                    )}
+                    {(watchedValues.supportLinks?.length || 0) === 0 && (
+                      <li className="text-[11px] text-gray-500 italic">No support links added</li>
+                    )}
+                  </ul>
+                </div>
+
                 {/* Reach Us Column */}
-                <div className="space-y-2">
+                <div className="space-y-2 lg:col-span-4">
                   <h4 className="font-bold text-xs tracking-wider uppercase text-amber-500">Reach Us</h4>
                   <div className="space-y-2 text-xs text-gray-400">
                     <div>
@@ -1187,6 +1223,130 @@ export default function FooterSettingsPage() {
                   {companyLinkFields.length === 0 && (
                     <div className="p-8 text-center rounded-xl border border-dashed text-muted-foreground text-sm">
                       No navigation links configured. Click "Add Custom Link" or select from the presets above.
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Support Column Links */}
+            <Card>
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <CardTitle className="text-lg flex items-center gap-2">
+                    <Link2 className="h-5 w-5 text-amber-500" />
+                    Support Navigation Links
+                  </CardTitle>
+                  <CardDescription>
+                    Manage the quick links displayed in the &quot;SUPPORT&quot; column of the footer.
+                  </CardDescription>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => appendSupportLink({ label: '', href: '/' })}
+                  className="shrink-0"
+                >
+                  <PlusCircle className="mr-1.5 h-4 w-4 text-amber-600" /> Add Custom Link
+                </Button>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                {/* Quick Presets Toolbar */}
+                <div className="p-3 bg-muted/50 rounded-lg border space-y-2">
+                  <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">
+                    Quick Add Support Pages
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRESET_SUPPORT_LINKS.map(preset => {
+                      const alreadyAdded = (watchedValues.supportLinks || []).some(
+                        l => l.label.toLowerCase() === preset.label.toLowerCase()
+                      );
+                      return (
+                        <Button
+                          key={preset.label}
+                          type="button"
+                          variant={alreadyAdded ? "secondary" : "outline"}
+                          size="sm"
+                          disabled={alreadyAdded}
+                          onClick={() => appendSupportLink(preset)}
+                          className="text-xs h-7 px-2.5"
+                        >
+                          {alreadyAdded ? <Check className="mr-1 h-3 w-3 text-emerald-600" /> : <PlusCircle className="mr-1 h-3 w-3" />}
+                          {preset.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Support Link Items */}
+                <div className="space-y-2.5">
+                  {supportLinkFields.map((field, index) => (
+                    <div
+                      key={field.id}
+                      className="flex items-center gap-3 p-3 rounded-xl border bg-card shadow-2xs hover:border-primary/40 transition-colors"
+                    >
+                      <span className="font-mono text-xs font-semibold text-muted-foreground w-6 text-center shrink-0">
+                        #{index + 1}
+                      </span>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 flex-1">
+                        <Input
+                          {...register(`supportLinks.${index}.label`)}
+                          placeholder="Link Label (e.g. About Us)"
+                          className="h-9 text-sm"
+                        />
+                        <Input
+                          {...register(`supportLinks.${index}.href`)}
+                          placeholder="URL / Path (e.g. /about)"
+                          className="h-9 text-sm font-mono"
+                        />
+                      </div>
+
+                      {/* Reorder and Delete Buttons */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={index === 0}
+                          onClick={() => moveSupportLink(index, index - 1)}
+                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                          title="Move Up"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={index === supportLinkFields.length - 1}
+                          onClick={() => moveSupportLink(index, index + 1)}
+                          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                          title="Move Down"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => removeSupportLink(index)}
+                          className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                          title="Remove Link"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+
+                  {supportLinkFields.length === 0 && (
+                    <div className="p-8 text-center rounded-xl border border-dashed text-muted-foreground text-sm">
+                      No support links configured. Click &quot;Add Custom Link&quot; or select from the presets above.
                     </div>
                   )}
                 </div>

@@ -78,13 +78,13 @@ export function DesktopCartDrawer() {
         </SheetHeader>
 
         {/* Purple Drawer Header */}
-        <div className="bg-[#7E22CE] text-white px-5 py-3.5 flex items-center justify-between shrink-0 shadow-sm">
+        <div className="bg-[#7E22CE] text-white px-5 py-3.5 flex items-center justify-between shrink-0 shadow-sm selection:bg-white selection:text-[#7E22CE]">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-10 w-10 rounded-full bg-[#490080] text-white ring-1 ring-white/25 flex items-center justify-center shrink-0 shadow-sm">
               <ShoppingCart className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-headline text-base font-bold leading-tight tracking-tight">
+              <h2 className="font-headline text-base font-bold leading-tight tracking-tight text-white">
                 Shopping Cart
               </h2>
               <p className="text-xs text-white/85">
@@ -156,9 +156,9 @@ export function DesktopCartDrawer() {
                           type="button"
                           onClick={() => removeFromCart(item.id)}
                           aria-label={`Remove ${item.name}`}
-                          className="p-1 rounded text-destructive/75 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0 cursor-pointer"
+                          className="h-7 w-7 rounded-full border border-destructive/35 flex items-center justify-center text-destructive/80 hover:text-destructive hover:border-destructive/70 hover:bg-destructive/10 transition-colors shrink-0 cursor-pointer"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
 
