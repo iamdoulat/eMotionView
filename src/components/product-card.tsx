@@ -419,14 +419,13 @@ export function ProductCard({ product, cardHeight }: ProductCardProps) {
                 </div>
               )}
 
-              <div className="flex items-center justify-between sm:justify-start gap-3 pt-2">
-                <Label className="text-xs sm:text-sm font-medium text-muted-foreground">Quantity:</Label>
-                <div className="flex items-center gap-1.5 bg-secondary/30 rounded-xl p-1 border border-border/80">
+              <div className="flex items-center justify-start gap-4 pt-2">
+                <Label className="text-sm sm:text-base font-bold text-foreground">Quantity:</Label>
+                <div className="flex items-center gap-1.5 bg-gradient-to-r from-violet-500/10 via-primary/10 to-fuchsia-500/10 rounded-xl p-1 border border-primary/30 shadow-xs">
                   <Button
                     type="button"
-                    variant="ghost"
                     size="icon"
-                    className="h-8 w-8 rounded-lg"
+                    className="h-8 w-8 rounded-lg bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white hover:opacity-95 border-0 shadow-xs"
                     onClick={() => setDialogQuantity(q => Math.max(1, q - 1))}
                     disabled={!canPurchase || dialogQuantity <= 1}
                   >
@@ -435,16 +434,15 @@ export function ProductCard({ product, cardHeight }: ProductCardProps) {
                   <Input
                     type="number"
                     aria-label="Quick view quantity"
-                    className="w-12 h-8 text-center border-0 bg-transparent font-bold text-sm p-0 focus-visible:ring-0"
+                    className="w-12 h-8 text-center border-0 bg-transparent font-bold text-base text-foreground p-0 focus-visible:ring-0"
                     value={dialogQuantity}
                     onChange={(e) => setDialogQuantity(parseInt(e.target.value, 10) || 1)}
                     readOnly
                   />
                   <Button
                     type="button"
-                    variant="ghost"
                     size="icon"
-                    className="h-8 w-8 rounded-lg"
+                    className="h-8 w-8 rounded-lg bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white hover:opacity-95 border-0 shadow-xs"
                     onClick={() => setDialogQuantity(q => Math.min(product.stock || 99, q + 1))}
                     disabled={!canPurchase || (isStockManaged && dialogQuantity >= product.stock)}
                   >
