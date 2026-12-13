@@ -14,8 +14,10 @@ import {
   sendWhatsAppMessage,
 } from '@/lib/notifications';
 import {
+  EMAIL_ITEMS_PLACEHOLDER,
   getRootSiteUrl,
   renderTemplate,
+  resolveEmailImageUrl,
   wrapEmailInBrandedTemplate,
 } from '@/lib/notification-templates';
 import {
@@ -251,7 +253,7 @@ async function enqueueMatchingWorkflows(params: {
   userName?: string;
   userEmail?: string;
   userPhone?: string;
-  itemsSummary: { name: string; quantity: number; price: number }[];
+  itemsSummary: { name: string; quantity: number; price: number; image?: string }[];
   subtotal: number;
   cartSignature?: string;
   bypassDailyLimit?: boolean;
@@ -396,7 +398,7 @@ async function enqueueMatchingWorkflows(params: {
 
 export async function enqueueAutomationForCart(
   user: AuthenticatedUser,
-  items: Array<{ name: string; quantity: number; price: number }>
+  items: Array<{ name: string; quantity: number; price: number; image?: string }>
 ): Promise<void> {
   if (!items || items.length === 0) {
     await cancelPendingCartAutomationJobs(user.uid, 'Customer cleared cart');
@@ -415,6 +417,7 @@ export async function enqueueAutomationForCart(
       name: String(it.name || 'Product'),
       quantity: Math.max(1, Number(it.quantity || 1)),
       price: Math.max(0, Number(it.price || 0)),
+      image: it.image ? String(it.image) : undefined,
     })),
     subtotal,
   });
@@ -429,7 +432,7 @@ export async function enqueueAutomationForWishlist(
 
   const productDocs = await db
     .collection('products')
-    .find({}, { projection: { _id: 1, id: 1, name: 1, price: 1 } })
+    .find({}, { projection: { _id: 1, id: 1, name: 1, price: 1, image: 1, images: 1 } })
     .toArray();
 
   const pMap = new Map<string, any>();
@@ -446,6 +449,7 @@ export async function enqueueAutomationForWishlist(
       name: String(p.name || 'Saved Product'),
       quantity: 1,
       price: Math.max(0, Number(p.price || 0)),
+      image: String(p.image || (Array.isArray(p.images) ? p.images[0] : '') || '') || undefined,
     }));
 
   if (itemsSummary.length === 0) return;
@@ -506,7 +510,7 @@ export async function dispatchSingleWorkflowNode(params: {
   userName: string;
   userEmail: string;
   userPhone: string;
-  itemsSummary: { name: string; quantity: number; price: number }[];
+  itemsSummary: { name: string; quantity: number; price: number; image?: string }[];
   subtotal: number;
   numberVerification?: {
     defaultCountryCode?: string;
@@ -621,6 +625,7 @@ export async function dispatchSingleWorkflowNode(params: {
     storeName: generalStore.storeName || notifSettings.smtp?.fromName || 'Online Store',
     storePhone: generalStore.phone || '09677460460',
     storeEmail: generalStore.email || 'orders@motionview.com.bd',
+    storeLogo: resolveEmailImageUrl(generalStore.logo, rootUrl),
     year: String(new Date().getFullYear()),
   };
 
@@ -633,8 +638,50 @@ export async function dispatchSingleWorkflowNode(params: {
     if (!userEmail) {
       dispatchRes = { success: false, message: 'Customer email missing' };
     } else {
+      // Backfill missing product images from MongoDB so older queued jobs also show images
+      let emailItems = itemsSummary.map((item) => ({
+        name: item.name,
+        quantity: item.quantity,
+        price: item.price,
+        image: item.image ? resolveEmailImageUrl(item.image, rootUrl) : '',
+      }));
+
+      const missingNames = emailItems
+        .filter((it) => !it.image && it.name)
+        .map((it) => it.name);
+      if (missingNames.length > 0) {
+        try {
+          const db = await getMongoDb();
+          const matchedProducts = await db
+            .collection('products')
+            .find(
+              { name: { $in: missingNames } },
+              { projection: { name: 1, image: 1, images: 1 } }
+            )
+            .toArray();
+          const imgByName = new Map<string, string>();
+          for (const p of matchedProducts as any[]) {
+            const img = String(
+              p.image || (Array.isArray(p.images) ? p.images[0] : '') || ''
+            ).trim();
+            if (p.name && img) {
+              imgByName.set(String(p.name), resolveEmailImageUrl(img, rootUrl));
+            }
+          }
+          emailItems = emailItems.map((it) =>
+            it.image ? it : { ...it, image: imgByName.get(it.name) || '' }
+          );
+        } catch (err) {
+          console.error('Failed to backfill email product images:', err);
+        }
+      }
+
       const renderedSubject = renderTemplate(rawSubject, vars);
-      let renderedBody = renderTemplate(rawBody, vars);
+      const emailVars =
+        emailItems.length > 0
+          ? { ...vars, itemsList: EMAIL_ITEMS_PLACEHOLDER }
+          : vars;
+      let renderedBody = renderTemplate(rawBody, emailVars);
       if (
         node.ctaLabel &&
         node.ctaUrl &&
@@ -643,7 +690,7 @@ export async function dispatchSingleWorkflowNode(params: {
         const resolvedCtaUrl = renderTemplate(node.ctaUrl, vars);
         renderedBody += `\n\n[button:${renderTemplate(node.ctaLabel, vars)}|${resolvedCtaUrl}]`;
       }
-      const html = wrapEmailInBrandedTemplate(renderedSubject, renderedBody, vars);
+      const html = wrapEmailInBrandedTemplate(renderedSubject, renderedBody, vars, emailItems);
       dispatchRes = await sendSMTPEmail(
         notifSettings.smtp,
         userEmail,
@@ -1007,6 +1054,7 @@ export async function runDailyAutomationSweep(): Promise<{
           name: String(it.name || 'Product'),
           quantity: Math.max(1, Number(it.quantity || 1)),
           price: Math.max(0, Number(it.price || 0)),
+          image: it.image ? String(it.image) : undefined,
         })),
         subtotal,
       });
@@ -1018,7 +1066,7 @@ export async function runDailyAutomationSweep(): Promise<{
   if (hasWishlistWf) {
     const productDocs = await db
       .collection('products')
-      .find({}, { projection: { _id: 1, id: 1, name: 1, price: 1 } })
+      .find({}, { projection: { _id: 1, id: 1, name: 1, price: 1, image: 1, images: 1 } })
       .toArray();
     const pMap = new Map<string, any>();
     for (const p of productDocs) {
@@ -1041,6 +1089,7 @@ export async function runDailyAutomationSweep(): Promise<{
           name: String(p.name || 'Saved Product'),
           quantity: 1,
           price: Math.max(0, Number(p.price || 0)),
+          image: String(p.image || (Array.isArray(p.images) ? p.images[0] : '') || '') || undefined,
         }));
       if (itemsSummary.length === 0) continue;
 
@@ -1088,7 +1137,7 @@ export async function runAutomationForSingleUser(params: {
   await ensureStarterWorkflows();
   const db = await getMongoDb();
 
-  let itemsSummary: { name: string; quantity: number; price: number }[] = [];
+  let itemsSummary: { name: string; quantity: number; price: number; image?: string }[] = [];
   let subtotal = 0;
 
   if (trigger === 'abandoned_cart') {
@@ -1098,6 +1147,7 @@ export async function runAutomationForSingleUser(params: {
       name: String(it.name || 'Product'),
       quantity: Math.max(1, Number(it.quantity || 1)),
       price: Math.max(0, Number(it.price || 0)),
+      image: it.image ? String(it.image) : undefined,
     }));
     subtotal = Math.round(
       itemsSummary.reduce((s, it) => s + it.price * it.quantity, 0) * 100
@@ -1109,7 +1159,7 @@ export async function runAutomationForSingleUser(params: {
     const pids = Array.isArray(wlDoc?.productIds) ? wlDoc.productIds : [];
     const productDocs = await db
       .collection('products')
-      .find({}, { projection: { _id: 1, id: 1, name: 1, price: 1 } })
+      .find({}, { projection: { _id: 1, id: 1, name: 1, price: 1, image: 1, images: 1 } })
       .toArray();
     const pMap = new Map<string, any>();
     for (const p of productDocs) {
@@ -1124,6 +1174,7 @@ export async function runAutomationForSingleUser(params: {
         name: String(p.name || 'Saved Product'),
         quantity: 1,
         price: Math.max(0, Number(p.price || 0)),
+        image: String(p.image || (Array.isArray(p.images) ? p.images[0] : '') || '') || undefined,
       }));
     subtotal = Math.round(itemsSummary.reduce((s, it) => s + it.price, 0) * 100) / 100;
   }

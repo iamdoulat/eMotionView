@@ -57,6 +57,8 @@ import {
 } from '@/lib/notification-settings';
 import { 
   AVAILABLE_TEMPLATE_TAGS, 
+  EMAIL_ITEMS_PLACEHOLDER,
+  getSampleEmailItems,
   getSampleTemplateVariables, 
   parseEmailButtonsAndText,
   renderTemplate 
@@ -179,6 +181,7 @@ export default function AdminNotificationSettingsPage() {
     canonicalUrl: '',
   });
   const sampleVars = useMemo(() => getSampleTemplateVariables(generalSettings), [generalSettings]);
+  const sampleEmailItems = useMemo(() => getSampleEmailItems(), []);
 
   // Test message states
   const [testEmail, setTestEmail] = useState('');
@@ -1065,7 +1068,10 @@ export default function AdminNotificationSettingsPage() {
 
                           <div className="space-y-2.5 text-slate-700 dark:text-slate-300 leading-relaxed">
                             {parseEmailButtonsAndText(
-                              renderTemplate(activeEventTemplates.email.body, sampleVars)
+                              renderTemplate(activeEventTemplates.email.body, {
+                                ...sampleVars,
+                                itemsList: EMAIL_ITEMS_PLACEHOLDER,
+                              })
                             ).lines.map((entry, idx) =>
                               entry.type === 'button' ? (
                                 <div key={idx} className="text-center py-1">
@@ -1073,6 +1079,23 @@ export default function AdminNotificationSettingsPage() {
                                     {entry.button.label}
                                     <ExternalLink className="h-3 w-3" />
                                   </span>
+                                </div>
+                              ) : entry.type === 'items_list' ? (
+                                <div key={idx} className="py-2 space-y-3 text-center">
+                                  {sampleEmailItems.map((item, itemIdx) => (
+                                    <div key={itemIdx} className="flex flex-col items-center gap-1.5">
+                                      {item.image && (
+                                        <img
+                                          src={item.image}
+                                          alt={item.name}
+                                          className="h-20 w-20 rounded-lg border border-slate-200 dark:border-slate-700 bg-white object-contain p-1 shadow-xs"
+                                        />
+                                      )}
+                                      <p className="text-xs text-slate-900 dark:text-white">
+                                        {itemIdx + 1}. <strong className="font-bold">{item.name}</strong> x {item.quantity}
+                                      </p>
+                                    </div>
+                                  ))}
                                 </div>
                               ) : selectedTemplateEvent === 'abandonedCart' || selectedTemplateEvent === 'wishlistReminder' ? (
                             <div className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 space-y-1.5">
@@ -1205,8 +1228,16 @@ export default function AdminNotificationSettingsPage() {
                             </div>
                           )}
 
-                          <div className="text-center text-[10px] text-muted-foreground border-t pt-2">
-                            {sampleVars.storeName} • Helpline: {sampleVars.storePhone}
+                          <div className="text-center text-[10px] text-muted-foreground border-t pt-3 space-y-1">
+                            {sampleVars.storeLogo && (
+                              <img
+                                src={sampleVars.storeLogo}
+                                alt={sampleVars.storeName}
+                                className="mx-auto mb-1.5 max-h-8 max-w-[140px] object-contain"
+                              />
+                            )}
+                            <div>{sampleVars.storeName} - Helpline: {sampleVars.storePhone}</div>
+                            <div>Support: {sampleVars.storeEmail}</div>
                           </div>
                         </div>
                       </div>

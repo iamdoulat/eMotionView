@@ -29,6 +29,8 @@ import {
   normalizeAndVerifyMobileNumber,
 } from "@/lib/automation-workflows";
 import {
+  EMAIL_ITEMS_PLACEHOLDER,
+  getSampleEmailItems,
   getSampleTemplateVariables,
   parseEmailButtonsAndText,
   renderTemplate,
@@ -194,6 +196,7 @@ export function NotificationAiFlowBuilder({
     () => getSampleTemplateVariables(generalSettings),
     [generalSettings]
   );
+  const sampleEmailItems = useMemo(() => getSampleEmailItems(), []);
 
   const loadWorkflows = useCallback(async () => {
     setIsLoading(true);
@@ -1619,14 +1622,38 @@ export function NotificationAiFlowBuilder({
                     )}
                     <div className="text-[11px] text-foreground/90 space-y-1.5">
                       {parseEmailButtonsAndText(
-                        renderTemplate(selectedNode.messageBody || "", sampleVars)
+                        renderTemplate(
+                          selectedNode.messageBody || "",
+                          selectedNode.type === "email"
+                            ? { ...sampleVars, itemsList: EMAIL_ITEMS_PLACEHOLDER }
+                            : sampleVars
+                        )
                       ).lines.map((entry, idx) =>
                         entry.type === "button" ? (
-                          <div key={idx} className="pt-1">
+                          <div key={idx} className="pt-1 text-center">
                             <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-primary-foreground">
                               {entry.button.label}
                               <ExternalLink className="h-3 w-3" />
                             </span>
+                          </div>
+                        ) : entry.type === "items_list" ? (
+                          <div key={idx} className="py-2 space-y-3 text-center">
+                            {sampleEmailItems.map((item, itemIdx) => (
+                              <div key={itemIdx} className="flex flex-col items-center gap-1.5">
+                                {item.image && (
+                                  <img
+                                    src={item.image}
+                                    alt={item.name}
+                                    className="h-20 w-20 rounded-lg border border-border bg-white object-contain p-1 shadow-xs"
+                                  />
+                                )}
+                                <p className="text-[11px] text-foreground">
+                                  {itemIdx + 1}.{" "}
+                                  <strong className="font-bold">{item.name}</strong> x{" "}
+                                  {item.quantity}
+                                </p>
+                              </div>
+                            ))}
                           </div>
                         ) : (
                           <p key={idx} className="whitespace-pre-line">

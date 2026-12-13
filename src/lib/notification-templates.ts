@@ -209,9 +209,50 @@ export const defaultNotificationTemplates: NotificationTemplates = {
   },
 };
 
+export interface EmailProductItem {
+  name: string;
+  quantity: number;
+  price?: number;
+  image?: string;
+}
+
+export const EMAIL_ITEMS_PLACEHOLDER = '[[__EMAIL_ITEMS_LIST__]]';
+
 export interface EmailButtonToken {
   label: string;
   url: string;
+}
+
+export function resolveEmailImageUrl(rawUrl: string | undefined, rootUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || /^data:image\//i.test(trimmed)) {
+    return trimmed;
+  }
+  const cleanRoot = String(rootUrl || '').replace(/\/+$/, '');
+  if (trimmed.startsWith('/')) {
+    return cleanRoot ? `${cleanRoot}${trimmed}` : trimmed;
+  }
+  return cleanRoot ? `${cleanRoot}/${trimmed.replace(/^\/+/, '')}` : trimmed;
+}
+
+export function renderEmailProductItemsHtml(
+  items: EmailProductItem[],
+  rootUrl: string
+): string {
+  if (!items || items.length === 0) return '';
+
+  const rows = items.map((item, idx) => {
+    const safeName = escapeHtml(item.name || 'Product');
+    const qty = Math.max(1, Number(item.quantity || 1));
+    const imageUrl = resolveEmailImageUrl(item.image, rootUrl);
+    const imgBlock = imageUrl
+      ? `<div style="margin: 0 auto 8px; text-align: center;"><img src="${escapeHtml(imageUrl)}" alt="${safeName}" width="120" height="120" style="display: inline-block; width: 120px; height: 120px; object-fit: contain; border-radius: 10px; border: 1px solid #e2e8f0; background-color: #ffffff; padding: 6px;" /></div>`
+      : '';
+    return `<div style="margin: 0 auto 18px; text-align: center;">${imgBlock}<p style="margin: 0; font-size: 14px; line-height: 1.5; color: #0f172a; text-align: center;">${idx + 1}. <strong style="font-weight: 700;">${safeName}</strong> x ${qty}</p></div>`;
+  });
+
+  return `<div style="margin: 18px 0; text-align: center;">${rows.join('')}</div>`;
 }
 
 export function sanitizeEmailButtonUrl(rawUrl: string): string {
@@ -223,18 +264,39 @@ export function sanitizeEmailButtonUrl(rawUrl: string): string {
 }
 
 export function parseEmailButtonsAndText(content: string): {
-  lines: Array<{ type: 'text'; text: string } | { type: 'button'; button: EmailButtonToken }>;
+  lines: Array<
+    | { type: 'text'; text: string }
+    | { type: 'button'; button: EmailButtonToken }
+    | { type: 'items_list' }
+  >;
 } {
   const rows = String(content || '').split(/\r?\n/);
-  const lines: Array<{ type: 'text'; text: string } | { type: 'button'; button: EmailButtonToken }> = [];
+  const lines: Array<
+    | { type: 'text'; text: string }
+    | { type: 'button'; button: EmailButtonToken }
+    | { type: 'items_list' }
+  > = [];
   const btnRe = /^\[button:([^|\]]+)\|([^\]]+)\]$/i;
 
   for (const row of rows) {
-    const m = row.trim().match(btnRe);
+    const trimmed = row.trim();
+    const m = trimmed.match(btnRe);
     if (m) {
       lines.push({
         type: 'button',
         button: { label: m[1].trim(), url: sanitizeEmailButtonUrl(m[2].trim()) },
+      });
+    } else if (trimmed === EMAIL_ITEMS_PLACEHOLDER || trimmed === '{itemsList}') {
+      lines.push({ type: 'items_list' });
+    } else if (row.includes(EMAIL_ITEMS_PLACEHOLDER)) {
+      const parts = row.split(EMAIL_ITEMS_PLACEHOLDER);
+      parts.forEach((part, idx) => {
+        if (part.trim()) {
+          lines.push({ type: 'text', text: part });
+        }
+        if (idx < parts.length - 1) {
+          lines.push({ type: 'items_list' });
+        }
       });
     } else {
       lines.push({ type: 'text', text: row });
@@ -286,6 +348,35 @@ export function getRootSiteUrl(storeSettings?: any): string {
   return 'https://emotionview.com.bd';
 }
 
+const SAMPLE_PREVIEW_SVG_WATCH =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" rx="14" fill="#f1f5f9"/><rect x="44" y="16" width="32" height="18" rx="4" fill="#64748b"/><rect x="44" y="86" width="32" height="18" rx="4" fill="#64748b"/><rect x="30" y="30" width="60" height="60" rx="14" fill="#0f172a"/><rect x="36" y="36" width="48" height="48" rx="10" fill="#7c3aed" opacity="0.9"/><text x="60" y="65" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#ffffff">10:09</text></svg>`
+  );
+
+const SAMPLE_PREVIEW_SVG_AUDIO =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" rx="14" fill="#f1f5f9"/><circle cx="42" cy="46" r="14" fill="#1e293b"/><circle cx="78" cy="46" r="14" fill="#1e293b"/><rect x="38" y="56" width="8" height="32" rx="4" fill="#64748b"/><rect x="74" y="56" width="8" height="32" rx="4" fill="#64748b"/><circle cx="42" cy="46" r="5" fill="#7c3aed"/><circle cx="78" cy="46" r="5" fill="#7c3aed"/></svg>`
+  );
+
+export function getSampleEmailItems(): EmailProductItem[] {
+  return [
+    {
+      name: 'Kospet Tank T2 Smartwatch',
+      quantity: 1,
+      price: 3450,
+      image: SAMPLE_PREVIEW_SVG_WATCH,
+    },
+    {
+      name: 'Oraimo Halo Airy Type-C',
+      quantity: 1,
+      price: 1400,
+      image: SAMPLE_PREVIEW_SVG_AUDIO,
+    },
+  ];
+}
+
 export function getSampleTemplateVariables(storeSettings?: any): Record<string, string> {
   const storeName = storeSettings?.storeName || storeSettings?.companyName || 'Online Store';
   const storePhone = storeSettings?.phone || '09677460460';
@@ -327,6 +418,7 @@ export function getSampleTemplateVariables(storeSettings?: any): Record<string, 
     storeName,
     storePhone,
     storeEmail,
+    storeLogo: resolveEmailImageUrl(storeSettings?.logo || storeSettings?.logoUrl, rootUrl),
     year: String(new Date().getFullYear()),
   };
 }
@@ -375,6 +467,7 @@ export function buildNotificationVariables(order: Order, storeSettings?: any): R
     storeName,
     storePhone,
     storeEmail,
+    storeLogo: resolveEmailImageUrl(storeSettings?.logo || storeSettings?.logoUrl, rootUrl),
     year: String(new Date().getFullYear()),
   };
 }
@@ -382,14 +475,19 @@ export function buildNotificationVariables(order: Order, storeSettings?: any): R
 export function wrapEmailInBrandedTemplate(
   subject: string,
   bodyContent: string,
-  vars: Record<string, string>
+  vars: Record<string, string>,
+  items?: EmailProductItem[]
 ): string {
   // If the body already looks like a full HTML document, return as is
   if (/<!DOCTYPE\s+html/i.test(bodyContent) || /<html[\s>]/i.test(bodyContent)) {
     return bodyContent;
   }
 
-  // Convert plain text newlines & [button:Label|URL] markers to safe HTML
+  const rootUrl = getRootSiteUrl();
+  const hasStructuredItems = Array.isArray(items) && items.length > 0;
+  const itemsHtml = hasStructuredItems ? renderEmailProductItemsHtml(items!, rootUrl) : '';
+
+  // Convert plain text newlines, [button:Label|URL] markers, and product list placeholders to safe HTML
   let formattedBody = bodyContent;
   if (!/<[a-z][\s\S]*>/i.test(bodyContent)) {
     const parsed = parseEmailButtonsAndText(bodyContent);
@@ -401,6 +499,14 @@ export function wrapEmailInBrandedTemplate(
         htmlChunks.push(
           `<div style="margin: 14px 0; text-align: center;"><a href="${href}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 700; padding: 12px 26px; border-radius: 10px;">${label}</a></div>`
         );
+      } else if (entry.type === 'items_list') {
+        if (itemsHtml) {
+          htmlChunks.push(itemsHtml);
+        } else if (vars.itemsList) {
+          htmlChunks.push(
+            `<p style="margin: 0 0 10px; line-height: 1.6; white-space: pre-line;">${escapeHtml(vars.itemsList)}</p>`
+          );
+        }
       } else if (entry.text.trim() === '') {
         htmlChunks.push('<div style="height: 8px;"></div>');
       } else {
@@ -408,11 +514,14 @@ export function wrapEmailInBrandedTemplate(
       }
     }
     formattedBody = htmlChunks.join('');
+  } else if (itemsHtml && formattedBody.includes(EMAIL_ITEMS_PLACEHOLDER)) {
+    formattedBody = formattedBody.split(EMAIL_ITEMS_PLACEHOLDER).join(itemsHtml);
   }
 
   const storeName = escapeHtml(vars.storeName || 'Online Store');
   const storePhone = escapeHtml(vars.storePhone || '09677460460');
   const storeEmail = escapeHtml(vars.storeEmail || 'orders@motionview.com.bd');
+  const storeLogo = resolveEmailImageUrl(vars.storeLogo || '/logo.png', rootUrl);
   const trackUrl = escapeHtml(vars.trackUrl || '#');
   const orderNumber = escapeHtml(vars.orderNumber || '');
   const totalAmount = escapeHtml(vars.totalAmount || '');
@@ -493,8 +602,10 @@ export function wrapEmailInBrandedTemplate(
         </div>
 
         <!-- Footer -->
-        <div style="background: #f8fafc; padding: 16px 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8;">
-          ${storeName} • Helpline: ${storePhone} • Support: ${storeEmail}
+        <div style="background: #f8fafc; padding: 20px 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8; line-height: 1.6;">
+          ${storeLogo ? `<div style="margin: 0 auto 10px; text-align: center;"><img src="${escapeHtml(storeLogo)}" alt="${storeName}" style="display: inline-block; max-height: 36px; max-width: 160px; width: auto; height: auto; object-fit: contain;" /></div>` : ''}
+          <div>${storeName} - Helpline: ${storePhone}</div>
+          <div>Support: ${storeEmail}</div>
         </div>
       </div>
     </body>

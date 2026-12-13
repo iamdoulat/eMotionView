@@ -70,8 +70,8 @@ export async function getNotificationSettings(): Promise<NotificationSettings> {
 }
 
 // Helper to fetch store branding info from general settings
-export async function getGeneralStoreSettings(): Promise<{ storeName: string; phone: string; email: string; canonicalUrl: string }> {
-  const fallback = { storeName: 'Online Store', phone: '09677460460', email: 'motionview22@gmail.com.bd', canonicalUrl: '' };
+export async function getGeneralStoreSettings(): Promise<{ storeName: string; phone: string; email: string; canonicalUrl: string; logo: string }> {
+  const fallback = { storeName: 'Online Store', phone: '09677460460', email: 'motionview22@gmail.com.bd', canonicalUrl: '', logo: '' };
   try {
     const db = await getMongoDb();
     const doc = await db.collection('settings').findOne({ _id: 'general' as any });
@@ -81,6 +81,7 @@ export async function getGeneralStoreSettings(): Promise<{ storeName: string; ph
         phone: doc.phone || fallback.phone,
         email: doc.email || fallback.email,
         canonicalUrl: doc.canonicalUrl || fallback.canonicalUrl,
+        logo: doc.logo || doc.logoUrl || fallback.logo,
       };
     }
   } catch (err) {
@@ -391,6 +392,7 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
     phone: generalStoreSettings.phone,
     email: generalStoreSettings.email,
     canonicalUrl: generalStoreSettings.canonicalUrl,
+    logo: generalStoreSettings.logo,
   });
   const templateGroup = settings.templates?.[templateKey] || defaultNotificationTemplates[templateKey];
 
@@ -500,6 +502,7 @@ export async function dispatchLowStockAlert(payload: LowStockNotificationPayload
     storeName: generalStoreSettings.storeName || settings.smtp?.fromName || 'Online Store',
     storePhone: generalStoreSettings.phone || '09677460460',
     storeEmail: generalStoreSettings.email || 'orders@motionview.com.bd',
+    storeLogo: generalStoreSettings.logo || '',
     year: String(new Date().getFullYear()),
   };
 
