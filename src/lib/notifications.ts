@@ -160,6 +160,7 @@ export async function sendWhatsAppMessage(
         return { success: false, message: 'Missing BipSMS API key' };
       }
       const endpoint = whatsapp.apiUrl || 'https://my.bipsms.com/api/v1/messages/whatsapp';
+      const cleanWaAccountId = String(whatsapp.phoneNumberId || '').trim().replace(/^#/, '');
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -171,13 +172,22 @@ export async function sendWhatsAppMessage(
           to: formattedPhone,
           body: messageText,
           type: 'text',
-          ...(whatsapp.phoneNumberId ? { wa_account_id: whatsapp.phoneNumberId } : {}),
+          ...(cleanWaAccountId ? { wa_account_id: /^\d+$/.test(cleanWaAccountId) ? Number(cleanWaAccountId) : cleanWaAccountId } : {}),
         }),
       });
 
       const resData = await res.json().catch(() => null);
       if (!res.ok) {
-        return { success: false, message: resData?.message || resData?.error || `BipSMS Error (${res.status})` };
+        const validationErrors =
+          resData?.errors && typeof resData.errors === 'object'
+            ? Object.values(resData.errors).flat().filter(Boolean).join(' ')
+            : '';
+        const errMsg =
+          validationErrors ||
+          (typeof resData?.message === 'string' ? resData.message : '') ||
+          (typeof resData?.error === 'string' ? resData.error : '') ||
+          `BipSMS Error (${res.status})`;
+        return { success: false, message: errMsg };
       }
       return { success: true };
 
@@ -259,6 +269,7 @@ export async function sendSMSNotification(
         return { success: false, message: 'Missing BipSMS API key' };
       }
       const endpoint = sms.apiUrl || 'https://my.bipsms.com/api/v1/messages/sms';
+      const cleanSenderId = String(sms.senderId || '').trim().replace(/^#/, '');
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -270,13 +281,24 @@ export async function sendSMSNotification(
           channel: 'sms',
           to: formattedPhone,
           body: messageText,
-          ...(sms.senderId ? { sender_id: sms.senderId } : {}),
+          ...(cleanSenderId
+            ? { sender_id: /^\d+$/.test(cleanSenderId) ? Number(cleanSenderId) : cleanSenderId }
+            : {}),
         }),
       });
 
       const resData = await res.json().catch(() => null);
       if (!res.ok) {
-        return { success: false, message: resData?.message || resData?.error || `BipSMS SMS Error (${res.status})` };
+        const validationErrors =
+          resData?.errors && typeof resData.errors === 'object'
+            ? Object.values(resData.errors).flat().filter(Boolean).join(' ')
+            : '';
+        const errMsg =
+          validationErrors ||
+          (typeof resData?.message === 'string' ? resData.message : '') ||
+          (typeof resData?.error === 'string' ? resData.error : '') ||
+          `BipSMS SMS Error (${res.status})`;
+        return { success: false, message: errMsg };
       }
       return { success: true };
 

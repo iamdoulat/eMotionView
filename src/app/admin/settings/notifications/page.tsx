@@ -415,6 +415,21 @@ export default function AdminNotificationSettingsPage() {
     });
   };
 
+  const formatApiErrorMessage = (raw: unknown, fallback: string): string => {
+    if (!raw) return fallback;
+    if (typeof raw === 'string') return raw;
+    if (typeof raw === 'object') {
+      const obj = raw as Record<string, unknown>;
+      if (typeof obj.message === 'string' && obj.message.trim()) return obj.message;
+      try {
+        return JSON.stringify(obj);
+      } catch {
+        return fallback;
+      }
+    }
+    return String(raw);
+  };
+
   // Test triggers
   const handleTestSMTP = async () => {
     if (!testEmail) {
@@ -432,7 +447,7 @@ export default function AdminNotificationSettingsPage() {
       if (data.success) {
         toast({ title: 'Email Sent!', description: `Test email successfully dispatched to ${testEmail}.` });
       } else {
-        toast({ title: 'SMTP Test Failed', description: data.message || 'Check your SMTP credentials.', variant: 'destructive' });
+        toast({ title: 'SMTP Test Failed', description: formatApiErrorMessage(data.message ?? data.error, 'Check your SMTP credentials.'), variant: 'destructive' });
       }
     } catch (err) {
       toast({ title: 'Error', description: 'Could not execute SMTP test.', variant: 'destructive' });
@@ -457,7 +472,7 @@ export default function AdminNotificationSettingsPage() {
       if (data.success) {
         toast({ title: 'WhatsApp Message Sent!', description: `Test message dispatched to ${testWhatsApp}.` });
       } else {
-        toast({ title: 'WhatsApp Test Failed', description: data.message || 'Check your API Token / Phone Number ID.', variant: 'destructive' });
+        toast({ title: 'WhatsApp Test Failed', description: formatApiErrorMessage(data.message ?? data.error, 'Check your API Token / Phone Number ID.'), variant: 'destructive' });
       }
     } catch (err) {
       toast({ title: 'Error', description: 'Could not execute WhatsApp test.', variant: 'destructive' });
@@ -482,7 +497,7 @@ export default function AdminNotificationSettingsPage() {
       if (data.success) {
         toast({ title: 'SMS Sent!', description: `Test SMS dispatched to ${testSMS}.` });
       } else {
-        toast({ title: 'SMS Test Failed', description: data.message || 'Check your SMS API credentials.', variant: 'destructive' });
+        toast({ title: 'SMS Test Failed', description: formatApiErrorMessage(data.message ?? data.error, 'Check your SMS API credentials.'), variant: 'destructive' });
       }
     } catch (err) {
       toast({ title: 'Error', description: 'Could not execute SMS test.', variant: 'destructive' });

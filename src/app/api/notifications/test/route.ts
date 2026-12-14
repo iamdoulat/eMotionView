@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sendSMTPEmail, sendWhatsAppMessage, sendSMSNotification, getNotificationSettings } from '@/lib/notifications';
+import { sendSMTPEmail, sendWhatsAppMessage, sendSMSNotification, getNotificationSettings, getGeneralStoreSettings } from '@/lib/notifications';
 import { requireAdmin } from '@/lib/server-auth';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { isMaskedSecret } from '@/lib/crypto';
@@ -18,7 +18,11 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { channel, recipient, customSettings } = body;
 
-    const settings = await getNotificationSettings();
+    const [settings, generalStore] = await Promise.all([
+      getNotificationSettings(),
+      getGeneralStoreSettings(),
+    ]);
+    const storeName = generalStore.storeName || 'Online Store';
 
     if (channel === 'smtp') {
       const incomingSmtp = customSettings?.smtp || {};
@@ -33,11 +37,11 @@ export async function POST(req: NextRequest) {
       const res = await sendSMTPEmail(
         smtpConfig,
         recipient,
-        'eMotionView SMTP Test Email',
+        `${storeName} SMTP Test Email`,
         `
         <div style="font-family: sans-serif; padding: 20px; border: 1px solid #7c3aed; border-radius: 10px;">
           <h2 style="color: #7c3aed;">SMTP Connection Successful!</h2>
-          <p>This is a test notification from your <strong>eMotionView</strong> store SMTP configuration.</p>
+          <p>This is a test notification from your <strong>${storeName}</strong> store SMTP configuration.</p>
           <p>Timestamp: ${new Date().toLocaleString()}</p>
         </div>
         `
@@ -63,7 +67,7 @@ export async function POST(req: NextRequest) {
       const res = await sendWhatsAppMessage(
         whatsappConfig,
         recipient,
-        `✅ *eMotionView WhatsApp Test*\nYour WhatsApp notification service is successfully connected!\nTimestamp: ${new Date().toLocaleString()}`
+        `✅ *${storeName} WhatsApp Test*\nYour WhatsApp notification service is successfully connected!\nTimestamp: ${new Date().toLocaleString()}`
       );
       return NextResponse.json(res);
 
@@ -83,7 +87,7 @@ export async function POST(req: NextRequest) {
       const res = await sendSMSNotification(
         smsConfig,
         recipient,
-        `eMotionView: SMS Gateway test successful! ${new Date().toLocaleTimeString()}`
+        `${storeName}: SMS Gateway test successful! ${new Date().toLocaleTimeString()}`
       );
       return NextResponse.json(res);
     }
