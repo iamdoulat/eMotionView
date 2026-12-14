@@ -11,7 +11,9 @@ import {
 } from '@/lib/notification-settings';
 import {
   buildNotificationVariables,
+  EMAIL_ITEMS_PLACEHOLDER,
   renderTemplate,
+  resolveEmailImageUrl,
   wrapEmailInBrandedTemplate,
   getRootSiteUrl,
 } from '@/lib/notification-templates';
@@ -112,10 +114,16 @@ export async function sendSMTPEmail(
       } : undefined,
     });
 
+    let effectiveReplyTo = smtp.replyTo;
+    if (!effectiveReplyTo || effectiveReplyTo === 'info@motionview.com.bd') {
+      const storeSettings = await getGeneralStoreSettings();
+      effectiveReplyTo = storeSettings.email || smtp.fromEmail;
+    }
+
     await transporter.sendMail({
       from: `"${smtp.fromName || 'Online Store'}" <${smtp.fromEmail || smtp.user}>`,
       to,
-      replyTo: smtp.replyTo || smtp.fromEmail,
+      replyTo: effectiveReplyTo,
       subject,
       html: htmlContent,
     });
@@ -396,8 +404,23 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   });
   const templateGroup = settings.templates?.[templateKey] || defaultNotificationTemplates[templateKey];
 
+  const rootUrl = getRootSiteUrl(generalStoreSettings);
+  const emailItems = (order.items || []).map((item: any) => ({
+    name: String(item.name || 'Product'),
+    quantity: Math.max(1, Number(item.quantity || 1)),
+    price: Number(item.price || 0),
+    image: item.image ? resolveEmailImageUrl(String(item.image), rootUrl) : '',
+  }));
+  const emailVars =
+    emailItems.length > 0 ? { ...vars, itemsList: EMAIL_ITEMS_PLACEHOLDER } : vars;
+
   const emailSubject = renderTemplate(templateGroup.email.subject, vars);
-  const emailHtml = wrapEmailInBrandedTemplate(emailSubject, renderTemplate(templateGroup.email.body, vars), vars);
+  const emailHtml = wrapEmailInBrandedTemplate(
+    emailSubject,
+    renderTemplate(templateGroup.email.body, emailVars),
+    vars,
+    emailItems
+  );
   const whatsappBody = renderTemplate(templateGroup.whatsapp.body, vars);
   const smsBody = renderTemplate(templateGroup.sms.body, vars);
 
@@ -405,8 +428,8 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
     <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; margin-bottom: 16px;">
       <strong style="color: #991b1b;">Store Admin Alert - Event: ${event.replace('_', ' ').toUpperCase()}</strong>
     </div>
-    ${renderTemplate(templateGroup.email.body, vars)}
-  `, vars);
+    ${renderTemplate(templateGroup.email.body, emailVars)}
+  `, vars, emailItems);
   const adminWhatsAppBody = `🚨 *[${vars.storeName} Admin Alert]*\nEvent: *${event.replace('_', ' ').toUpperCase()}*\nOrder: *#${vars.orderNumber}*\nCustomer: ${vars.customerName}\nPhone: ${vars.customerPhone || 'N/A'}\nTotal: *${vars.totalAmount}* (${vars.paymentMethod})\n\nItems:\n${vars.itemsList}`;
 
   // 1. Customer Email

@@ -87,7 +87,7 @@ export const defaultNotificationSettings: NotificationSettings = {
     pass: '',
     fromName: 'eMotionView Store',
     fromEmail: 'orders@motionview.com.bd',
-    replyTo: 'info@motionview.com.bd',
+    replyTo: '',
   },
   whatsapp: {
     enabled: true,
