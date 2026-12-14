@@ -36,6 +36,18 @@ import { type Order } from '@/lib/placeholder-data';
 import { doc, getDoc, setDoc, db } from '@/lib/db';
 import { useToast } from '@/hooks/use-toast';
 
+const SAMPLE_WATCH_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" rx="10" fill="#f1f5f9"/><rect x="29" y="10" width="22" height="12" rx="3" fill="#64748b"/><rect x="29" y="58" width="22" height="12" rx="3" fill="#64748b"/><rect x="20" y="20" width="40" height="40" rx="10" fill="#0f172a"/><rect x="24" y="24" width="32" height="32" rx="7" fill="#7c3aed" opacity="0.9"/><text x="40" y="44" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#ffffff">10:09</text></svg>`
+  );
+
+const SAMPLE_AUDIO_SVG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" rx="10" fill="#f1f5f9"/><circle cx="28" cy="30" r="9" fill="#1e293b"/><circle cx="52" cy="30" r="9" fill="#1e293b"/><rect x="25" y="38" width="6" height="22" rx="3" fill="#64748b"/><rect x="49" y="38" width="6" height="22" rx="3" fill="#64748b"/><circle cx="28" cy="30" r="3.5" fill="#7c3aed"/><circle cx="52" cy="30" r="3.5" fill="#7c3aed"/></svg>`
+  );
+
 // Sample mock order to render in the live invoice preview
 const MOCK_PREVIEW_ORDER: Order = {
   id: "preview-order-1",
@@ -62,7 +74,7 @@ const MOCK_PREVIEW_ORDER: Order = {
   },
   shippingMethod: {
     id: "express",
-    title: "Steadfast Express Delivery (24-48 hrs)",
+    title: "Express Delivery (24-48 hrs)",
     cost: 100.00,
   },
   paymentMethod: "cod",
@@ -71,7 +83,7 @@ const MOCK_PREVIEW_ORDER: Order = {
     {
       productId: "sample-1",
       name: "HAYLOU Watch Faro Voice Calling Smart Watch with AMOLED Display",
-      image: "https://placehold.co/80x80.png?text=Watch",
+      image: SAMPLE_WATCH_SVG,
       quantity: 1,
       price: 2499.00,
       productType: "Physical",
@@ -80,7 +92,7 @@ const MOCK_PREVIEW_ORDER: Order = {
     {
       productId: "sample-2",
       name: "OnePlus Bullets Wireless Z3 Magnetic Neckband Earphones",
-      image: "https://placehold.co/80x80.png?text=Audio",
+      image: SAMPLE_AUDIO_SVG,
       quantity: 1,
       price: 2800.00,
       productType: "Physical",
@@ -108,9 +120,32 @@ export default function AdminInvoiceSettingsPage() {
     const fetchSettings = async () => {
       setIsLoading(true);
       try {
-        const snap = await getDoc(doc(db, "admin_settings", "invoice"));
+        const [snap, generalSnap] = await Promise.all([
+          getDoc(doc(db, "admin_settings", "invoice")),
+          getDoc(doc(db, "settings", "general")),
+        ]);
+        const generalData = generalSnap.exists() ? (generalSnap.data() as any) : null;
+        const generalLogo = generalData?.logo || generalData?.logoUrl || "";
+        const generalName = generalData?.storeName || generalData?.companyName || "";
+
         if (snap.exists()) {
-          setSettings({ ...defaultInvoiceSettings, ...snap.data() });
+          const data = snap.data() as Partial<InvoiceTemplateSettings>;
+          const resolvedLogo =
+            !data.storeLogoUrl || data.storeLogoUrl === defaultInvoiceSettings.storeLogoUrl
+              ? generalLogo || data.storeLogoUrl || ""
+              : data.storeLogoUrl;
+          setSettings({
+            ...defaultInvoiceSettings,
+            ...data,
+            storeLogoUrl: resolvedLogo,
+            storeName: data.storeName || generalName || defaultInvoiceSettings.storeName,
+          });
+        } else if (generalLogo || generalName) {
+          setSettings({
+            ...defaultInvoiceSettings,
+            storeLogoUrl: generalLogo || defaultInvoiceSettings.storeLogoUrl,
+            storeName: generalName || defaultInvoiceSettings.storeName,
+          });
         }
       } catch (err) {
         console.error("Error fetching invoice settings:", err);

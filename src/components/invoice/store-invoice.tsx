@@ -246,7 +246,7 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
               {settings.showAuthorizedSignature && (
                 <div className="flex flex-col items-center sm:items-end justify-end text-center sm:text-right pt-4 sm:pt-0">
                   <div className="w-40 border-b border-slate-400 pb-1 mb-1">
-                    <span className="font-serif italic text-sm text-slate-600">eMotionView</span>
+                    <span className="font-serif italic text-sm text-slate-600">{settings.storeName}</span>
                   </div>
                   <p className="text-xs font-bold text-slate-800">{settings.authorizedSignatureTitle}</p>
                   <p className="text-[10px] text-slate-400">{settings.storeName}</p>
