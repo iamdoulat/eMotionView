@@ -29,7 +29,7 @@ import { GripVertical, Loader2, PlusCircle, Edit, Trash2, RotateCcw, Save, Eye, 
 import { useToast } from '@/hooks/use-toast';
 import { collection, doc, getDoc, getDocs, setDoc } from '@/lib/db';
 import { uploadFile, getFileUrl } from '@/lib/r2';
-import { defaultHomepageSections, type Section, predefinedProductGrids, type Category, type PromoBanner, type SingleBanner, defaultFeaturesBar, type FeatureItem, defaultHomepageAboutHtml, defaultHomepageProductGridSettings, type HomepageProductGridSettings } from '@/lib/placeholder-data';
+import { defaultHomepageSections, type Section, predefinedProductGrids, type Category, type PromoBanner, type SingleBanner, defaultFeaturesBar, type FeatureItem, defaultHomepageAboutHtml, defaultHomepageProductGridSettings, type HomepageProductGridSettings, type ProductCardStyle } from '@/lib/placeholder-data';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -135,6 +135,7 @@ export default function HomepageLayoutPage() {
   const [aboutEnabled, setAboutEnabled] = useState<boolean>(true);
   const [isSavingAbout, setIsSavingAbout] = useState<boolean>(false);
   const [previewAbout, setPreviewAbout] = useState<boolean>(false);
+  const [previewProductImage, setPreviewProductImage] = useState<string>('');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -143,10 +144,22 @@ export default function HomepageLayoutPage() {
         const sectionsDocRef = doc({} as any, 'public_content', 'homepage');
         const categoriesCollectionRef = collection('categories');
 
-        const [sectionsSnap, categoriesSnap] = await Promise.all([
+        const [sectionsSnap, categoriesSnap, productsSnap] = await Promise.all([
           getDoc(sectionsDocRef),
-          getDocs(categoriesCollectionRef)
+          getDocs(categoriesCollectionRef),
+          getDocs(collection('products')).catch(() => null),
         ]);
+
+        if (productsSnap && !productsSnap.empty) {
+          for (const pDoc of productsSnap.docs) {
+            const pData = pDoc.data() as any;
+            const img = pData?.images?.[0] || pData?.image || '';
+            if (img && typeof img === 'string') {
+              setPreviewProductImage(img);
+              break;
+            }
+          }
+        }
 
         if (sectionsSnap.exists()) {
           const data = sectionsSnap.data();
@@ -485,7 +498,7 @@ export default function HomepageLayoutPage() {
     toast({ title: 'Reset to Defaults', description: 'Click "Save Features" to persist default cards.' });
   };
 
-  const handleSaveProductGrid = async () => {
+  const handleSaveProductGrid = async (overrideStyle?: ProductCardStyle) => {
     setIsSavingGrid(true);
     try {
       const sanitized: HomepageProductGridSettings = {
@@ -494,13 +507,14 @@ export default function HomepageLayoutPage() {
         rows: Math.max(1, Math.min(6, Number(productGridSettings.rows) || 1)),
         cardWidth: Math.max(140, Math.min(440, Number(productGridSettings.cardWidth) || 220)),
         cardHeight: Math.max(240, Math.min(600, Number(productGridSettings.cardHeight) || 340)),
+        cardStyle: overrideStyle || productGridSettings.cardStyle || 'current',
       };
       const docRef = doc({} as any, 'public_content', 'homepage');
       await setDoc(docRef, { productGridSettings: sanitized }, { merge: true });
       setProductGridSettings(sanitized);
       setSavedGridSettings(sanitized);
       router.refresh();
-      toast({ title: 'Success', description: 'Homepage product grid settings saved successfully.' });
+      toast({ title: 'Success', description: 'Homepage product grid settings saved and applied.' });
     } catch (error: any) {
       console.error('Error saving product grid settings:', error);
       toast({ variant: 'destructive', title: 'Save Failed', description: error?.message || 'Could not save product grid settings.' });
@@ -872,7 +886,7 @@ export default function HomepageLayoutPage() {
               </Button>
               <Button
                 size="sm"
-                onClick={handleSaveProductGrid}
+                onClick={() => void handleSaveProductGrid()}
                 disabled={isSavingGrid}
               >
                 {isSavingGrid ? (
@@ -889,6 +903,187 @@ export default function HomepageLayoutPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-6">
+          {/* Product Grid Style Selector */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <Label className="text-sm font-semibold">Product Grid Style (Live UI Preview)</Label>
+              <span className="text-xs text-muted-foreground">
+                Active:{' '}
+                <strong className="text-foreground">
+                  {productGridSettings.cardStyle === 'style2'
+                    ? 'Style 2'
+                    : productGridSettings.cardStyle === 'style3'
+                    ? 'Style 3'
+                    : productGridSettings.cardStyle === 'style4'
+                    ? 'Style 4'
+                    : 'UI Style 1 (Current)'}
+                </strong>
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {([
+                {
+                  id: 'current',
+                  label: 'UI Style 1 (Current)',
+                  desc: 'Clean white frame, -31% pill, quick view, 5-star & round cart.',
+                },
+                {
+                  id: 'style2',
+                  label: 'Style 2',
+                  desc: 'Edge-to-edge photo, size pills & Order Now.',
+                },
+                {
+                  id: 'style3',
+                  label: 'Style 3',
+                  desc: 'New Arrival / Save % tag, orange price & Add To Cart.',
+                },
+                {
+                  id: 'style4',
+                  label: 'Style 4',
+                  desc: 'Floating icons, brand tag & Add / Buy Now.',
+                },
+              ] as { id: ProductCardStyle; label: string; desc: string }[]).map((styleOption) => {
+                const activeStyle = productGridSettings.cardStyle === 'style1' ? 'current' : (productGridSettings.cardStyle || 'current');
+                const isSelected = activeStyle === styleOption.id;
+                return (
+                  <button
+                    key={styleOption.id}
+                    type="button"
+                    onClick={() => {
+                      setProductGridSettings((prev) => ({ ...prev, cardStyle: styleOption.id }));
+                      void handleSaveProductGrid(styleOption.id);
+                    }}
+                    className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-3 min-h-[295px] ${
+                      isSelected
+                        ? 'border-purple-600 bg-purple-50/70 dark:bg-purple-950/30 ring-2 ring-purple-600/20'
+                        : 'border-border hover:border-purple-300 bg-background'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="font-semibold text-xs sm:text-sm">{styleOption.label}</span>
+                      <Badge
+                        variant={isSelected ? 'default' : 'secondary'}
+                        className="text-[10px] px-1.5 py-0"
+                      >
+                        {isSelected ? 'Active' : 'Select'}
+                      </Badge>
+                    </div>
+
+                    {/* Mini Visual Card Preview */}
+                    <div className="w-full flex-1 rounded-lg border border-border/80 bg-card p-2.5 shadow-2xs pointer-events-none flex flex-col justify-between">
+                      {styleOption.id === 'current' && (
+                        <div className="space-y-2 flex-1 flex flex-col justify-between">
+                          <div className="flex items-center justify-between">
+                            <span className="rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 px-1.5 py-0.5 text-[8px] font-bold text-white">-31%</span>
+                            <div className="flex gap-1">
+                              <span className="h-3.5 w-3.5 rounded-full border bg-muted/60" />
+                              <span className="h-3.5 w-3.5 rounded-full border bg-muted/60" />
+                            </div>
+                          </div>
+                          <div className="h-28 rounded bg-secondary/35 flex items-center justify-center overflow-hidden p-1.5">
+                            {previewProductImage ? (
+                              <img src={previewProductImage} alt="Preview" className="h-full w-full object-contain" />
+                            ) : (
+                              <div className="h-12 w-12 rounded-md bg-slate-300/80 dark:bg-slate-600" />
+                            )}
+                          </div>
+                          <div className="border-t pt-1.5 space-y-1">
+                            <div className="h-2.5 w-4/5 rounded bg-foreground/75" />
+                            <div className="flex items-center justify-between pt-0.5">
+                              <div>
+                                <div className="text-[11px] font-extrabold text-primary leading-none">৳4,399</div>
+                                <div className="text-[8px] text-amber-400 leading-tight">★★★★★ (1)</div>
+                              </div>
+                              <span className="h-5 w-5 rounded-full bg-primary inline-block" />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {styleOption.id === 'style2' && (
+                        <div className="space-y-2 flex-1 flex flex-col justify-between">
+                          <div className="h-28 -mx-2.5 -mt-2.5 rounded-t-md bg-slate-100 dark:bg-slate-800 flex items-center justify-center overflow-hidden">
+                            {previewProductImage ? (
+                              <img src={previewProductImage} alt="Preview" className="h-full w-full object-cover" />
+                            ) : (
+                              <div className="h-14 w-12 rounded bg-slate-400/70 dark:bg-slate-500" />
+                            )}
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="h-2.5 w-4/5 rounded bg-foreground/80" />
+                            <div className="flex items-baseline gap-1">
+                              <span className="text-[11px] font-extrabold text-foreground">৳450</span>
+                              <span className="text-[8px] line-through text-muted-foreground">৳550</span>
+                            </div>
+                            <div className="grid grid-cols-4 gap-0.5">
+                              {['M', 'L', 'XL', 'XXL'].map((s) => (
+                                <span key={s} className="rounded border text-center text-[7px] py-0.5 font-medium">{s}</span>
+                              ))}
+                            </div>
+                            <div className="h-5 rounded bg-emerald-900 text-[8px] font-bold text-white flex items-center justify-center">
+                              Order Now
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {styleOption.id === 'style3' && (
+                        <div className="space-y-2 flex-1 flex flex-col justify-between">
+                          <div className="relative h-28 rounded bg-white border border-border/40 flex items-center justify-center overflow-hidden p-1.5">
+                            <span className="absolute top-1.5 left-1.5 z-10 rounded bg-orange-500 px-1.5 py-0.5 text-[7px] font-bold text-white">New Arrival</span>
+                            {previewProductImage ? (
+                              <img src={previewProductImage} alt="Preview" className="h-full w-full object-contain" />
+                            ) : (
+                              <div className="h-12 w-12 rounded bg-amber-200/80" />
+                            )}
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="h-2.5 w-4/5 rounded bg-foreground/75" />
+                            <div className="flex items-baseline gap-1">
+                              <span className="text-[11px] font-extrabold text-orange-500">৳2,400</span>
+                              <span className="text-[8px] line-through text-muted-foreground">৳2,500</span>
+                            </div>
+                            <div className="h-5 rounded border border-orange-500 text-orange-600 text-[8px] font-bold flex items-center justify-center">
+                              Add To Cart
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {styleOption.id === 'style4' && (
+                        <div className="space-y-2 flex-1 flex flex-col justify-between">
+                          <div className="relative h-28 rounded-lg bg-gradient-to-b from-secondary/40 to-secondary/10 flex items-center justify-center overflow-hidden p-1.5">
+                            <span className="absolute top-1.5 left-1.5 z-10 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-1.5 py-0.5 text-[7px] font-bold text-white">-31%</span>
+                            {previewProductImage ? (
+                              <img src={previewProductImage} alt="Preview" className="h-full w-full object-contain" />
+                            ) : (
+                              <div className="h-12 w-12 rounded-lg bg-violet-200 dark:bg-violet-800" />
+                            )}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="text-[7px] font-bold uppercase text-primary">BRAND</div>
+                            <div className="h-2.5 w-4/5 rounded bg-foreground/75" />
+                            <div className="text-[11px] font-extrabold text-foreground leading-none">৳4,399</div>
+                            <div className="grid grid-cols-2 gap-1 pt-0.5">
+                              <span className="h-5 rounded border text-[7px] font-semibold flex items-center justify-center">Add Cart</span>
+                              <span className="h-5 rounded bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-[7px] font-bold flex items-center justify-center">Buy Now</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-muted-foreground leading-snug">
+                      {styleOption.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <Separator />
+
           {/* Sizing Mode Selector */}
           <div className="space-y-2">
             <Label className="text-sm font-semibold">Card Size & Layout Mode</Label>
@@ -1120,7 +1315,7 @@ export default function HomepageLayoutPage() {
             <Button
               type="button"
               size="sm"
-              onClick={handleSaveProductGrid}
+              onClick={() => void handleSaveProductGrid()}
               disabled={isSavingGrid}
             >
               {isSavingGrid ? (

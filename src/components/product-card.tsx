@@ -4,7 +4,8 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import type { Product } from '@/lib/placeholder-data';
+import { useRouter } from 'next/navigation';
+import type { Product, ProductCardStyle } from '@/lib/placeholder-data';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardFooter } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -23,9 +24,11 @@ import { trackViewContent } from '@/lib/tracking';
 interface ProductCardProps {
   product: Product;
   cardHeight?: number;
+  cardStyle?: ProductCardStyle;
 }
 
-export function ProductCard({ product, cardHeight }: ProductCardProps) {
+export function ProductCard({ product, cardHeight, cardStyle = 'current' }: ProductCardProps) {
+  const router = useRouter();
   const { addToCart } = useCart();
   const { addToWishlist, removeFromWishlist, isInWishlist } = useWishlist();
   const { formatPrice } = useCurrency();
@@ -36,6 +39,9 @@ export function ProductCard({ product, cardHeight }: ProductCardProps) {
   const [selectedImage, setSelectedImage] = useState(primaryImage);
   const [selectedAttributes, setSelectedAttributes] = useState<Record<string, string>>({});
   const [justAdded, setJustAdded] = useState(false);
+  const firstAttr = product.productAttributes?.[0];
+  const variantOptions: string[] = (firstAttr?.values || []).slice(0, 4);
+  const [selectedVariant, setSelectedVariant] = useState<string>(variantOptions[0] || '');
   const isStockManaged = product.manageStock ?? true;
   const canPurchase = !isStockManaged || product.stock > 0;
   const isWished = isInWishlist(product.id);
@@ -67,6 +73,21 @@ export function ProductCard({ product, cardHeight }: ProductCardProps) {
       title: "Added to Cart",
       description: `1 x ${product.name} has been added to your cart.`,
     });
+  };
+
+  const handleOrderNow = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!canPurchase) {
+      toast({
+        variant: "destructive",
+        title: "Out of Stock",
+        description: `Sorry, ${product.name} is currently unavailable.`,
+      });
+      return;
+    }
+    addToCart(product, 1);
+    router.push('/checkout');
   };
 
   const handleDialogAddToCart = () => {
@@ -112,6 +133,367 @@ export function ProductCard({ product, cardHeight }: ProductCardProps) {
         trackViewContent(product);
       }
     }}>
+      {cardStyle === 'style1' ? (
+        <Card
+          className="group overflow-hidden rounded-2xl border border-border/80 shadow-xs hover:shadow-xl hover:border-primary/30 transition-all duration-300 flex flex-col h-full bg-card"
+          style={cardHeight ? { height: `${cardHeight}px` } : undefined}
+        >
+          <CardHeader className="p-0 border-b border-border/50 bg-card">
+            <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-1.5">
+              <div className="min-h-[22px] flex items-center gap-1">
+                {Boolean(product.discountPercentage && product.discountPercentage > 0) && (
+                  <Badge className="rounded-full bg-indigo-600 hover:bg-indigo-700 text-white border-none text-[11px] font-semibold px-2.5 py-0.5 shadow-2xs">
+                    -{product.discountPercentage}%
+                  </Badge>
+                )}
+                {!canPurchase && (
+                  <Badge variant="secondary" className="text-[10px] font-medium px-1.5 py-0.5 text-muted-foreground">
+                    Sold Out
+                  </Badge>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className={cn(
+                    "h-7 w-7 rounded-full border transition-all duration-200",
+                    isWished
+                      ? "border-destructive/50 bg-destructive/10 text-destructive"
+                      : "border-border/80 bg-secondary/40 text-muted-foreground hover:border-destructive/50 hover:text-destructive"
+                  )}
+                  onClick={handleWishlistClick}
+                  aria-label={isWished ? 'Remove from wishlist' : 'Add to wishlist'}
+                >
+                  <Heart className={cn("h-3.5 w-3.5", isWished && "fill-destructive text-destructive")} />
+                </Button>
+                <DialogTrigger asChild>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 rounded-full border border-border/80 bg-secondary/40 text-muted-foreground hover:border-primary/50 hover:text-primary transition-all duration-200"
+                    aria-label="Quick view"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                  </Button>
+                </DialogTrigger>
+              </div>
+            </div>
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="block w-full px-3 pb-3 text-left cursor-pointer focus:outline-none"
+                aria-label={`Quick view ${product.name}`}
+              >
+                <div
+                  className={cn("relative rounded-xl bg-secondary/30 overflow-hidden", !cardHeight && "aspect-square")}
+                  style={cardHeight ? { height: `${Math.max(100, cardHeight - 175)}px` } : undefined}
+                >
+                  <Image
+                    src={primaryImage}
+                    alt={product.name}
+                    width={300}
+                    height={300}
+                    unoptimized
+                    className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+              </button>
+            </DialogTrigger>
+          </CardHeader>
+          <CardContent className="p-3.5 flex-grow flex flex-col min-h-0">
+            <h3 className="text-sm font-semibold h-10 line-clamp-2 leading-snug text-foreground">
+              <Link href={productUrl} className="hover:text-primary transition-colors">
+                {product.name}
+              </Link>
+            </h3>
+            <div className="mt-auto pt-2 space-y-1">
+              <p className="text-lg font-extrabold text-primary leading-none">{formatPrice(product.price)}</p>
+              {Boolean(product.originalPrice && product.originalPrice > product.price) && (
+                <p className="text-xs text-muted-foreground line-through">{formatPrice(product.originalPrice!)}</p>
+              )}
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-1">
+                  <div className="flex items-center">
+                    {[...Array(5)].map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`h-3.5 w-3.5 ${i < Math.round(product.rating || 5) ? 'text-yellow-400' : 'text-gray-300 dark:text-gray-600'}`}
+                        fill={i < Math.round(product.rating || 5) ? 'currentColor' : 'transparent'}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-xs text-muted-foreground">({product.reviewCount || 0})</span>
+                </div>
+                <Button
+                  size="icon"
+                  className={cn(
+                    "h-8 w-8 rounded-full shadow-xs shrink-0 transition-all active:scale-90",
+                    justAdded ? "bg-emerald-600 hover:bg-emerald-700 text-white" : "bg-primary text-primary-foreground hover:bg-primary/90"
+                  )}
+                  onClick={handleQuickAddToCart}
+                  disabled={!canPurchase}
+                  aria-label="Add to cart"
+                >
+                  {justAdded ? <Check className="h-4 w-4" /> : <ShoppingCart className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : cardStyle === 'style2' ? (
+        <Card
+          className="group overflow-hidden rounded-md border border-border/70 shadow-none hover:shadow-md transition-all duration-200 flex flex-col h-full bg-card"
+          style={cardHeight ? { height: `${cardHeight}px` } : undefined}
+        >
+          <DialogTrigger asChild>
+            <button
+              type="button"
+              className="block w-full text-left cursor-pointer focus:outline-none overflow-hidden bg-secondary/20"
+              aria-label={`Quick view ${product.name}`}
+            >
+              <div
+                className={cn("relative w-full overflow-hidden", !cardHeight && "aspect-square")}
+                style={cardHeight ? { height: `${Math.max(100, cardHeight - 145)}px` } : undefined}
+              >
+                <Image
+                  src={primaryImage}
+                  alt={product.name}
+                  width={360}
+                  height={360}
+                  unoptimized
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+                {!canPurchase && (
+                  <Badge variant="secondary" className="absolute top-2 left-2 text-[10px] font-semibold">
+                    Sold Out
+                  </Badge>
+                )}
+              </div>
+            </button>
+          </DialogTrigger>
+          <CardContent className="p-2.5 sm:p-3 flex-grow flex flex-col justify-between gap-2 min-h-0">
+            <div className="space-y-1">
+              <h3 className="text-xs sm:text-sm font-bold uppercase tracking-tight truncate text-foreground">
+                <Link href={productUrl} className="hover:text-primary transition-colors">
+                  {product.name}
+                </Link>
+              </h3>
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="text-sm sm:text-base font-extrabold text-foreground">{formatPrice(product.price)}</span>
+                {Boolean(product.originalPrice && product.originalPrice > product.price) && (
+                  <span className="text-xs text-muted-foreground line-through">{formatPrice(product.originalPrice!)}</span>
+                )}
+              </div>
+            </div>
+
+            {variantOptions.length > 0 && (
+              <div className="grid grid-cols-4 gap-1">
+                {variantOptions.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setSelectedVariant(opt)}
+                    className={cn(
+                      "h-7 rounded border text-[11px] font-medium truncate px-1 transition-colors",
+                      selectedVariant === opt
+                        ? "border-emerald-900 bg-emerald-900/10 text-emerald-900 dark:border-emerald-500 dark:text-emerald-300 font-bold"
+                        : "border-border bg-background text-foreground hover:border-foreground/40"
+                    )}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <Button
+              type="button"
+              onClick={handleOrderNow}
+              disabled={!canPurchase}
+              className="w-full h-8 sm:h-9 rounded bg-emerald-900 hover:bg-emerald-950 text-white text-xs font-bold tracking-wide"
+            >
+              {canPurchase ? 'Order Now' : 'Out of Stock'}
+            </Button>
+          </CardContent>
+        </Card>
+      ) : cardStyle === 'style3' ? (
+        <Card
+          className="group overflow-hidden rounded-lg border border-border shadow-none hover:shadow-md transition-all duration-200 flex flex-col h-full bg-card"
+          style={cardHeight ? { height: `${cardHeight}px` } : undefined}
+        >
+          <div className="relative p-2.5 pb-1">
+            {Boolean(product.discountPercentage && product.discountPercentage > 0) ? (
+              <Badge className="absolute top-3 right-3 z-10 rounded-md bg-emerald-500 hover:bg-emerald-600 text-white border-none text-[11px] font-semibold px-2 py-0.5">
+                Save {product.discountPercentage}%
+              </Badge>
+            ) : (
+              <Badge className="absolute top-3 left-3 z-10 rounded-md bg-orange-500 hover:bg-orange-600 text-white border-none text-[11px] font-semibold px-2 py-0.5">
+                New Arrival
+              </Badge>
+            )}
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="block w-full text-left cursor-pointer focus:outline-none"
+                aria-label={`Quick view ${product.name}`}
+              >
+                <div
+                  className={cn("relative rounded-md bg-white overflow-hidden", !cardHeight && "aspect-square")}
+                  style={cardHeight ? { height: `${Math.max(100, cardHeight - 165)}px` } : undefined}
+                >
+                  <Image
+                    src={primaryImage}
+                    alt={product.name}
+                    width={300}
+                    height={300}
+                    unoptimized
+                    className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+              </button>
+            </DialogTrigger>
+          </div>
+          <CardContent className="p-3 pt-1 flex-grow flex flex-col justify-between gap-2 min-h-0">
+            <h3 className="text-sm font-medium h-10 line-clamp-2 leading-snug text-foreground">
+              <Link href={productUrl} className="hover:text-orange-600 transition-colors">
+                {product.name}
+              </Link>
+            </h3>
+            <div className="space-y-2.5 mt-auto">
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="text-base font-extrabold text-orange-500">{formatPrice(product.price)}</span>
+                {Boolean(product.originalPrice && product.originalPrice > product.price) && (
+                  <span className="text-xs text-muted-foreground line-through">{formatPrice(product.originalPrice!)}</span>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleQuickAddToCart}
+                disabled={!canPurchase}
+                className={cn(
+                  "w-full h-9 rounded-md font-semibold text-xs gap-1.5 transition-colors",
+                  justAdded
+                    ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+                    : "border-orange-500 text-orange-600 hover:bg-orange-500 hover:text-white dark:text-orange-400"
+                )}
+              >
+                {justAdded ? <Check className="h-3.5 w-3.5" /> : <ShoppingCart className="h-3.5 w-3.5" />}
+                {justAdded ? 'Added!' : canPurchase ? 'Add To Cart' : 'Out of Stock'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : cardStyle === 'style4' ? (
+        <Card
+          className="group overflow-hidden rounded-2xl border border-border/70 shadow-sm hover:shadow-xl hover:border-primary/35 transition-all duration-300 flex flex-col h-full bg-card"
+          style={cardHeight ? { height: `${cardHeight}px` } : undefined}
+        >
+          <div className="relative p-2.5 pb-0">
+            <div className="absolute top-4 left-4 z-10 flex flex-col gap-1">
+              {Boolean(product.discountPercentage && product.discountPercentage > 0) && (
+                <Badge className="rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-none text-[10px] font-bold px-2 py-0.5 shadow-xs">
+                  -{product.discountPercentage}% OFF
+                </Badge>
+              )}
+              {!canPurchase && (
+                <Badge variant="secondary" className="text-[10px] font-medium">
+                  Sold Out
+                </Badge>
+              )}
+            </div>
+            <div className="absolute top-4 right-4 z-10 flex flex-col gap-1.5">
+              <Button
+                size="icon"
+                variant="ghost"
+                className={cn(
+                  "h-7 w-7 rounded-full border bg-background/90 backdrop-blur-xs shadow-xs",
+                  isWished ? "border-destructive/50 text-destructive" : "border-border/80 text-muted-foreground hover:text-destructive"
+                )}
+                onClick={handleWishlistClick}
+                aria-label={isWished ? 'Remove from wishlist' : 'Add to wishlist'}
+              >
+                <Heart className={cn("h-3.5 w-3.5", isWished && "fill-destructive text-destructive")} />
+              </Button>
+              <DialogTrigger asChild>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7 rounded-full border border-border/80 bg-background/90 backdrop-blur-xs text-muted-foreground hover:text-primary shadow-xs"
+                  aria-label="Quick view"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                </Button>
+              </DialogTrigger>
+            </div>
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="block w-full text-left cursor-pointer focus:outline-none"
+                aria-label={`Quick view ${product.name}`}
+              >
+                <div
+                  className={cn("relative rounded-xl bg-gradient-to-b from-secondary/30 to-secondary/10 overflow-hidden", !cardHeight && "aspect-square")}
+                  style={cardHeight ? { height: `${Math.max(100, cardHeight - 175)}px` } : undefined}
+                >
+                  <Image
+                    src={primaryImage}
+                    alt={product.name}
+                    width={300}
+                    height={300}
+                    unoptimized
+                    className="w-full h-full object-contain p-3.5 group-hover:scale-105 transition-transform duration-300"
+                  />
+                </div>
+              </button>
+            </DialogTrigger>
+          </div>
+          <CardContent className="p-3 flex-grow flex flex-col justify-between gap-2 min-h-0">
+            <div className="space-y-1">
+              {(product.brand || product.categories?.[0]) && (
+                <p className="text-[10px] font-bold uppercase tracking-wider text-primary/80 truncate">
+                  {product.brand || product.categories?.[0]}
+                </p>
+              )}
+              <h3 className="text-sm font-semibold h-10 line-clamp-2 leading-snug text-foreground">
+                <Link href={productUrl} className="hover:text-primary transition-colors">
+                  {product.name}
+                </Link>
+              </h3>
+            </div>
+            <div className="space-y-2 mt-auto">
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="text-base font-extrabold text-foreground">{formatPrice(product.price)}</span>
+                {Boolean(product.originalPrice && product.originalPrice > product.price) && (
+                  <span className="text-xs text-muted-foreground line-through">{formatPrice(product.originalPrice!)}</span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleQuickAddToCart}
+                  disabled={!canPurchase}
+                  className="h-8 rounded-lg text-[11px] font-semibold px-2"
+                >
+                  {justAdded ? 'Added' : 'Add Cart'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleOrderNow}
+                  disabled={!canPurchase}
+                  className="h-8 rounded-lg text-[11px] font-bold px-2 bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white hover:opacity-95 border-0"
+                >
+                  Buy Now
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
       <Card
         className="group overflow-hidden rounded-xl border border-border/80 shadow-xs hover:shadow-xl hover:border-primary/30 hover:-translate-y-1 transition-all duration-300 flex flex-col h-full bg-card"
         style={cardHeight ? { height: `${cardHeight}px` } : undefined}
@@ -227,6 +609,7 @@ export function ProductCard({ product, cardHeight }: ProductCardProps) {
           </div>
         </CardContent>
       </Card>
+      )}
 
       <DialogContent className="w-[calc(100%-1.5rem)] max-w-4xl rounded-2xl p-0 overflow-hidden max-h-[88vh] flex flex-col gap-0 border border-border/80 shadow-2xl">
         {/* Sticky Modal Header (keeps close X visible on mobile) */}

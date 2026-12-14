@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { HomepageProductGridSettings, Product } from '@/lib/placeholder-data';
+import type { HomepageProductGridSettings, Product, ProductCardStyle } from '@/lib/placeholder-data';
 import { defaultHomepageProductGridSettings } from '@/lib/placeholder-data';
 import { ProductCard } from '@/components/product-card';
 
@@ -17,12 +17,18 @@ function clamp(n: number, min: number, max: number) {
 export function HomepageProductGrid({ products, gridSettings }: HomepageProductGridProps) {
   const settings: HomepageProductGridSettings = useMemo(() => {
     const mode = gridSettings?.sizingMode === 'manual' ? 'manual' : 'auto';
+    const validStyles: ProductCardStyle[] = ['current', 'style1', 'style2', 'style3', 'style4'];
+    const rawStyle = gridSettings?.cardStyle as ProductCardStyle;
+    const cardStyle: ProductCardStyle = validStyles.includes(rawStyle)
+      ? rawStyle
+      : defaultHomepageProductGridSettings.cardStyle || 'current';
     return {
       sizingMode: mode,
       cardsPerRow: clamp(Number(gridSettings?.cardsPerRow || defaultHomepageProductGridSettings.cardsPerRow), 2, 8),
       rows: clamp(Number(gridSettings?.rows || defaultHomepageProductGridSettings.rows), 1, 6),
       cardWidth: clamp(Number(gridSettings?.cardWidth || defaultHomepageProductGridSettings.cardWidth), 140, 440),
       cardHeight: clamp(Number(gridSettings?.cardHeight || defaultHomepageProductGridSettings.cardHeight), 240, 600),
+      cardStyle,
     };
   }, [gridSettings]);
 
@@ -77,7 +83,7 @@ export function HomepageProductGrid({ products, gridSettings }: HomepageProductG
       >
         {visibleProducts.map((product) => (
           <div key={product.id} className="w-full">
-            <ProductCard product={product} cardHeight={settings.cardHeight} />
+            <ProductCard product={product} cardHeight={settings.cardHeight} cardStyle={settings.cardStyle} />
           </div>
         ))}
       </div>
@@ -108,7 +114,7 @@ export function HomepageProductGrid({ products, gridSettings }: HomepageProductG
               : ''
           }
         >
-          <ProductCard product={product} />
+          <ProductCard product={product} cardStyle={settings.cardStyle} />
         </div>
       ))}
     </div>

@@ -936,12 +936,15 @@ export type ExploreCategoriesSettings = {
   disabledIds: string[];
 };
 
+export type ProductCardStyle = 'current' | 'style1' | 'style2' | 'style3' | 'style4';
+
 export type HomepageProductGridSettings = {
   sizingMode: 'auto' | 'manual';
   cardsPerRow: number;
   rows: number;
   cardWidth: number;
   cardHeight: number;
+  cardStyle?: ProductCardStyle;
 };
 
 export const defaultHomepageProductGridSettings: HomepageProductGridSettings = {
@@ -950,6 +953,7 @@ export const defaultHomepageProductGridSettings: HomepageProductGridSettings = {
   rows: 1,
   cardWidth: 220,
   cardHeight: 340,
+  cardStyle: 'current',
 };
 
 export const defaultTopbarSettings: TopbarSettings = {
