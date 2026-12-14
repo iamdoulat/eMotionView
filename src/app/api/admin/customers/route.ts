@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
       db
         .collection('user_carts')
         .find({})
-        .project({ _id: 1, userId: 1, items: 1 })
+        .project({ _id: 1, userId: 1, userEmail: 1, userPhone: 1, items: 1 })
         .toArray(),
       db
         .collection('wishlists')
@@ -139,6 +139,24 @@ export async function GET(req: NextRequest) {
 
       const resolvedId = (emailLower && emailToId.get(emailLower)) || rawId || `cust_${emailLower}`;
       const existing = customerMap.get(resolvedId) || {};
+      const pickNonEmpty = (...vals: unknown[]) => {
+        for (const v of vals) {
+          if (typeof v === 'string' && v.trim()) return v.trim();
+        }
+        return '';
+      };
+      const mergedPhone = pickNonEmpty(
+        doc.mobileNumber,
+        doc.phoneNumber,
+        doc.phone,
+        doc.shippingAddress?.mobileNumber,
+        doc.shippingAddress?.phone,
+        existing.mobileNumber,
+        existing.phoneNumber,
+        existing.phone,
+        existing.shippingAddress?.mobileNumber,
+        existing.shippingAddress?.phone
+      );
       customerMap.set(resolvedId, {
         ...existing,
         ...doc,
@@ -149,6 +167,11 @@ export async function GET(req: NextRequest) {
           doc.name && doc.name !== 'Registered Customer'
             ? doc.name
             : existing.name || doc.name || email.split('@')[0] || 'Customer',
+        mobileNumber: mergedPhone,
+        country: pickNonEmpty(doc.country, doc.shippingAddress?.country, existing.country, existing.shippingAddress?.country),
+        city: pickNonEmpty(doc.city, doc.shippingAddress?.city, existing.city, existing.shippingAddress?.city),
+        avatar: pickNonEmpty(doc.avatar, doc.photoURL, existing.avatar, existing.photoURL),
+        shippingAddress: doc.shippingAddress || existing.shippingAddress,
       });
       if (emailLower) {
         emailToId.set(emailLower, resolvedId);
@@ -232,12 +255,22 @@ export async function GET(req: NextRequest) {
     }
 
     const cartCountByUid = new Map<string, number>();
+    const phoneByUid = new Map<string, string>();
+    const phoneByEmail = new Map<string, string>();
     for (const c of cartDocs as any[]) {
       const uid = String(c.userId || c._id || '').trim();
+      const cEmail = String(c.userEmail || '').trim().toLowerCase();
       const qty = Array.isArray(c.items)
         ? c.items.reduce((s: number, it: any) => s + Math.max(1, Number(it?.quantity || 1)), 0)
         : 0;
-      if (uid) cartCountByUid.set(uid, qty);
+      const cPhone = String(c.userPhone || '').trim();
+      if (uid) {
+        cartCountByUid.set(uid, qty);
+        if (cPhone) phoneByUid.set(uid, cPhone);
+      }
+      if (cEmail && cPhone) {
+        phoneByEmail.set(cEmail, cPhone);
+      }
     }
 
     const wishlistCountByUid = new Map<string, number>();
@@ -258,7 +291,14 @@ export async function GET(req: NextRequest) {
         doc.name || doc.displayName || fullNameParts || email.split('@')[0] || 'Customer'
       ).trim();
       const mobileNumber = String(
-        doc.mobileNumber || doc.shippingAddress?.mobileNumber || doc.shippingAddress?.phone || doc.phone || ''
+        doc.mobileNumber ||
+          doc.phoneNumber ||
+          doc.phone ||
+          doc.shippingAddress?.mobileNumber ||
+          doc.shippingAddress?.phone ||
+          phoneByUid.get(id) ||
+          (email ? phoneByEmail.get(email.toLowerCase()) : '') ||
+          ''
       ).trim();
       const country = String(doc.shippingAddress?.country || doc.country || 'Bangladesh').trim();
       const city = String(doc.shippingAddress?.city || doc.city || '').trim();
@@ -346,11 +386,38 @@ export async function PATCH(req: NextRequest) {
       updates['shippingAddress.country'] = body.country.trim();
     }
 
-    await db.collection('customers').updateOne(
-      normalizeMongoFilter({ $or: [{ _id: id as any }, { uid: id }] } as any),
-      { $set: updates },
-      { upsert: false }
-    );
+    const emailForMatch = typeof body.email === 'string' ? body.email.trim() : '';
+    const matchClauses: any[] = [{ _id: id as any }, { uid: id }, { id }];
+    if (emailForMatch) {
+      matchClauses.push({ email: emailForMatch }, { email: emailForMatch.toLowerCase() });
+    }
+    const existingCust = await db
+      .collection('customers')
+      .findOne(normalizeMongoFilter({ $or: matchClauses } as any));
+
+    if (existingCust) {
+      await db.collection('customers').updateOne(
+        { _id: existingCust._id },
+        { $set: updates }
+      );
+    } else {
+      await db.collection('customers').updateOne(
+        { _id: id as any },
+        { $set: { ...updates, uid: id } },
+        { upsert: true }
+      );
+    }
+
+    if (typeof updates.mobileNumber === 'string') {
+      await db.collection('users').updateOne(
+        normalizeMongoFilter({ $or: matchClauses } as any),
+        { $set: { mobileNumber: updates.mobileNumber, phone: updates.mobileNumber } }
+      );
+      await db.collection('user_carts').updateMany(
+        { $or: [{ _id: id as any }, { userId: id }, ...(emailForMatch ? [{ userEmail: emailForMatch }, { userEmail: emailForMatch.toLowerCase() }] : [])] },
+        { $set: { userPhone: updates.mobileNumber } }
+      );
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

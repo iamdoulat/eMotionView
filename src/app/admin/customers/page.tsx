@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -123,6 +123,8 @@ export default function AdminCustomersPage() {
   const [customerToView, setCustomerToView] = useState<AdminCustomerRow | null>(null);
   const [customerToEdit, setCustomerToEdit] = useState<AdminCustomerRow | null>(null);
   const [customerToDelete, setCustomerToDelete] = useState<AdminCustomerRow | null>(null);
+  const mobileInputRef = useRef<HTMLInputElement | null>(null);
+  const countryInputRef = useRef<HTMLInputElement | null>(null);
 
   const fetchCustomers = useCallback(
     async (manual = false) => {
@@ -203,6 +205,9 @@ export default function AdminCustomersPage() {
   const handleSaveChanges = async () => {
     if (!customerToEdit) return;
     setIsSaving(true);
+    const effectiveMobile = (mobileInputRef.current?.value ?? customerToEdit.mobileNumber).trim();
+    const effectiveCountry = (countryInputRef.current?.value ?? customerToEdit.country).trim();
+
     try {
       const headers = {
         ...(await getAuthHeaders()),
@@ -215,8 +220,8 @@ export default function AdminCustomersPage() {
           id: customerToEdit.id,
           name: customerToEdit.name,
           email: customerToEdit.email,
-          mobileNumber: customerToEdit.mobileNumber,
-          country: customerToEdit.country,
+          mobileNumber: effectiveMobile,
+          country: effectiveCountry,
           points: Number(customerToEdit.points) || 0,
           status: customerToEdit.status,
         }),
@@ -224,6 +229,21 @@ export default function AdminCustomersPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Update failed");
 
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === customerToEdit.id
+            ? {
+                ...c,
+                name: customerToEdit.name,
+                email: customerToEdit.email,
+                mobileNumber: effectiveMobile,
+                country: effectiveCountry || c.country,
+                points: Number(customerToEdit.points) || 0,
+                status: customerToEdit.status,
+              }
+            : c
+        )
+      );
       toast({
         title: "Customer Updated",
         description: `${customerToEdit.name}'s profile was updated successfully.`,
@@ -471,7 +491,8 @@ export default function AdminCustomersPage() {
                     <TableRow className="bg-muted/30">
                       <TableHead className="w-14 text-center">SL</TableHead>
                       <TableHead className="min-w-[230px]">Customer</TableHead>
-                      <TableHead className="min-w-[170px]">Mobile &amp; Country</TableHead>
+                      <TableHead className="min-w-[140px]">Mobile Number</TableHead>
+                      <TableHead className="min-w-[140px]">Country</TableHead>
                       <TableHead className="min-w-[140px]">Orders &amp; Spend</TableHead>
                       <TableHead className="text-center">Points</TableHead>
                       <TableHead className="text-center">Status</TableHead>
@@ -516,16 +537,17 @@ export default function AdminCustomersPage() {
                           </TableCell>
 
                           <TableCell>
-                            <div className="space-y-0.5 text-xs">
-                              <p className="font-mono font-medium text-foreground flex items-center gap-1">
-                                <Phone className="h-3 w-3 text-muted-foreground shrink-0" />
-                                {cust.mobileNumber || "N/A"}
-                              </p>
-                              <p className="text-muted-foreground flex items-center gap-1">
-                                <MapPin className="h-3 w-3 shrink-0 text-primary/70" />
-                                {[cust.city, cust.country].filter(Boolean).join(", ") || "Bangladesh"}
-                              </p>
-                            </div>
+                            <p className="font-mono text-xs font-medium text-foreground flex items-center gap-1.5">
+                              <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                              {cust.mobileNumber || "N/A"}
+                            </p>
+                          </TableCell>
+
+                          <TableCell>
+                            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-primary/70" />
+                              {[cust.city, cust.country].filter(Boolean).join(", ") || "Bangladesh"}
+                            </p>
                           </TableCell>
 
                           <TableCell>
@@ -812,7 +834,13 @@ export default function AdminCustomersPage() {
                 <div className="space-y-1.5">
                   <Label htmlFor="cust-mobile">Mobile Number</Label>
                   <Input
+                    ref={mobileInputRef}
                     id="cust-mobile"
+                    name="customer_mobile_number"
+                    type="tel"
+                    autoComplete="new-password"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
                     value={customerToEdit.mobileNumber}
                     onChange={(e) =>
                       setCustomerToEdit({ ...customerToEdit, mobileNumber: e.target.value })
@@ -824,7 +852,12 @@ export default function AdminCustomersPage() {
                 <div className="space-y-1.5">
                   <Label htmlFor="cust-country">Country</Label>
                   <Input
+                    ref={countryInputRef}
                     id="cust-country"
+                    name="customer_country"
+                    autoComplete="new-password"
+                    data-lpignore="true"
+                    data-1p-ignore="true"
                     value={customerToEdit.country}
                     onChange={(e) =>
                       setCustomerToEdit({ ...customerToEdit, country: e.target.value })
