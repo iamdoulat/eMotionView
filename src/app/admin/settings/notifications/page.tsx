@@ -174,11 +174,12 @@ export default function AdminNotificationSettingsPage() {
   // Template editor states
   const [selectedTemplateEvent, setSelectedTemplateEvent] = useState<keyof NotificationTemplates>('orderPlaced');
   const [selectedTemplateChannel, setSelectedTemplateChannel] = useState<'email' | 'whatsapp' | 'sms'>('email');
-  const [generalSettings, setGeneralSettings] = useState<{ storeName: string; phone: string; email: string; canonicalUrl?: string }>({
+  const [generalSettings, setGeneralSettings] = useState<{ storeName: string; phone: string; email: string; canonicalUrl?: string; logo?: string }>({
     storeName: 'Online Store',
     phone: '09677460460',
     email: 'motionview22@gmail.com.bd',
     canonicalUrl: '',
+    logo: '',
   });
   const sampleVars = useMemo(() => getSampleTemplateVariables(generalSettings), [generalSettings]);
   const sampleEmailItems = useMemo(() => getSampleEmailItems(), []);
@@ -220,6 +221,7 @@ export default function AdminNotificationSettingsPage() {
             phone: genData.phone || '09677460460',
             email: genData.email || 'motionview22@gmail.com.bd',
             canonicalUrl: genData.canonicalUrl || '',
+            logo: genData.logo || genData.logoUrl || '',
           });
         }
       } catch (e) {
@@ -1050,6 +1052,13 @@ export default function AdminNotificationSettingsPage() {
                               ? "bg-gradient-to-r from-rose-600 via-amber-600 to-rose-700"
                               : "bg-gradient-to-r from-purple-600 to-indigo-600"
                           )}>
+                            {sampleVars.storeLogo && (
+                              <img
+                                src={sampleVars.storeLogo}
+                                alt={sampleVars.storeName}
+                                className="mx-auto mb-2 max-h-9 max-w-[150px] rounded-lg bg-white/95 px-2.5 py-1 object-contain shadow-xs"
+                              />
+                            )}
                             <h5 className="font-extrabold text-base tracking-tight">{sampleVars.storeName}</h5>
                             <p className="text-[11px] opacity-90 mt-0.5">
                               {selectedTemplateEvent === 'newAccount'
@@ -1098,7 +1107,7 @@ export default function AdminNotificationSettingsPage() {
                                   ))}
                                 </div>
                               ) : selectedTemplateEvent === 'abandonedCart' || selectedTemplateEvent === 'wishlistReminder' ? (
-                            <div className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 space-y-1.5">
+                            <div key={idx} className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 space-y-1.5">
                               <div className="flex justify-between text-[11px]">
                                 <span className="text-muted-foreground">Items Count:</span>
                                 <span className="font-bold text-slate-900 dark:text-white">{sampleVars.cartItemsCount} Item(s)</span>

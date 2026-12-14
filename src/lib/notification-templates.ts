@@ -539,6 +539,7 @@ export function wrapEmailInBrandedTemplate(
       <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
         <!-- Header -->
         <div style="background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%); padding: 32px 24px; text-align: center; color: white;">
+          ${storeLogo ? `<div style="margin: 0 auto 12px; text-align: center;"><img src="${escapeHtml(storeLogo)}" alt="${storeName}" style="display: inline-block; max-height: 44px; max-width: 180px; width: auto; height: auto; object-fit: contain; background-color: #ffffff; border-radius: 10px; padding: 6px 12px;" /></div>` : ''}
           <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">${storeName}</h1>
           <p style="margin: 8px 0 0; font-size: 14px; opacity: 0.9;">Official Notification</p>
         </div>
