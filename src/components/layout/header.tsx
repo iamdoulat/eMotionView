@@ -8,7 +8,7 @@ import { useRouter, usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
-import { Search, ShoppingCart, Menu, Phone, User, Heart, LayoutGrid, LogOut, MapPin, X, ChevronRight, ChevronDown, ShieldCheck, Check } from "lucide-react"
+import { Search, ShoppingCart, Menu, Phone, User, Heart, LayoutGrid, LogOut, MapPin, X, ChevronRight, ChevronDown, ShieldCheck, Check, Loader2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -20,7 +20,7 @@ import { Skeleton } from "../ui/skeleton"
 import { ClientOnly } from "../client-only"
 import { ThemeToggle } from "../theme-toggle"
 import { auth } from "@/lib/firebase"
-import { signOut } from "firebase/auth"
+import { signInWithCustomToken, signOut } from "firebase/auth"
 import { useCurrency } from "@/hooks/use-currency"
 import { currencies, currencyFlags, currencyNames } from "@/lib/currency"
 import { doc, getDoc } from "@/lib/db"
@@ -183,8 +183,72 @@ export function Header({
   const [isTopbarLoading, setIsTopbarLoading] = useState<boolean>(!initialTopbarSettings);
   const { user, role, isLoading: isAuthLoading } = useAuth();
   const isAdmin = Boolean(role && ['admin', 'manager', 'staff'].includes(role.toLowerCase()));
+  const [impersonation, setImpersonation] = useState<{
+    active: boolean;
+    adminEmail: string;
+    targetName: string;
+  }>({ active: false, adminEmail: '', targetName: '' });
+  const [isExitingImpersonation, setIsExitingImpersonation] = useState(false);
   const router = useRouter();
   const { cartCount, isInitialized: isCartInitialized } = useCart();
+
+  useEffect(() => {
+    let active = true;
+    const checkImpersonation = async () => {
+      if (isAuthLoading || !user || isAdmin) {
+        if (active) setImpersonation({ active: false, adminEmail: '', targetName: '' });
+        return;
+      }
+      try {
+        const token = await user.getIdToken();
+        const res = await fetch('/api/admin/customers/exit-impersonate', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        if (active && data?.active) {
+          setImpersonation({
+            active: true,
+            adminEmail: String(data.adminEmail || ''),
+            targetName: String(data.targetName || ''),
+          });
+        } else if (active) {
+          setImpersonation({ active: false, adminEmail: '', targetName: '' });
+        }
+      } catch {
+        if (active) setImpersonation({ active: false, adminEmail: '', targetName: '' });
+      }
+    };
+    void checkImpersonation();
+    return () => {
+      active = false;
+    };
+  }, [user, isAdmin, isAuthLoading]);
+
+  const handleExitImpersonation = async () => {
+    setIsExitingImpersonation(true);
+    try {
+      const res = await fetch('/api/admin/customers/exit-impersonate', {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.customToken) {
+        throw new Error(data?.error || 'Could not restore admin session');
+      }
+      const cred = await signInWithCustomToken(auth, data.customToken);
+      const idToken = await cred.user.getIdToken(true);
+      await fetch('/api/auth/sign-in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      });
+      window.location.assign('/admin/customers');
+    } catch (err) {
+      console.error('Exit impersonation error:', err);
+      setIsExitingImpersonation(false);
+    }
+  };
 
   // Header state
   const searchWrapperRef = useRef<HTMLElement>(null);
@@ -539,6 +603,27 @@ export function Header({
               isAnimated={topbarSettings.isAnimationEnabled}
             />
 
+            {impersonation.active && (
+              <button
+                type="button"
+                disabled={isExitingImpersonation}
+                onClick={() => void handleExitImpersonation()}
+                title={
+                  impersonation.adminEmail
+                    ? `Return to Admin (${impersonation.adminEmail})`
+                    : "Exit customer impersonation and return to Admin"
+                }
+                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-bold bg-gradient-to-r from-rose-500 via-red-500 to-orange-500 text-white shadow-xs hover:opacity-95 transition-opacity shrink-0 cursor-pointer disabled:opacity-60 mx-2"
+              >
+                {isExitingImpersonation ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <LogOut className="h-3.5 w-3.5" />
+                )}
+                <span>Exit Impersonate</span>
+              </button>
+            )}
+
             {/* Right Controls */}
             <div className="flex items-center gap-4 text-sm">
               {topbarSettings.showWhatsapp && buildWhatsappHref(topbarSettings.whatsappUrl) && (
@@ -765,6 +850,21 @@ export function Header({
                 </ScrollArea>
 
                 <div className="shrink-0 border-t bg-secondary/40 px-3 py-2.5">
+                  {impersonation.active && (
+                    <button
+                      type="button"
+                      disabled={isExitingImpersonation}
+                      onClick={() => void handleExitImpersonation()}
+                      className="mb-2 w-full inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-rose-500 via-red-500 to-orange-500 text-white shadow-xs hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-60"
+                    >
+                      {isExitingImpersonation ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <LogOut className="h-3.5 w-3.5" />
+                      )}
+                      <span>Exit Impersonate</span>
+                    </button>
+                  )}
                   <h3 className="px-1 pb-1.5 text-xs font-bold uppercase tracking-wider text-foreground">
                     Account
                   </h3>

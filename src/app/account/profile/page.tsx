@@ -312,26 +312,26 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <span className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-xs shrink-0">
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-border/80 bg-card px-4 py-3.5 sm:px-5 shadow-xs flex items-center gap-3">
+        <span className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shadow-sm shrink-0">
           <UserIcon className="h-5 w-5" />
         </span>
-        <div>
-          <h1 className="font-headline text-2xl md:text-3xl font-bold text-foreground">
+        <div className="min-w-0">
+          <h1 className="font-headline text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
             Profile Settings
           </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
+          <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
             Manage your personal info, default delivery address, and security.
           </p>
         </div>
       </div>
 
       {/* Personal Information */}
-      <Card className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
-        <CardHeader className="p-4 sm:p-5 bg-muted/40 border-b border-border">
+      <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+        <CardHeader className="p-4 sm:p-5 bg-muted/35 border-b border-border/80">
           <div className="flex items-center gap-3">
-            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground shrink-0">
+            <span className="flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shrink-0 shadow-2xs">
               <UserIcon className="h-4 w-4" />
             </span>
             <div>
@@ -406,8 +406,12 @@ export default function ProfilePage() {
             </div>
           </div>
         </CardContent>
-        <CardFooter className="p-4 sm:p-5 bg-muted/20 border-t border-border">
-          <Button onClick={handleSave} disabled={isSaving} className="rounded-xl font-semibold">
+        <CardFooter className="p-4 sm:p-5 bg-muted/20 border-t border-border/80">
+          <Button
+            onClick={handleSave}
+            disabled={isSaving}
+            className="rounded-xl font-semibold bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white border-0 shadow-xs hover:opacity-95"
+          >
             {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
           </Button>
@@ -415,10 +419,10 @@ export default function ProfilePage() {
       </Card>
 
       {/* Default Shipping Address */}
-      <Card className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
-        <CardHeader className="p-4 sm:p-5 bg-muted/40 border-b border-border">
+      <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+        <CardHeader className="p-4 sm:p-5 bg-muted/35 border-b border-border/80">
           <div className="flex items-center gap-3">
-            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground shrink-0">
+            <span className="flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shrink-0 shadow-2xs">
               <MapPin className="h-4 w-4" />
             </span>
             <div>
@@ -661,8 +665,12 @@ export default function ProfilePage() {
             </div>
           </div>
         </CardContent>
-        <CardFooter className="p-4 sm:p-5 bg-muted/20 border-t border-border">
-          <Button onClick={handleSave} disabled={isSaving} className="rounded-xl font-semibold">
+        <CardFooter className="p-4 sm:p-5 bg-muted/20 border-t border-border/80">
+          <Button
+            onClick={handleSave}
+            disabled={isSaving}
+            className="rounded-xl font-semibold bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0 shadow-xs hover:opacity-95"
+          >
             {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Address
           </Button>
@@ -670,10 +678,10 @@ export default function ProfilePage() {
       </Card>
 
       {/* Password / Security */}
-      <Card className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
-        <CardHeader className="p-4 sm:p-5 bg-muted/40 border-b border-border">
+      <Card className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+        <CardHeader className="p-4 sm:p-5 bg-muted/35 border-b border-border/80">
           <div className="flex items-center gap-3">
-            <span className="flex items-center justify-center w-8 h-8 rounded-full bg-primary text-primary-foreground shrink-0">
+            <span className="flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shrink-0 shadow-2xs">
               <Lock className="h-4 w-4" />
             </span>
             <div>
@@ -727,7 +735,7 @@ export default function ProfilePage() {
               <Button
                 onClick={handleUpdatePassword}
                 disabled={isUpdatingPassword}
-                className="rounded-xl font-semibold"
+                className="rounded-xl font-semibold bg-gradient-to-r from-sky-500 to-blue-600 text-white border-0 shadow-xs hover:opacity-95"
               >
                 {isUpdatingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Update Password

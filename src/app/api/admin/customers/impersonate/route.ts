@@ -1,6 +1,11 @@
+import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/firebase-admin';
 import { getMongoDb } from '@/lib/mongodb';
+import {
+  ADMIN_IMPERSONATION_COOKIE,
+  signImpersonationPayload,
+} from '@/lib/impersonation';
 import {
   getBootstrapAdminEmails,
   getStaffAndAdminIdentifiers,
@@ -143,10 +148,27 @@ export async function POST(req: NextRequest) {
       impersonatedBy: admin.email || admin.uid,
     });
 
+    const signedImpersonationCookie = signImpersonationPayload({
+      adminUid: admin.uid,
+      adminEmail: admin.email || '',
+      targetUid,
+      targetName: name || email || targetUid,
+      exp: Date.now() + 2 * 60 * 60 * 1000, // 2 hours
+    });
+
+    (await cookies()).set(ADMIN_IMPERSONATION_COOKIE, signedImpersonationCookie, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 2 * 60 * 60,
+      path: '/',
+    });
+
     // Audit log
     await db
       .collection('customer_impersonation_logs')
       .insertOne({
+        action: 'enter',
         adminUid: admin.uid,
         adminEmail: admin.email || '',
         targetUid,

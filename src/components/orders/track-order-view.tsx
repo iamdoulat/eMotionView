@@ -169,27 +169,40 @@ function TrackOrderInner({ inAccountShell = false }: TrackOrderViewProps) {
     : -1;
 
   return (
-    <div className={inAccountShell ? "space-y-6" : "container mx-auto px-4 py-8 md:py-12 max-w-4xl space-y-8"}>
+    <div className={inAccountShell ? "space-y-4" : "container mx-auto px-4 py-8 md:py-12 max-w-4xl space-y-8"}>
       {inAccountShell && (
-        <div className="flex items-center gap-3">
-          <span className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-xs shrink-0">
-            <PackageSearch className="h-5 w-5" />
-          </span>
-          <div>
-            <h1 className="font-headline text-2xl md:text-3xl font-bold text-foreground">
-              Track Order
-            </h1>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Select a recent order or look up any order number in real time.
-            </p>
+        <div className="rounded-2xl border border-border/80 bg-card px-4 py-3.5 sm:px-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shadow-sm shrink-0">
+              <PackageSearch className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="font-headline text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
+                Track Order
+              </h1>
+              <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
+                Select a recent order or look up any order number in real time.
+              </p>
+            </div>
           </div>
+
+          <Button
+            asChild
+            size="sm"
+            className="h-9 rounded-xl px-4 text-xs font-semibold gap-1.5 shrink-0 bg-gradient-to-r from-sky-500 to-blue-600 text-white border-0 shadow-xs hover:opacity-95"
+          >
+            <Link href="/account/orders">
+              <ShoppingBag className="h-3.5 w-3.5" />
+              All Orders
+            </Link>
+          </Button>
         </div>
       )}
 
       {/* Quick Recent Orders inside Account */}
       {inAccountShell && recentOrders.length > 0 && (
-        <div className="rounded-2xl border border-border bg-card p-4 space-y-2.5">
-          <p className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+        <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-2.5 shadow-2xs">
+          <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
             Quick Track Recent Orders
           </p>
           <div className="flex flex-wrap gap-2">
@@ -199,9 +212,9 @@ function TrackOrderInner({ inAccountShell = false }: TrackOrderViewProps) {
                 type="button"
                 onClick={() => handleQuickSelectOrder(o)}
                 className={cn(
-                  "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                  "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
                   foundOrder?.orderNumber === o.orderNumber
-                    ? "border-primary bg-primary text-primary-foreground"
+                    ? "border-transparent bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white shadow-xs"
                     : "border-border bg-background text-foreground hover:border-primary/50 hover:bg-primary/5"
                 )}
               >
@@ -295,7 +308,7 @@ function TrackOrderInner({ inAccountShell = false }: TrackOrderViewProps) {
                   </p>
                   <Button
                     type="submit"
-                    className="h-10 px-6 rounded-xl font-semibold sm:w-auto w-full"
+                    className="h-10 px-6 rounded-xl font-semibold sm:w-auto w-full bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white border-0 shadow-sm hover:opacity-95"
                     disabled={isLoading}
                   >
                     {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

@@ -1,8 +1,9 @@
 "use client";
 
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
-import { Heart, ShoppingCart, X } from 'lucide-react';
+import { Heart, ShoppingBag, ShoppingCart, X } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -34,19 +35,38 @@ export function WishlistView({ inAccountShell = false }: WishlistViewProps) {
   }
 
   return (
-    <div className={inAccountShell ? 'space-y-6' : 'container mx-auto px-4 py-6 md:py-8'}>
-      <header className="flex items-center gap-3">
-        <span className="flex items-center justify-center w-10 h-10 rounded-full bg-primary text-primary-foreground shadow-xs shrink-0">
-          <Heart className="h-5 w-5" />
-        </span>
-        <div>
-          <h1 className="font-headline text-2xl md:text-3xl font-bold text-foreground">
-            My Wishlist
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Products you saved for later ({wishlistItems.length}).
-          </p>
+    <div className={inAccountShell ? 'space-y-4' : 'container mx-auto px-4 py-6 md:py-8 space-y-5'}>
+      {/* Top Header Card */}
+      <header className="rounded-2xl border border-border/80 bg-card px-4 py-3.5 sm:px-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="h-10 w-10 rounded-xl bg-gradient-to-br from-rose-500 via-pink-500 to-fuchsia-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <Heart className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="font-headline text-lg sm:text-xl font-bold tracking-tight text-foreground truncate">
+                My Wishlist
+              </h1>
+              <Badge className="rounded-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white border-0 font-bold text-[11px] px-2.5 py-0.5 shadow-2xs">
+                {wishlistItems.length} saved
+              </Badge>
+            </div>
+            <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
+              Save favorite products to track stock and move to cart anytime.
+            </p>
+          </div>
         </div>
+
+        <Button
+          asChild
+          size="sm"
+          className="h-9 rounded-xl px-4 text-xs font-semibold gap-1.5 shrink-0 bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white border-0 shadow-xs hover:opacity-95"
+        >
+          <Link href="/products">
+            <ShoppingBag className="h-3.5 w-3.5" />
+            Browse Store
+          </Link>
+        </Button>
       </header>
 
       {wishlistItems.length > 0 ? (
@@ -60,31 +80,30 @@ export function WishlistView({ inAccountShell = false }: WishlistViewProps) {
           {wishlistItems.map((product) => (
             <Card
               key={product.id}
-              className="group overflow-hidden rounded-2xl border border-border shadow-xs hover:shadow-md transition-shadow duration-200 flex flex-col h-full bg-card"
+              className="group overflow-hidden rounded-2xl border border-border/80 shadow-xs hover:shadow-md hover:border-primary/40 transition-all duration-200 flex flex-col h-full bg-card"
             >
-              <CardHeader className="p-0 border-b border-border/70 bg-background/60">
-                <div className="flex items-center justify-end px-3 pt-2.5 pb-1">
+              <CardHeader className="p-3 pb-0">
+                <div className="relative aspect-square rounded-xl bg-white dark:bg-secondary/25 border border-border/50 overflow-hidden">
+                  <Link href={`/products/${product.permalink || product.id}`} className="block w-full h-full">
+                    <Image
+                      src={product.images?.[0] || 'https://placehold.co/600x600.png'}
+                      alt={product.name}
+                      width={300}
+                      height={300}
+                      unoptimized
+                      className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-300"
+                    />
+                  </Link>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-7 w-7 rounded-full border border-destructive/25 bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                    className="absolute top-2 right-2 h-7 w-7 rounded-full border border-destructive/25 bg-white/90 dark:bg-background/90 text-destructive hover:bg-destructive hover:text-destructive-foreground shadow-xs"
                     onClick={() => removeFromWishlist(product.id)}
                   >
                     <X className="h-3.5 w-3.5" />
                     <span className="sr-only">Remove from wishlist</span>
                   </Button>
                 </div>
-                <Link href={`/products/${product.permalink || product.id}`} className="block px-3 pb-3">
-                  <div className="aspect-square rounded-xl bg-white border border-border/50 overflow-hidden">
-                    <Image
-                      src={product.images?.[0] || 'https://placehold.co/600x600.png'}
-                      alt={product.name}
-                      width={300}
-                      height={300}
-                      className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-300"
-                    />
-                  </div>
-                </Link>
               </CardHeader>
               <CardContent className="p-3.5 flex-grow flex flex-col">
                 <h3 className="text-sm font-semibold h-10 line-clamp-2 text-foreground">
@@ -92,10 +111,14 @@ export function WishlistView({ inAccountShell = false }: WishlistViewProps) {
                     {product.name}
                   </Link>
                 </h3>
-                <p className="text-base sm:text-lg font-bold text-primary mt-2">{formatPrice(product.price)}</p>
+                <p className="text-base sm:text-lg font-extrabold text-primary mt-2">{formatPrice(product.price)}</p>
               </CardContent>
               <CardFooter className="p-3.5 pt-0">
-                <Button size="sm" className="w-full rounded-xl font-semibold" onClick={() => handleMoveToCart(product)}>
+                <Button
+                  size="sm"
+                  className="w-full h-9 rounded-xl font-semibold bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white border-0 shadow-xs hover:opacity-95"
+                  onClick={() => handleMoveToCart(product)}
+                >
                   <ShoppingCart className="mr-2 h-4 w-4" />
                   Move to Cart
                 </Button>
@@ -104,14 +127,21 @@ export function WishlistView({ inAccountShell = false }: WishlistViewProps) {
           ))}
         </div>
       ) : (
-        <div className="text-center py-14 md:py-16 border-2 border-dashed border-border rounded-2xl px-4 bg-card">
-          <span className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-primary/10 text-primary">
+        <div className="text-center py-14 md:py-16 border border-border/80 rounded-2xl px-4 bg-card shadow-xs">
+          <span className="mx-auto flex items-center justify-center h-12 w-12 rounded-2xl bg-gradient-to-br from-rose-500/15 to-fuchsia-500/15 border border-rose-500/20 text-rose-600">
             <Heart className="h-6 w-6" />
           </span>
-          <h2 className="mt-3 text-lg md:text-xl font-semibold text-foreground">Your wishlist is empty</h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">Looks like you haven&apos;t added anything yet.</p>
-          <Button asChild size="sm" className="mt-5 rounded-xl">
-            <Link href="/products">Start Shopping</Link>
+          <h2 className="mt-3 text-base sm:text-lg font-bold text-foreground">Your wishlist is empty</h2>
+          <p className="mt-1 text-xs sm:text-sm text-muted-foreground">Looks like you haven&apos;t added anything yet.</p>
+          <Button
+            asChild
+            size="sm"
+            className="mt-5 h-9 px-4 rounded-xl font-semibold gap-1.5 bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white border-0 shadow-sm hover:opacity-95"
+          >
+            <Link href="/products">
+              <ShoppingBag className="h-3.5 w-3.5" />
+              Start Shopping
+            </Link>
           </Button>
         </div>
       )}

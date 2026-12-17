@@ -1,11 +1,13 @@
 import { auth } from '@/lib/firebase-admin';
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
+import { ADMIN_IMPERSONATION_COOKIE } from '@/lib/impersonation';
 
 export async function POST() {
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get('session')?.value;
   cookieStore.delete('session');
+  cookieStore.delete(ADMIN_IMPERSONATION_COOKIE);
 
   if (sessionCookie && auth && typeof auth.verifySessionCookie === 'function') {
     try {

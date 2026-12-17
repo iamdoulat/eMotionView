@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownLeft,
@@ -49,6 +49,20 @@ export default function CustomerWalletPage() {
 
   const [voucherCode, setVoucherCode] = useState("");
   const [isRedeeming, setIsRedeeming] = useState(false);
+
+  const walletSummary = useMemo(() => {
+    const credited = transactions
+      .filter((t) => t.type !== "debit")
+      .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    const spent = transactions
+      .filter((t) => t.type === "debit")
+      .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+    return {
+      credited: Math.round(credited * 100) / 100,
+      spent: Math.round(spent * 100) / 100,
+      count: transactions.length,
+    };
+  }, [transactions]);
 
   const loadWallet = useCallback(
     async (manual = false) => {
@@ -121,75 +135,119 @@ export default function CustomerWalletPage() {
   return (
     <div className="space-y-6">
       {/* Top Wallet Balance & Voucher Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <Card className="lg:col-span-3 rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/15 via-teal-500/8 to-card shadow-sm overflow-hidden">
-          <CardHeader className="pb-3 flex flex-row items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="h-11 w-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shrink-0">
-                <Wallet className="h-5 w-5" />
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-stretch">
+        <Card className="relative lg:col-span-3 rounded-2xl border-0 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 text-white shadow-lg overflow-hidden flex flex-col justify-between">
+          {/* Decorative glow accents */}
+          <div className="pointer-events-none absolute -top-16 -right-16 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute -bottom-16 -left-12 h-40 w-40 rounded-full bg-emerald-300/15 blur-2xl" />
+
+          <CardHeader className="relative pb-3 flex flex-row items-start justify-between gap-3">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <span className="h-12 w-12 rounded-2xl bg-white/15 backdrop-blur-sm border border-white/25 text-white flex items-center justify-center shadow-inner shrink-0">
+                <Wallet className="h-6 w-6" />
               </span>
-              <div>
-                <CardDescription className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-100/90">
                   Available Wallet Balance
-                </CardDescription>
-                <CardTitle className="text-3xl sm:text-4xl font-black text-foreground mt-0.5">
-                  {isLoading ? <Skeleton className="h-9 w-36" /> : formatPrice(walletBalance)}
-                </CardTitle>
+                </p>
+                <div className="text-3xl sm:text-4xl font-black tracking-tight text-white mt-0.5">
+                  {isLoading ? (
+                    <Skeleton className="h-9 w-36 bg-white/20" />
+                  ) : (
+                    formatPrice(walletBalance)
+                  )}
+                </div>
               </div>
             </div>
             <Button
               type="button"
               size="sm"
-              variant="outline"
               disabled={isRefreshing || isLoading}
               onClick={() => void loadWallet(true)}
-              className="h-8 rounded-xl text-xs gap-1"
+              className="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs shadow-none shrink-0"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
               Refresh
             </Button>
           </CardHeader>
-          <CardContent className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              Use your wallet balance directly at online checkout or in-store POS counter to adjust your purchase total.
-            </p>
-            <Button
-              asChild
-              size="sm"
-              className="h-9 rounded-xl px-4 text-xs font-bold shrink-0 bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0 gap-1.5"
-            >
-              <Link href="/products">
-                <ShoppingBag className="h-3.5 w-3.5" />
-                Shop Now
-              </Link>
-            </Button>
+
+          <CardContent className="relative pt-2 space-y-3.5">
+            {/* Compact Wallet Metrics Strip */}
+            <div className="grid grid-cols-3 gap-2 rounded-xl bg-black/15 border border-white/15 backdrop-blur-xs px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wider text-emerald-100/80 font-semibold">
+                  Total Added
+                </p>
+                <p className="text-xs sm:text-sm font-extrabold text-white truncate">
+                  {formatPrice(walletSummary.credited)}
+                </p>
+              </div>
+              <div className="min-w-0 border-l border-white/15 pl-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-emerald-100/80 font-semibold">
+                  Total Spent
+                </p>
+                <p className="text-xs sm:text-sm font-extrabold text-white truncate">
+                  {formatPrice(walletSummary.spent)}
+                </p>
+              </div>
+              <div className="min-w-0 border-l border-white/15 pl-2.5">
+                <p className="text-[10px] uppercase tracking-wider text-emerald-100/80 font-semibold">
+                  Activity
+                </p>
+                <p className="text-xs sm:text-sm font-extrabold text-white truncate">
+                  {walletSummary.count} txn{walletSummary.count === 1 ? "" : "s"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <p className="text-[11px] sm:text-xs text-emerald-50/90 leading-snug">
+                Pay seamlessly at online checkout or in-store POS counter.
+              </p>
+              <Button
+                asChild
+                size="sm"
+                className="h-9 rounded-xl px-4 text-xs font-bold shrink-0 bg-white text-emerald-800 hover:bg-emerald-50 border-0 shadow-sm gap-1.5"
+              >
+                <Link href="/products">
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  Shop Now
+                </Link>
+              </Button>
+            </div>
           </CardContent>
         </Card>
 
         {/* Voucher Code Redeem Card */}
-        <Card className="lg:col-span-2 rounded-2xl border border-violet-500/25 bg-gradient-to-br from-violet-500/12 via-purple-500/5 to-card shadow-sm">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-bold flex items-center gap-2">
-              <TicketPercent className="h-4.5 w-4.5 text-primary" />
-              Redeem Wallet Voucher
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Enter a store wallet voucher code to top up your balance instantly.
-            </CardDescription>
+        <Card className="lg:col-span-2 rounded-2xl border border-violet-300/70 dark:border-violet-800/50 bg-gradient-to-br from-violet-50 via-purple-50/70 to-fuchsia-50/80 dark:from-violet-950/50 dark:via-purple-950/40 dark:to-fuchsia-950/40 shadow-sm flex flex-col justify-between">
+          <CardHeader className="pb-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                <TicketPercent className="h-4.5 w-4.5" />
+              </span>
+              <div>
+                <CardTitle className="text-sm sm:text-base font-bold text-foreground">
+                  Redeem Wallet Voucher
+                </CardTitle>
+                <CardDescription className="text-[11px]">
+                  Instant balance credit via gift / store voucher
+                </CardDescription>
+              </div>
+            </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-1 flex-1 flex flex-col justify-end">
             <form onSubmit={handleRedeemVoucher} className="space-y-2.5">
               <Input
                 value={voucherCode}
                 onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
                 placeholder="Enter voucher code (e.g. GIFT500)"
                 disabled={isRedeeming}
-                className="h-10 rounded-xl font-mono uppercase text-xs font-bold bg-background"
+                className="h-10 rounded-xl font-mono uppercase text-xs font-bold tracking-wider bg-white dark:bg-slate-950/80 border-violet-300/80 dark:border-violet-700/60 shadow-2xs"
               />
               <Button
                 type="submit"
                 disabled={isRedeeming || !voucherCode.trim()}
-                className="w-full h-10 rounded-xl font-bold text-xs gap-1.5 bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white border-0 shadow-sm hover:opacity-95"
+                className="w-full h-10 rounded-xl font-bold text-xs gap-1.5 bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white border-0 shadow-md hover:opacity-95 disabled:opacity-55 transition-opacity"
               >
                 {isRedeeming ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
