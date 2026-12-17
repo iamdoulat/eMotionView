@@ -16,6 +16,7 @@ import { Reviews } from '@/components/reviews';
 import { ProductQuestions } from '@/components/product-questions';
 import { ProductDetailsClient } from '@/components/product-details-client';
 import { ProductNavTabs } from '@/components/product-nav-tabs';
+import { RecentlyViewedProducts } from '@/components/recently-viewed-products';
 import { formatVideoEmbedUrl } from '@/lib/video-utils';
 import {
   Truck,
@@ -192,8 +193,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           </div>
         </div>
 
-        <div className="mt-10">
-          <div className="flex flex-col gap-10">
+        <div className="mt-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          <div className="lg:col-span-9 flex flex-col gap-10">
             {(() => {
               const videoEmbedUrl = formatVideoEmbedUrl(product.videoUrl);
               const navTabs = [
@@ -293,6 +294,21 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 </>
               );
             })()}
+          </div>
+
+          {/* Right Column: Visitor Recent View (Last 4 Products) */}
+          <div className="lg:col-span-3 lg:sticky lg:top-28">
+            <RecentlyViewedProducts
+              currentProduct={{
+                id: product.id,
+                permalink: product.permalink || product.id,
+                name: product.name,
+                price: Number(product.price || 0),
+                originalPrice: product.originalPrice ? Number(product.originalPrice) : undefined,
+                discountPercentage: product.discountPercentage ? Number(product.discountPercentage) : undefined,
+                image: product.images?.[0] || '',
+              }}
+            />
           </div>
         </div>
       </div>
