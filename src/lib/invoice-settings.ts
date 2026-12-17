@@ -24,7 +24,7 @@ export interface InvoiceTemplateSettings {
 export const defaultInvoiceSettings: InvoiceTemplateSettings = {
   templateStyle: 'modern',
   storeName: 'eMotionView',
-  storeLogoUrl: '/logo.png',
+  storeLogoUrl: '',
   companyAddress: '10/25 (9th Commercial Floor), Eastern Plaza, 70 Bir Uttam C.R Datta Road, Hatirpool, Dhaka-1205',
   companyPhone: '09677460460',
   companyEmail: 'info@motionview.com.bd',

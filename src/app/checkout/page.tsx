@@ -37,6 +37,7 @@ import {
   Banknote,
   Store,
   AlertCircle,
+  Wallet,
 } from 'lucide-react';
 import { useCart } from '@/hooks/use-cart';
 import { useCurrency } from '@/hooks/use-currency';
@@ -188,6 +189,9 @@ export default function CheckoutPage() {
   } | null>(null);
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldErrorKey, string>>>({});
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [useWalletBalance, setUseWalletBalance] = useState(false);
+  const [walletAdjustInput, setWalletAdjustInput] = useState('');
 
   const { totalItemsCount, grossSubtotal, discountTotal, netSubtotal } = useMemo(
     () => calculateCartSummary(cart),
@@ -195,7 +199,18 @@ export default function CheckoutPage() {
   );
 
   const shipping = shippingCost;
-  const total = Math.max(0, netSubtotal + shipping - couponDiscount);
+  const totalBeforeWallet = Math.max(0, netSubtotal + shipping - couponDiscount);
+  const parsedWalletInput = Math.max(0, Number(walletAdjustInput || 0) || 0);
+  const maxUsableWallet = Math.max(0, Math.min(walletBalance, totalBeforeWallet));
+  const walletApplied = useWalletBalance
+    ? Math.round(
+        Math.min(
+          maxUsableWallet,
+          walletAdjustInput.trim() === '' ? maxUsableWallet : parsedWalletInput
+        ) * 100
+      ) / 100
+    : 0;
+  const total = Math.max(0, Math.round((totalBeforeWallet - walletApplied) * 100) / 100);
 
   const isBangladesh = selectedCountry.code === 'BD';
 
@@ -339,6 +354,14 @@ export default function CheckoutPage() {
               fullName: prev.fullName || currentUser.displayName || '',
             }));
           }
+          try {
+            const headers = await getAuthHeaders();
+            const wRes = await fetch('/api/account/wallet', { headers, cache: 'no-store' });
+            if (wRes.ok) {
+              const wData = await wRes.json();
+              setWalletBalance(Math.max(0, Number(wData.walletBalance || 0)));
+            }
+          } catch {}
         } catch (err) {
           console.error('Error fetching customer profile:', err);
         }
@@ -583,6 +606,7 @@ export default function CheckoutPage() {
       items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })),
       shippingMethodId: selectedMethod?.id,
       couponCode: appliedCoupon?.code || undefined,
+      walletAmountUsed: walletApplied,
       customerName: resolvedFullName,
       customerAvatar: user?.photoURL || '',
       notes: orderNotes.trim() || undefined,
@@ -656,6 +680,11 @@ export default function CheckoutPage() {
       },
       { merge: true }
     ).catch((err) => console.error('Failed to sync profile from checkout:', err));
+
+    if (walletApplied > 0 && total <= 0) {
+      await handleCODPayment(fullPhoneNumber);
+      return;
+    }
 
     if (paymentMethod === 'bkash') {
       await handleBkashPayment(fullPhoneNumber);
@@ -1661,7 +1690,63 @@ export default function CheckoutPage() {
                     <span>- {formatPrice(couponDiscount)}</span>
                   </div>
                 )}
+                {walletApplied > 0 && (
+                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <span>Wallet Adjusted</span>
+                    <span>- {formatPrice(walletApplied)}</span>
+                  </div>
+                )}
               </div>
+
+              {walletBalance > 0 && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="use-wallet-checkout" className="flex items-center gap-2 cursor-pointer text-xs font-bold text-foreground">
+                      <Checkbox
+                        id="use-wallet-checkout"
+                        checked={useWalletBalance}
+                        onCheckedChange={(checked) => {
+                          const on = Boolean(checked);
+                          setUseWalletBalance(on);
+                          if (on) {
+                            setWalletAdjustInput(String(Math.round(Math.min(walletBalance, totalBeforeWallet) * 100) / 100));
+                          } else {
+                            setWalletAdjustInput('');
+                          }
+                        }}
+                      />
+                      <Wallet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                      <span>Use Wallet Balance</span>
+                    </label>
+                    <Badge className="bg-emerald-600 text-white border-0 font-mono text-[11px]">
+                      {formatPrice(walletBalance)}
+                    </Badge>
+                  </div>
+                  {useWalletBalance && (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min="0"
+                        max={maxUsableWallet}
+                        step="0.01"
+                        value={walletAdjustInput}
+                        onChange={(e) => setWalletAdjustInput(e.target.value)}
+                        placeholder={`Max ${maxUsableWallet}`}
+                        className="h-8 rounded-lg text-xs font-mono bg-background"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setWalletAdjustInput(String(maxUsableWallet))}
+                        className="h-8 px-2.5 rounded-lg text-[11px] font-semibold shrink-0"
+                      >
+                        Max
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <Separator />
 
@@ -1725,7 +1810,9 @@ export default function CheckoutPage() {
               <Separator />
 
               <div className="flex justify-between items-baseline">
-                <span className="text-sm font-extrabold text-foreground">Total Payable</span>
+                <span className="text-sm font-extrabold text-foreground">
+                  {walletApplied > 0 && total === 0 ? 'Paid by Wallet' : 'Total Payable'}
+                </span>
                 <span className="text-2xl font-black text-primary">{formatPrice(total)}</span>
               </div>
               <p className="text-[10px] text-muted-foreground text-right -mt-2">
@@ -1777,7 +1864,9 @@ export default function CheckoutPage() {
                 ) : (
                   <Lock className="mr-2 h-4 w-4 text-white/85" />
                 )}
-                Confirm Order • {formatPrice(total)}
+                {walletApplied > 0 && total === 0
+                  ? `Confirm Order with Wallet • ${formatPrice(walletApplied)}`
+                  : `Confirm Order • ${formatPrice(total)}`}
               </Button>
 
               <div className="flex items-center justify-center gap-3 text-[11px] text-muted-foreground font-medium flex-wrap">

@@ -14,23 +14,40 @@ import { type Order, type PaymentMethod } from "./placeholder-data";
 export function generateTransactionId(method?: string): string {
   const normMethod = (method || "").toLowerCase().trim();
   const now = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-  const extra = Math.floor(1000 + Math.random() * 9000).toString();
+
+  let randomChunk = "";
+  if (typeof globalThis !== "undefined" && globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(4);
+    globalThis.crypto.getRandomValues(bytes);
+    randomChunk = Array.from(bytes, (b) => b.toString(36).padStart(2, "0"))
+      .join("")
+      .toUpperCase()
+      .slice(0, 6);
+  } else {
+    randomChunk = (
+      Math.random().toString(36).substring(2, 6) +
+      Math.floor(10 + Math.random() * 89).toString()
+    )
+      .toUpperCase()
+      .slice(0, 6);
+  }
 
   switch (normMethod) {
     case "bkash":
       // Standard bKash format: BK followed by alphanumeric (e.g. BK9X82A47M)
-      return `BK${now}${random}`.substring(0, 12);
+      return `BK${now}${randomChunk}`.substring(0, 14);
     case "sslcommerz":
-      return `SSL-${now}-${random}`;
+      return `SSL-${now}-${randomChunk}`;
     case "cod":
-      return `COD-${now}-${random}`;
+      return `COD-${now}-${randomChunk}`;
     case "stripe":
-      return `TXN-STR-${now}-${random}`;
+      return `TXN-STR-${now}-${randomChunk}`;
     case "paypal":
-      return `PAYID-${now}-${random}`;
+      return `PAYID-${now}-${randomChunk}`;
+    case "wallet":
+      return `WAL-${now}-${randomChunk}`;
     default:
-      return `TRX-${now}-${random}`;
+      return `TRX-${now}-${randomChunk}`;
   }
 }
 
@@ -109,6 +126,8 @@ export function getPaymentMethodName(method?: string): string {
       return "PayPal";
     case "card":
       return "Credit/Debit Card";
+    case "wallet":
+      return "Customer Wallet";
     default:
       return method ? method.toUpperCase() : "Cash on Delivery";
   }

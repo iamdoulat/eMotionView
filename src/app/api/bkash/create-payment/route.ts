@@ -10,6 +10,7 @@ import {
   resolveSiteOrigin,
   savePendingGatewayOrder,
 } from '@/lib/payment-gateways';
+import { resolveAuthorizedWalletDeduction } from '@/lib/wallet-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,8 +38,26 @@ export async function POST(req: NextRequest) {
       couponCode: input.couponCode,
     });
 
-    if (computed.total <= 0) {
-      return NextResponse.json({ error: 'Order total must be greater than 0 for bKash checkout.' }, { status: 400 });
+    const walletUsed =
+      input.walletAmountUsed > 0
+        ? await resolveAuthorizedWalletDeduction(
+            {
+              uid: user.uid,
+              email: user.email || input.customerEmail,
+              name: input.customerName,
+              phone: input.shippingAddress?.phone,
+            },
+            input.walletAmountUsed,
+            computed.total
+          )
+        : 0;
+    const gatewayAmount = Math.max(0, Math.round((computed.total - walletUsed) * 100) / 100);
+
+    if (gatewayAmount <= 0) {
+      return NextResponse.json(
+        { error: 'Wallet balance covers full total. Complete checkout via Wallet directly.' },
+        { status: 400 }
+      );
     }
 
     const { orderId, orderNumber } = generateServerOrderIds();
@@ -46,7 +65,7 @@ export async function POST(req: NextRequest) {
     const origin = resolveSiteOrigin(req);
 
     const bkashRes = await createBkashPayment(cfg, tokenData.id_token, {
-      amount: computed.total.toFixed(2),
+      amount: gatewayAmount.toFixed(2),
       currency: 'BDT',
       merchantInvoiceNumber: orderNumber,
       callbackURL: `${origin}/checkout/callback`,
@@ -66,7 +85,8 @@ export async function POST(req: NextRequest) {
       shippingAddress: input.shippingAddress,
       notes: input.notes,
       computed,
-      expectedTotal: computed.total,
+      walletAmountUsed: walletUsed,
+      expectedTotal: gatewayAmount,
       consumed: false,
       createdAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),

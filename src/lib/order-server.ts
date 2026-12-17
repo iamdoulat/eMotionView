@@ -10,6 +10,7 @@ import { revalidatePublicCache } from '@/lib/public-data';
 import type { AuthenticatedUser } from '@/lib/server-auth';
 import type { Currency, Order, PaymentMethod } from '@/lib/placeholder-data';
 import { generateTransactionId } from '@/lib/trx-id';
+import { applyWalletTransaction } from '@/lib/wallet-server';
 
 export interface RequestedCartItem {
   productId: string;
@@ -202,6 +203,7 @@ export async function finalizeAndPersistOrder(params: {
   paymentStatus: 'pending' | 'completed';
   paymentDetails: Order['paymentDetails'];
   computed: ComputedOrderSummary;
+  walletAmountUsed?: number;
 }): Promise<Order> {
   const db = await getMongoDb();
   const {
@@ -217,7 +219,25 @@ export async function finalizeAndPersistOrder(params: {
     paymentStatus,
     paymentDetails,
     computed,
+    walletAmountUsed = 0,
   } = params;
+
+  const cleanWalletUsed = Math.max(0, Math.round((Number(walletAmountUsed) || 0) * 100) / 100);
+  if (cleanWalletUsed > 0) {
+    await applyWalletTransaction({
+      customerIdentifier: {
+        uid: user.uid,
+        email: user.email || '',
+        phone: shippingAddress?.phone,
+        name: customerName,
+      },
+      type: 'debit',
+      amount: cleanWalletUsed,
+      description: `Wallet balance adjusted on Order ${orderNumber}`,
+      referenceId: orderId,
+      createdBy: user.email || user.uid,
+    });
+  }
 
   // Atomically consume coupon if one was applied (prevents race condition exceeding usageLimit)
   if (computed.couponId) {
@@ -255,6 +275,8 @@ export async function finalizeAndPersistOrder(params: {
     paymentDetails?.transactionId ||
     generateTransactionId(paymentMethod);
 
+  const payableDue = Math.max(0, Math.round((computed.total - cleanWalletUsed) * 100) / 100);
+
   const newOrder: Order = {
     id: orderId,
     userId: user.uid,
@@ -265,6 +287,7 @@ export async function finalizeAndPersistOrder(params: {
     customerAvatar,
     status: 'Pending',
     total: computed.total,
+    ...(cleanWalletUsed > 0 ? { walletAmountUsed: cleanWalletUsed } : {}),
     currency: (currency || 'BDT') as Currency,
     ...(computed.couponCode ? { couponCode: computed.couponCode } : {}),
     ...(computed.couponDiscount > 0 ? { couponDiscount: computed.couponDiscount } : {}),
@@ -277,7 +300,8 @@ export async function finalizeAndPersistOrder(params: {
       status: paymentStatus,
       transactionId: finalTrxId,
       trxID: finalTrxId,
-      amount: computed.total,
+      amount: payableDue,
+      ...(cleanWalletUsed > 0 ? { walletAmountUsed: cleanWalletUsed, payableDue } : {}),
       currency: (currency || 'BDT') as Currency,
     },
     shippingAddress,

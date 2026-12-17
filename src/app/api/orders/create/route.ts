@@ -5,6 +5,7 @@ import { enforceRateLimit } from '@/lib/rate-limit';
 import { computeAuthoritativeOrder, finalizeAndPersistOrder, generateServerOrderIds } from '@/lib/order-server';
 import { getStoreCurrency, normalizeCheckoutInput } from '@/lib/payment-gateways';
 import { generateTransactionId } from '@/lib/trx-id';
+import { resolveAuthorizedWalletDeduction } from '@/lib/wallet-server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,11 +21,6 @@ export async function POST(req: NextRequest) {
     }
 
     const db = await getMongoDb();
-    const codDoc = await db.collection('admin_settings').findOne({ _id: 'cod_payment' as any });
-    if (codDoc && codDoc.isEnabled === false) {
-      return NextResponse.json({ success: false, error: 'Cash on Delivery is currently disabled.' }, { status: 400 });
-    }
-
     const body = await req.json();
     const input = normalizeCheckoutInput(body, user);
     const computed = await computeAuthoritativeOrder({
@@ -33,9 +29,35 @@ export async function POST(req: NextRequest) {
       couponCode: input.couponCode,
     });
 
+    const walletUsed =
+      input.walletAmountUsed > 0
+        ? await resolveAuthorizedWalletDeduction(
+            {
+              uid: user.uid,
+              email: user.email || input.customerEmail,
+              name: input.customerName,
+              phone: input.shippingAddress?.phone,
+            },
+            input.walletAmountUsed,
+            computed.total
+          )
+        : 0;
+
+    const remainingPayable = Math.max(0, Math.round((computed.total - walletUsed) * 100) / 100);
+    const isFullWallet = walletUsed > 0 && remainingPayable === 0;
+
+    if (!isFullWallet) {
+      const codDoc = await db.collection('admin_settings').findOne({ _id: 'cod_payment' as any });
+      if (codDoc && codDoc.isEnabled === false) {
+        return NextResponse.json({ success: false, error: 'Cash on Delivery is currently disabled.' }, { status: 400 });
+      }
+    }
+
     const currency = await getStoreCurrency();
     const { orderId, orderNumber } = generateServerOrderIds();
-    const codTrxId = generateTransactionId('cod');
+    const paymentMethod = isFullWallet ? 'wallet' : 'cod';
+    const paymentStatus = isFullWallet ? 'completed' : 'pending';
+    const trxId = generateTransactionId(paymentMethod);
 
     const createdOrder = await finalizeAndPersistOrder({
       orderId,
@@ -46,18 +68,21 @@ export async function POST(req: NextRequest) {
       currency,
       shippingAddress: input.shippingAddress,
       notes: input.notes,
-      paymentMethod: 'cod',
-      paymentStatus: 'pending',
+      paymentMethod,
+      paymentStatus,
       paymentDetails: {
-        method: 'cod',
-        status: 'pending',
-        transactionId: codTrxId,
-        trxID: codTrxId,
-        amount: computed.total,
+        method: paymentMethod,
+        status: paymentStatus,
+        transactionId: trxId,
+        trxID: trxId,
+        amount: remainingPayable,
+        ...(walletUsed > 0 ? { walletAmountUsed: walletUsed, payableDue: remainingPayable } : {}),
         currency,
         createdAt: new Date().toISOString(),
+        ...(isFullWallet ? { paidAt: new Date().toISOString() } : {}),
       },
       computed,
+      walletAmountUsed: walletUsed,
     });
 
     return NextResponse.json({
@@ -65,7 +90,9 @@ export async function POST(req: NextRequest) {
       orderId: createdOrder.id,
       orderNumber: createdOrder.orderNumber,
       total: createdOrder.total,
-      trxID: codTrxId,
+      walletAmountUsed: walletUsed,
+      payableDue: remainingPayable,
+      trxID: trxId,
     });
   } catch (error: any) {
     console.error('COD Order creation error:', error);

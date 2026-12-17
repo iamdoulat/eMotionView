@@ -77,7 +77,7 @@ export type ShippingAddress = {
   addressType?: 'home' | 'office';
 }
 
-export type PaymentMethod = 'card' | 'bkash' | 'sslcommerz' | 'cod' | 'stripe' | 'paypal';
+export type PaymentMethod = 'card' | 'bkash' | 'sslcommerz' | 'cod' | 'stripe' | 'paypal' | 'wallet';
 export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
 export type Currency = 'USD' | 'CAD' | 'BDT' | 'QAR' | 'AED' | 'SAR';
 
@@ -137,6 +137,8 @@ export type PaymentDetails = {
   transactionId?: string;
   trxID?: string;
   amount?: number;
+  walletAmountUsed?: number;
+  payableDue?: number;
   currency?: string;
   paidAt?: string;
   createdAt?: string;
@@ -225,6 +227,7 @@ export type Order = {
   customerEmail: string;
   status: 'Pending' | 'Delivered' | 'Processing' | 'Shipped' | 'Cancelled';
   total: number;
+  walletAmountUsed?: number;
   currency?: Currency; // Currency used for this order
   couponCode?: string;
   couponDiscount?: number;

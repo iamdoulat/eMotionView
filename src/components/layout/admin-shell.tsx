@@ -48,12 +48,12 @@ export function AdminShell({
   const fallbackAdminHref = getFirstAccessibleAdminPath(effectiveRole, effectivePermissions);
 
   return (
-    <div className="container mx-auto px-4 py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-        <div className="lg:col-span-1">
+    <div className="container mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-6 lg:py-8">
+      <div className="flex flex-col lg:flex-row lg:items-start gap-5 lg:gap-6 xl:gap-8">
+        <div className="w-full lg:w-[248px] xl:w-[268px] shrink-0">
           <AdminSidebar role={effectiveRole} permissions={effectivePermissions} />
         </div>
-        <div className="lg:col-span-4 min-w-0">
+        <div className="flex-1 min-w-0 w-full">
           {hasRouteAccess ? (
             children
           ) : (

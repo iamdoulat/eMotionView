@@ -27,6 +27,8 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
     : order.total;
   const shipping = order.shippingMethod?.cost ?? Math.max(0, order.total - subtotal);
   const couponDiscount = (order as any).couponDiscount || 0;
+  const walletUsed = Number((order as any).walletAmountUsed || order.paymentDetails?.walletAmountUsed || 0);
+  const payableRemaining = Math.max(0, Math.round((Number(order.total || 0) - walletUsed) * 100) / 100);
   const trxId = getOrderTransactionId(order);
 
   // Generate QR code pointing to live tracking URL
@@ -225,9 +227,15 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                     <span>-{formatPrice(couponDiscount)}</span>
                   </div>
                 )}
+                {walletUsed > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-bold">
+                    <span>Wallet Adjusted</span>
+                    <span>-{formatPrice(walletUsed)}</span>
+                  </div>
+                )}
                 <div className="border-t-2 border-slate-900 pt-2 flex justify-between text-sm font-black text-slate-900">
-                  <span>Total Payable:</span>
-                  <span style={{ color: settings.accentColor }}>{formatPrice(order.total)}</span>
+                  <span>{walletUsed > 0 ? 'Remaining Payable:' : 'Total Payable:'}</span>
+                  <span style={{ color: settings.accentColor }}>{formatPrice(walletUsed > 0 ? payableRemaining : order.total)}</span>
                 </div>
                 <p className="text-[10px] text-slate-400 text-right">All taxes and VAT included</p>
               </div>
@@ -261,7 +269,16 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
           <div className="space-y-6 text-slate-800">
             <div className="flex justify-between items-start pb-4 border-b border-slate-300">
               <div>
-                <h1 className="text-xl font-bold tracking-tight">{settings.storeName}</h1>
+                <div className="flex items-center gap-2.5 mb-1">
+                  {settings.storeLogoUrl ? (
+                    <img
+                      src={settings.storeLogoUrl}
+                      alt={settings.storeName}
+                      className="h-8 w-auto object-contain"
+                    />
+                  ) : null}
+                  <h1 className="text-xl font-bold tracking-tight">{settings.storeName}</h1>
+                </div>
                 <p className="text-xs text-slate-500">{settings.companyAddress}</p>
                 <p className="text-xs text-slate-500">{settings.companyPhone} • {settings.companyEmail}</p>
               </div>
@@ -325,9 +342,15 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                     <span>-{formatPrice(couponDiscount)}</span>
                   </div>
                 )}
+                {walletUsed > 0 && (
+                  <div className="flex justify-between text-emerald-600 font-bold">
+                    <span>Wallet Adjusted:</span>
+                    <span>-{formatPrice(walletUsed)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-bold text-sm border-t border-slate-300 pt-1">
-                  <span>Total:</span>
-                  <span>{formatPrice(order.total)}</span>
+                  <span>{walletUsed > 0 ? 'Remaining:' : 'Total:'}</span>
+                  <span>{formatPrice(walletUsed > 0 ? payableRemaining : order.total)}</span>
                 </div>
               </div>
             </div>
@@ -342,6 +365,13 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
         {settings.templateStyle === 'classic' && (
           <div className="space-y-6 border-4 border-double border-slate-300 p-6">
             <div className="text-center space-y-1 border-b pb-4">
+              {settings.storeLogoUrl ? (
+                <img
+                  src={settings.storeLogoUrl}
+                  alt={settings.storeName}
+                  className="h-10 w-auto object-contain mx-auto mb-1.5"
+                />
+              ) : null}
               <h1 className="text-2xl font-serif font-black tracking-wide uppercase">{settings.storeName}</h1>
               <p className="text-xs text-slate-600">{settings.companyAddress}</p>
               <p className="text-xs text-slate-500">Phone: {settings.companyPhone} | Email: {settings.companyEmail}</p>
@@ -395,7 +425,8 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                 <div className="flex justify-between"><span>Subtotal:</span><span>{formatPrice(subtotal)}</span></div>
                 <div className="flex justify-between"><span>Shipping:</span><span>{formatPrice(shipping)}</span></div>
                 {couponDiscount > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>Discount:</span><span>-{formatPrice(couponDiscount)}</span></div>}
-                <div className="flex justify-between font-bold border-t pt-1"><span>Net Amount:</span><span>{formatPrice(order.total)}</span></div>
+                {walletUsed > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>Wallet Adjusted:</span><span>-{formatPrice(walletUsed)}</span></div>}
+                <div className="flex justify-between font-bold border-t pt-1"><span>{walletUsed > 0 ? 'Remaining Payable:' : 'Net Amount:'}</span><span>{formatPrice(walletUsed > 0 ? payableRemaining : order.total)}</span></div>
               </div>
             </div>
 
@@ -415,6 +446,13 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
         {/* Style Variant 4: Thermal Slip */}
         {settings.templateStyle === 'thermal' && (
           <div className="space-y-4 text-center">
+            {settings.storeLogoUrl ? (
+              <img
+                src={settings.storeLogoUrl}
+                alt={settings.storeName}
+                className="h-9 w-auto object-contain mx-auto"
+              />
+            ) : null}
             <h1 className="text-base font-black uppercase">{settings.storeName}</h1>
             <p className="text-[11px]">{settings.companyAddress}</p>
             <p className="text-[11px]">Tel: {settings.companyPhone}</p>
@@ -442,7 +480,8 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
               <p>Subtotal: {formatPrice(subtotal)}</p>
               <p>Delivery: {formatPrice(shipping)}</p>
               {couponDiscount > 0 && <p className="font-bold">Discount: -{formatPrice(couponDiscount)}</p>}
-              <p className="font-black text-sm border-t border-dashed pt-1">TOTAL: {formatPrice(order.total)}</p>
+              {walletUsed > 0 && <p className="font-bold">Wallet Adjusted: -{formatPrice(walletUsed)}</p>}
+              <p className="font-black text-sm border-t border-dashed pt-1">{walletUsed > 0 ? 'PAYABLE:' : 'TOTAL:'} {formatPrice(walletUsed > 0 ? payableRemaining : order.total)}</p>
             </div>
             <p className="text-[10px] pt-2 border-t border-dashed">
               {settings.footerNotes}

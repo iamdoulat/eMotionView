@@ -21,6 +21,7 @@ export interface EnrichedAdminCustomer {
   country: string;
   city: string;
   points: number;
+  walletBalance: number;
   ordersCount: number;
   totalSpent: number;
   wishlistCount: number;
@@ -320,6 +321,7 @@ export async function GET(req: NextRequest) {
         country,
         city,
         points: Math.max(0, Number(doc.points || 0)),
+        walletBalance: Math.round(Math.max(0, Number(doc.walletBalance || 0)) * 100) / 100,
         ordersCount: ordStats.count,
         totalSpent: Math.round(ordStats.totalSpent * 100) / 100,
         wishlistCount: wishlistCountByUid.get(id) || 0,

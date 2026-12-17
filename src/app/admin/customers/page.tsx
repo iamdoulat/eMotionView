@@ -33,6 +33,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCurrency } from "@/hooks/use-currency";
 import { useToast } from "@/hooks/use-toast";
 import { getAuthHeaders } from "@/lib/db";
+import { auth } from "@/lib/firebase";
+import { signInWithCustomToken } from "firebase/auth";
 import {
   Award,
   ChevronLeft,
@@ -41,6 +43,7 @@ import {
   Eye,
   Heart,
   Loader2,
+  LogIn,
   Mail,
   MapPin,
   Phone,
@@ -70,6 +73,7 @@ interface AdminCustomerRow {
   country: string;
   city: string;
   points: number;
+  walletBalance?: number;
   ordersCount: number;
   totalSpent: number;
   wishlistCount: number;
@@ -123,6 +127,8 @@ export default function AdminCustomersPage() {
   const [customerToView, setCustomerToView] = useState<AdminCustomerRow | null>(null);
   const [customerToEdit, setCustomerToEdit] = useState<AdminCustomerRow | null>(null);
   const [customerToDelete, setCustomerToDelete] = useState<AdminCustomerRow | null>(null);
+  const [customerToImpersonate, setCustomerToImpersonate] = useState<AdminCustomerRow | null>(null);
+  const [isImpersonating, setIsImpersonating] = useState(false);
   const mobileInputRef = useRef<HTMLInputElement | null>(null);
   const countryInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -286,6 +292,57 @@ export default function AdminCustomersPage() {
     }
   };
 
+  const handleImpersonateCustomer = async () => {
+    if (!customerToImpersonate) return;
+    setIsImpersonating(true);
+    try {
+      const headers = {
+        ...(await getAuthHeaders()),
+        "Content-Type": "application/json",
+      };
+      const res = await fetch("/api/admin/customers/impersonate", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          customerId: customerToImpersonate.id,
+          uid: customerToImpersonate.uid,
+          email: customerToImpersonate.email,
+          name: customerToImpersonate.name,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.customToken) {
+        throw new Error(data?.error || "Failed to generate customer login session.");
+      }
+
+      const cred = await signInWithCustomToken(auth, data.customToken);
+      const idToken = await cred.user.getIdToken(true);
+      const sessionRes = await fetch("/api/auth/sign-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      if (!sessionRes.ok) {
+        const sErr = await sessionRes.json().catch(() => ({}));
+        throw new Error(sErr?.error || "Could not create customer session cookie.");
+      }
+
+      toast({
+        title: `Impersonating ${customerToImpersonate.name}`,
+        description: "Signed in as customer without password. Redirecting to customer dashboard...",
+      });
+      setCustomerToImpersonate(null);
+      window.location.assign("/account/orders");
+    } catch (error: any) {
+      toast({
+        variant: "destructive",
+        title: "Impersonation Failed",
+        description: error?.message || "Could not sign in as customer.",
+      });
+      setIsImpersonating(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -305,6 +362,16 @@ export default function AdminCustomersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            asChild
+            size="sm"
+            className="h-9 rounded-xl text-xs font-semibold gap-1.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:opacity-95 text-white shadow-md border-0"
+          >
+            <Link href="/admin/wallets">
+              <Wallet className="h-3.5 w-3.5" />
+              Customer Wallets
+            </Link>
+          </Button>
           <Button
             asChild
             size="sm"
@@ -494,7 +561,7 @@ export default function AdminCustomersPage() {
                       <TableHead className="min-w-[140px]">Mobile Number</TableHead>
                       <TableHead className="min-w-[140px]">Country</TableHead>
                       <TableHead className="min-w-[140px]">Orders &amp; Spend</TableHead>
-                      <TableHead className="text-center">Points</TableHead>
+                      <TableHead className="text-center">Points &amp; Wallet</TableHead>
                       <TableHead className="text-center">Status</TableHead>
                       <TableHead className="hidden xl:table-cell">Joined / Last Active</TableHead>
                       <TableHead className="text-right w-[135px]">Actions</TableHead>
@@ -571,10 +638,19 @@ export default function AdminCustomersPage() {
                             </div>
                           </TableCell>
 
-                          <TableCell className="text-center font-semibold tabular-nums text-xs">
-                            <Badge variant="outline" className="font-mono text-[11px]">
-                              {cust.points.toLocaleString()} pts
-                            </Badge>
+                          <TableCell className="text-center font-semibold tabular-nums text-xs space-y-1">
+                            <div>
+                              <Badge variant="outline" className="font-mono text-[11px]">
+                                {cust.points.toLocaleString()} pts
+                              </Badge>
+                            </div>
+                            <div>
+                              <Link href="/admin/wallets">
+                                <Badge className="font-mono text-[11px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">
+                                  Wallet: {formatPrice(Number(cust.walletBalance || 0))}
+                                </Badge>
+                              </Link>
+                            </div>
                           </TableCell>
 
                           <TableCell className="text-center">
@@ -609,6 +685,16 @@ export default function AdminCustomersPage() {
                                 title="View Customer Details"
                               >
                                 <Eye className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                onClick={() => setCustomerToImpersonate(cust)}
+                                className="h-8 w-8 rounded-full bg-gradient-to-br from-indigo-500/15 to-violet-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:from-indigo-600 hover:to-violet-600 hover:text-white"
+                                title="Impersonate Customer (Login without password)"
+                              >
+                                <LogIn className="h-3.5 w-3.5" />
                               </Button>
                               <Button
                                 type="button"
@@ -785,7 +871,21 @@ export default function AdminCustomersPage() {
               </div>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="gap-2">
+            {customerToView && (
+              <Button
+                type="button"
+                onClick={() => {
+                  const target = customerToView;
+                  setCustomerToView(null);
+                  setCustomerToImpersonate(target);
+                }}
+                className="rounded-xl gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white border-0"
+              >
+                <LogIn className="h-4 w-4" />
+                Impersonate Login
+              </Button>
+            )}
             <Button type="button" onClick={() => setCustomerToView(null)} className="rounded-xl">
               Close
             </Button>
@@ -955,6 +1055,51 @@ export default function AdminCustomersPage() {
               className="rounded-xl bg-destructive hover:bg-destructive/90"
             >
               Delete Customer
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Customer Impersonate Confirmation Dialog */}
+      <AlertDialog
+        open={!!customerToImpersonate}
+        onOpenChange={(open) => {
+          if (!open && !isImpersonating) setCustomerToImpersonate(null);
+        }}
+      >
+        <AlertDialogContent className="rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <span className="h-8 w-8 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0">
+                <LogIn className="h-4 w-4" />
+              </span>
+              Impersonate Customer Account?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              You will be signed in directly as{" "}
+              <strong className="text-foreground">{customerToImpersonate?.name}</strong> (
+              {customerToImpersonate?.email || customerToImpersonate?.mobileNumber || customerToImpersonate?.id})
+              without needing a password. To return to the Admin panel afterwards, sign out from My Account and log back in as Admin.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isImpersonating} className="rounded-xl">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isImpersonating}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleImpersonateCustomer();
+              }}
+              className="rounded-xl gap-1.5 bg-gradient-to-r from-indigo-600 via-primary to-violet-600 text-white border-0"
+            >
+              {isImpersonating ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <LogIn className="h-4 w-4" />
+              )}
+              Login as Customer
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

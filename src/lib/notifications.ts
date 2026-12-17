@@ -34,6 +34,11 @@ export interface SendNotificationPayload {
   event: NotificationEventType;
   order: Order;
   customMessage?: string;
+  channelOverrides?: {
+    email?: boolean;
+    whatsapp?: boolean;
+    sms?: boolean;
+  };
 }
 
 export interface NotificationDispatchResult {
@@ -454,8 +459,30 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   `, vars, emailItems);
   const adminWhatsAppBody = `🚨 *[${vars.storeName} Admin Alert]*\nEvent: *${event.replace('_', ' ').toUpperCase()}*\nOrder: *#${vars.orderNumber}*\nCustomer: ${vars.customerName}\nPhone: ${vars.customerPhone || 'N/A'}\nTotal: *${vars.totalAmount}* (${vars.paymentMethod})\n\nItems:\n${vars.itemsList}`;
 
+  const overrides = payload.channelOverrides;
+  const sendCustomerEmail =
+    overrides?.email !== undefined ? overrides.email : Boolean(channelConfig.customerEmail);
+  const sendAdminEmail =
+    overrides?.email !== undefined
+      ? overrides.email && Boolean(channelConfig.adminEmail)
+      : Boolean(channelConfig.adminEmail);
+  const sendCustomerWhatsApp =
+    overrides?.whatsapp !== undefined
+      ? overrides.whatsapp
+      : Boolean(channelConfig.customerWhatsApp);
+  const sendAdminWhatsApp =
+    overrides?.whatsapp !== undefined
+      ? overrides.whatsapp && Boolean(channelConfig.adminWhatsApp)
+      : Boolean(channelConfig.adminWhatsApp);
+  const sendCustomerSMS =
+    overrides?.sms !== undefined ? overrides.sms : Boolean(channelConfig.customerSMS);
+  const sendAdminSMS =
+    overrides?.sms !== undefined
+      ? overrides.sms && Boolean(channelConfig.adminSMS)
+      : Boolean(channelConfig.adminSMS);
+
   // 1. Customer Email
-  if (channelConfig.customerEmail && customerEmail && settings.smtp.enabled) {
+  if (sendCustomerEmail && customerEmail && settings.smtp.enabled) {
     result.email.attempted = true;
     const res = await sendSMTPEmail(settings.smtp, customerEmail, emailSubject, emailHtml);
     result.email.success = res.success;
@@ -463,13 +490,13 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   }
 
   // 2. Admin Email Alert
-  if (channelConfig.adminEmail && adminEmail && settings.smtp.enabled) {
+  if (sendAdminEmail && adminEmail && settings.smtp.enabled) {
     result.email.attempted = true;
     await sendSMTPEmail(settings.smtp, adminEmail, `[ADMIN ALERT] ${emailSubject}`, adminEmailHtml);
   }
 
   // 3. Customer WhatsApp
-  if (channelConfig.customerWhatsApp && customerPhone && settings.whatsapp.enabled) {
+  if (sendCustomerWhatsApp && customerPhone && settings.whatsapp.enabled) {
     result.whatsapp.attempted = true;
     const res = await sendWhatsAppMessage(settings.whatsapp, customerPhone, whatsappBody);
     result.whatsapp.success = res.success;
@@ -477,13 +504,13 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   }
 
   // 4. Admin WhatsApp Alert
-  if (channelConfig.adminWhatsApp && adminPhone && settings.whatsapp.enabled) {
+  if (sendAdminWhatsApp && adminPhone && settings.whatsapp.enabled) {
     result.whatsapp.attempted = true;
     await sendWhatsAppMessage(settings.whatsapp, adminPhone, adminWhatsAppBody);
   }
 
   // 5. Customer SMS
-  if (channelConfig.customerSMS && customerPhone && settings.sms.enabled) {
+  if (sendCustomerSMS && customerPhone && settings.sms.enabled) {
     result.sms.attempted = true;
     const res = await sendSMSNotification(settings.sms, customerPhone, smsBody);
     result.sms.success = res.success;
@@ -491,7 +518,7 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   }
 
   // 6. Admin SMS Alert
-  if (channelConfig.adminSMS && (settings.events.adminSMSRecipient || adminPhone) && settings.sms.enabled) {
+  if (sendAdminSMS && (settings.events.adminSMSRecipient || adminPhone) && settings.sms.enabled) {
     result.sms.attempted = true;
     const adminSmsText = `${vars.storeName}: Alert! New order #${vars.orderNumber} (${event}). Total: ${vars.totalAmount}`;
     await sendSMSNotification(settings.sms, settings.events.adminSMSRecipient || adminPhone, adminSmsText);

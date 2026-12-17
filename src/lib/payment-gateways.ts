@@ -62,6 +62,7 @@ export function normalizeCheckoutInput(body: any, user: AuthenticatedUser) {
     items: rawItems,
     shippingMethodId: typeof body?.shippingMethodId === 'string' ? body.shippingMethodId.trim() : undefined,
     couponCode: typeof body?.couponCode === 'string' ? body.couponCode.trim() : undefined,
+    walletAmountUsed: Math.max(0, Math.round((Number(body?.walletAmountUsed || 0) || 0) * 100) / 100),
     customerName: fullName,
     customerEmail,
     customerAvatar: typeof body?.customerAvatar === 'string' ? body.customerAvatar.slice(0, 500) : '',
@@ -277,6 +278,7 @@ export interface PendingGatewayOrder {
   shippingAddress: Order['shippingAddress'];
   notes?: string;
   computed: ComputedOrderSummary;
+  walletAmountUsed?: number;
   expectedTotal: number;
   consumed?: boolean;
   trxID?: string;
@@ -385,6 +387,7 @@ export async function finalizePendingGatewayOrder(params: {
       transactionId: finalTrxId,
     },
     computed: pending.computed,
+    walletAmountUsed: pending.walletAmountUsed,
   });
 
   return {

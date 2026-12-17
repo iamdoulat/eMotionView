@@ -161,6 +161,65 @@
   display: none;
 }
 
+/* Light, sleek POS scrollbar: completely hidden when idle, visible for 5s on scroll */
+.pos-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.pos-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 6px;
+  height: 5px;
+}
+
+.pos-scrollbar[data-scrolling="true"] {
+  -ms-overflow-style: auto;
+  scrollbar-width: auto;
+}
+
+.pos-scrollbar[data-scrolling="true"]::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 5px;
+}
+
+.pos-scrollbar[data-scrolling="true"]::-webkit-scrollbar-track {
+  background: rgba(139, 92, 246, 0.06);
+  border-radius: 9999px;
+}
+
+.pos-scrollbar[data-scrolling="true"]::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.28);
+  border-radius: 9999px;
+}
+
+.pos-scrollbar[data-scrolling="true"]::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.5);
+}
+
+.dark .pos-scrollbar[data-scrolling="true"]::-webkit-scrollbar-track {
+  background: rgba(167, 139, 250, 0.08);
+}
+
+.dark .pos-scrollbar[data-scrolling="true"]::-webkit-scrollbar-thumb {
+  background: rgba(167, 139, 250, 0.34);
+}
+
+.dark .pos-scrollbar[data-scrolling="true"]::-webkit-scrollbar-thumb:hover {
+  background: rgba(167, 139, 250, 0.55);
+}
+
+@supports (-moz-appearance: none) {
+  .pos-scrollbar[data-scrolling="true"] {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(139, 92, 246, 0.32) rgba(139, 92, 246, 0.06);
+  }
+  .dark .pos-scrollbar[data-scrolling="true"] {
+    scrollbar-color: rgba(167, 139, 250, 0.36) rgba(167, 139, 250, 0.08);
+  }
+}
+
 /* Homepage Product Grid responsive column counts driven by Admin Settings */
 .hp-auto-grid {
   display: grid;

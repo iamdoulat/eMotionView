@@ -29,19 +29,44 @@ export default function StandaloneInvoicePage() {
     const loadData = async () => {
       setIsLoading(true);
       try {
-        // 1. Fetch Order
-        const orderSnap = await getDoc(doc(db, 'orders', orderId));
+        const [orderSnap, settingsSnap, generalSnap, homepageSnap] = await Promise.all([
+          getDoc(doc(db, 'orders', orderId)),
+          getDoc(doc(db, 'admin_settings', 'invoice')),
+          getDoc(doc(db, 'settings', 'general')),
+          getDoc(doc(db, 'public_content', 'homepage')),
+        ]);
+
         if (orderSnap.exists()) {
           setOrder({ id: orderSnap.id, ...orderSnap.data() } as Order);
         } else {
           setOrder(null);
         }
 
-        // 2. Fetch Invoice Settings
-        const settingsSnap = await getDoc(doc(db, 'admin_settings', 'invoice'));
-        if (settingsSnap.exists()) {
-          setSettings({ ...defaultInvoiceSettings, ...settingsSnap.data() } as InvoiceTemplateSettings);
-        }
+        const general = generalSnap.exists() ? (generalSnap.data() as any) : {};
+        const footer = homepageSnap.exists() ? (homepageSnap.data() as any)?.footer || {} : {};
+        const storeLogo =
+          general.logo || general.logoUrl || footer.logo || '';
+        const storeName =
+          general.storeName || general.companyName || footer.storeName || '';
+
+        const invData = settingsSnap.exists()
+          ? (settingsSnap.data() as Partial<InvoiceTemplateSettings>)
+          : {};
+        const savedLogo = typeof invData.storeLogoUrl === 'string' ? invData.storeLogoUrl.trim() : '';
+        const resolvedLogo =
+          !savedLogo || savedLogo === '/logo.png'
+            ? storeLogo
+            : savedLogo;
+
+        setSettings({
+          ...defaultInvoiceSettings,
+          ...invData,
+          storeLogoUrl: resolvedLogo,
+          storeName: invData.storeName || storeName || defaultInvoiceSettings.storeName,
+          companyPhone: invData.companyPhone || general.phone || defaultInvoiceSettings.companyPhone,
+          companyEmail: invData.companyEmail || general.email || defaultInvoiceSettings.companyEmail,
+          companyAddress: invData.companyAddress || general.address || defaultInvoiceSettings.companyAddress,
+        });
       } catch (err) {
         console.error("Error loading invoice:", err);
         setOrder(null);

@@ -131,8 +131,8 @@ export default function AdminInvoiceSettingsPage() {
         if (snap.exists()) {
           const data = snap.data() as Partial<InvoiceTemplateSettings>;
           const resolvedLogo =
-            !data.storeLogoUrl || data.storeLogoUrl === defaultInvoiceSettings.storeLogoUrl
-              ? generalLogo || data.storeLogoUrl || ""
+            !data.storeLogoUrl || data.storeLogoUrl === "/logo.png"
+              ? generalLogo || ""
               : data.storeLogoUrl;
           setSettings({
             ...defaultInvoiceSettings,
@@ -143,7 +143,7 @@ export default function AdminInvoiceSettingsPage() {
         } else if (generalLogo || generalName) {
           setSettings({
             ...defaultInvoiceSettings,
-            storeLogoUrl: generalLogo || defaultInvoiceSettings.storeLogoUrl,
+            storeLogoUrl: generalLogo || "",
             storeName: generalName || defaultInvoiceSettings.storeName,
           });
         }

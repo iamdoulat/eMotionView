@@ -48,9 +48,9 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     items: [
       {
         id: 'manage_orders',
-        label: 'Manage Orders',
-        description: 'View orders, update fulfillment statuses, and print invoices',
-        routes: ['/admin/orders'],
+        label: 'Manage Orders & POS',
+        description: 'View orders, operate POS terminal, update fulfillment statuses, and print invoices',
+        routes: ['/admin/orders', '/admin/pos'],
       },
       {
         id: 'manage_abandoned_carts',
@@ -125,6 +125,12 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
         label: 'Customers Directory',
         description: 'View registered customers, suspend/activate accounts, and manage notes',
         routes: ['/admin/customers'],
+      },
+      {
+        id: 'manage_wallets',
+        label: 'Customer Wallets & Vouchers',
+        description: 'Add, refund, return wallet balances and manage redeemable wallet voucher codes',
+        routes: ['/admin/wallets'],
       },
       {
         id: 'manage_club_points',

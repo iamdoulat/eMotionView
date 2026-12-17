@@ -8,16 +8,18 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { User, ShoppingBag, Download, Heart, LogOut, ShieldCheck, Award, MapPin } from "lucide-react";
+import { User, ShoppingBag, Download, Heart, LogOut, ShieldCheck, Award, MapPin, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
 import { useAuth } from "@/hooks/use-auth";
+import { useCurrency } from "@/hooks/use-currency";
 import { useWishlist } from "@/hooks/use-wishlist";
-import { db, doc, getDoc } from "@/lib/db";
+import { db, doc, getDoc, getAuthHeaders } from "@/lib/db";
 
 const navItems = [
   { href: "/account/orders", label: "Orders", icon: ShoppingBag },
+  { href: "/account/wallet", label: "My Wallet", icon: Wallet },
   { href: "/account/downloads", label: "Downloads", icon: Download },
   { href: "/account/wishlist", label: "Wishlist", icon: Heart },
   { href: "/account/track-order", label: "Track Order", icon: MapPin },
@@ -28,9 +30,11 @@ export function AccountSidebar() {
   const pathname = usePathname() || "";
   const router = useRouter();
   const { user, role } = useAuth();
+  const { formatPrice } = useCurrency();
   const { wishlistItems } = useWishlist();
   const [customerName, setCustomerName] = useState<string>("");
   const [clubPoints, setClubPoints] = useState<number>(0);
+  const [walletBalance, setWalletBalance] = useState<number>(0);
 
   const isAdmin = Boolean(role && ["admin", "manager", "staff"].includes(role.toLowerCase()));
 
@@ -45,10 +49,22 @@ export function AccountSidebar() {
           const data = snap.data();
           setCustomerName(String(data.name || user.displayName || ""));
           setClubPoints(Number(data.points || 0));
+          setWalletBalance(Number(data.walletBalance || 0));
         } else {
           setCustomerName(user.displayName || user.email?.split("@")[0] || "Customer");
           setClubPoints(0);
+          setWalletBalance(0);
         }
+        try {
+          const headers = await getAuthHeaders();
+          const res = await fetch("/api/account/wallet", { headers, cache: "no-store" });
+          if (res.ok && active) {
+            const wData = await res.json();
+            if (typeof wData.walletBalance === "number") {
+              setWalletBalance(wData.walletBalance);
+            }
+          }
+        } catch {}
       } catch {
         if (!active) return;
         setCustomerName(user.displayName || user.email?.split("@")[0] || "Customer");
@@ -99,14 +115,29 @@ export function AccountSidebar() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-primary/5 dark:bg-primary/10 px-3 py-2">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <Award className="h-4 w-4 text-primary shrink-0" />
-            Club Points
-          </span>
-          <Badge variant="outline" className="rounded-full bg-background text-primary border-primary/30 font-bold text-xs px-2.5">
-            {clubPoints} pts
-          </Badge>
+        <div className="space-y-2">
+          <Link
+            href="/account/wallet"
+            className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 hover:bg-emerald-500/15 transition-colors"
+          >
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Wallet className="h-4 w-4 text-emerald-600 shrink-0" />
+              Wallet Balance
+            </span>
+            <Badge className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0 font-bold text-xs px-2.5">
+              {formatPrice(walletBalance)}
+            </Badge>
+          </Link>
+
+          <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-primary/5 dark:bg-primary/10 px-3 py-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Award className="h-4 w-4 text-primary shrink-0" />
+              Club Points
+            </span>
+            <Badge variant="outline" className="rounded-full bg-background text-primary border-primary/30 font-bold text-xs px-2.5">
+              {clubPoints} pts
+            </Badge>
+          </div>
         </div>
       </CardHeader>
 
