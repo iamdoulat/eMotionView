@@ -422,7 +422,7 @@ export function AdminSidebar({
 
       {/* Desktop Sticky Categorized Sidebar (>= lg) */}
       <aside className="hidden lg:block sticky top-20">
-        <div className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col max-h-[calc(100vh-6rem)]">
+        <div className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col h-[calc(100vh-6rem)]">
           {/* Pinned Header */}
           <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-border/70 bg-gradient-to-r from-violet-500/10 via-primary/5 to-fuchsia-500/10 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -446,7 +446,7 @@ export function AdminSidebar({
           </div>
 
           {/* Pinned Sign Out Footer */}
-          <div className="border-t border-border/70 p-2.5 bg-muted/20 shrink-0">
+          <div className="sticky bottom-0 z-10 border-t border-border/70 p-2.5 bg-card/95 backdrop-blur-sm shrink-0">
             <Button
               type="button"
               onClick={() => void handleSignOut()}
