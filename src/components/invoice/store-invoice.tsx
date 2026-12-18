@@ -27,6 +27,10 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
     : order.total;
   const shipping = order.shippingMethod?.cost ?? Math.max(0, order.total - subtotal);
   const couponDiscount = (order as any).couponDiscount || 0;
+  const taxAmount = Number(order.taxAmount || 0);
+  const taxLabelText = order.taxLabel
+    ? `${order.taxLabel}${order.taxRate ? ` (${Number(order.taxRate.toFixed(2))}%)` : ''}`
+    : 'Tax';
   const walletUsed = Number((order as any).walletAmountUsed || order.paymentDetails?.walletAmountUsed || 0);
   const payableRemaining = Math.max(0, Math.round((Number(order.total || 0) - walletUsed) * 100) / 100);
   const trxId = getOrderTransactionId(order);
@@ -227,6 +231,15 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                     <span>-{formatPrice(couponDiscount)}</span>
                   </div>
                 )}
+                {taxAmount > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>
+                      {taxLabelText}
+                      {order.taxMode === 'inclusive' && <span className="ml-1 text-[10px]">(included)</span>}
+                    </span>
+                    <span className="font-bold text-slate-900">{formatPrice(taxAmount)}</span>
+                  </div>
+                )}
                 {walletUsed > 0 && (
                   <div className="flex justify-between text-emerald-600 font-bold">
                     <span>Wallet Adjusted</span>
@@ -342,6 +355,15 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                     <span>-{formatPrice(couponDiscount)}</span>
                   </div>
                 )}
+                {taxAmount > 0 && (
+                  <div className="flex justify-between">
+                    <span>
+                      {taxLabelText}
+                      {order.taxMode === 'inclusive' && <span className="ml-1 text-[10px]">(incl.)</span>}:
+                    </span>
+                    <span>{formatPrice(taxAmount)}</span>
+                  </div>
+                )}
                 {walletUsed > 0 && (
                   <div className="flex justify-between text-emerald-600 font-bold">
                     <span>Wallet Adjusted:</span>
@@ -425,6 +447,7 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                 <div className="flex justify-between"><span>Subtotal:</span><span>{formatPrice(subtotal)}</span></div>
                 <div className="flex justify-between"><span>Shipping:</span><span>{formatPrice(shipping)}</span></div>
                 {couponDiscount > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>Discount:</span><span>-{formatPrice(couponDiscount)}</span></div>}
+                {taxAmount > 0 && <div className="flex justify-between"><span>{taxLabelText}{order.taxMode === 'inclusive' ? ' (incl.)' : ''}:</span><span>{formatPrice(taxAmount)}</span></div>}
                 {walletUsed > 0 && <div className="flex justify-between text-emerald-600 font-bold"><span>Wallet Adjusted:</span><span>-{formatPrice(walletUsed)}</span></div>}
                 <div className="flex justify-between font-bold border-t pt-1"><span>{walletUsed > 0 ? 'Remaining Payable:' : 'Net Amount:'}</span><span>{formatPrice(walletUsed > 0 ? payableRemaining : order.total)}</span></div>
               </div>

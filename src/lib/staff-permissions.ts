@@ -205,6 +205,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
           '/admin/settings/general',
           '/admin/settings/ai-integration',
           '/admin/settings/invoice',
+          '/admin/settings/taxes',
           '/admin/settings/payment',
           '/admin/settings/shipping',
           '/admin/settings/database',

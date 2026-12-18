@@ -69,6 +69,14 @@ import { getAuthHeaders } from "@/lib/client-auth";
 import { generateTransactionId, getOrderTransactionId } from "@/lib/trx-id";
 import { normalizeScannedCode } from "@/lib/barcode";
 import { printBarcodeSheet } from "@/lib/barcode-print";
+import {
+  computeTax,
+  computeTaxedTotal,
+  defaultTaxSettings,
+  normalizeTaxSettings,
+  taxLineLabel,
+  type TaxSettings,
+} from "@/lib/tax";
 import { cn } from "@/lib/utils";
 import type { PaymentMethod } from "@/lib/placeholder-data";
 
@@ -213,6 +221,7 @@ export default function AdminPosPage() {
     phone: "",
     email: "",
   });
+  const [taxSettings, setTaxSettings] = useState<TaxSettings>(defaultTaxSettings);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Catalog Filters & 2-Row Pagination
@@ -319,6 +328,7 @@ export default function AdminPosPage() {
             email: posData.store.email || "",
           });
         }
+        if (posData.tax) setTaxSettings(normalizeTaxSettings(posData.tax));
 
         if (custRes.ok) {
           const custData = await custRes.json();
@@ -406,6 +416,10 @@ export default function AdminPosPage() {
       0
     );
     const discountAmt = Number(order.couponDiscount || 0);
+    const taxAmt = Number(order.taxAmount || 0);
+    const taxLabelText = order.taxLabel
+      ? `${order.taxLabel}${order.taxRate ? ` (${Number(order.taxRate.toFixed(2))}%)` : ""}`
+      : "Tax";
     const walletUsedVal = Number(order.walletAmountUsed || order.paymentDetails?.walletAmountUsed || 0);
     const payableDueVal = Math.max(0, Number(order.total || 0) - walletUsedVal);
     const cashTenderedVal = Number(order.paymentDetails?.cashTendered ?? payableDueVal ?? 0);
@@ -472,6 +486,7 @@ export default function AdminPosPage() {
               <td style="text-align: right;">${escapeReceiptHtml(formatPrice(itemsSub))}</td>
             </tr>
             ${discountAmt > 0 ? `<tr><td>Discount:</td><td style="text-align: right;">-${escapeReceiptHtml(formatPrice(discountAmt))}</td></tr>` : ""}
+            ${taxAmt > 0 ? `<tr><td>${escapeReceiptHtml(taxLabelText)}${order.taxMode === "inclusive" ? " (incl.)" : ""}:</td><td style="text-align: right;">${escapeReceiptHtml(formatPrice(taxAmt))}</td></tr>` : ""}
             ${walletUsedVal > 0 ? `<tr><td>Wallet Adjusted:</td><td style="text-align: right;">-${escapeReceiptHtml(formatPrice(walletUsedVal))}</td></tr>` : ""}
             <tr class="grand">
               <td style="padding-top: 4px;">${walletUsedVal > 0 ? "REMAINING PAID:" : "NET TOTAL:"}</td>
@@ -689,9 +704,13 @@ export default function AdminPosPage() {
     [subtotal, couponDiscount, parsedManualDiscount]
   );
 
+  // Tax mirrors the server calculation in /api/admin/pos so the bill matches the receipt.
+  const tax = useMemo(() => computeTax(taxSettings, netTotal, 0), [taxSettings, netTotal]);
+  const grandTotal = useMemo(() => computeTaxedTotal(netTotal, 0, tax), [netTotal, tax]);
+
   const activeWalletBalance =
     !isNewCustomerMode && activeCustomer ? Math.max(0, Number(activeCustomer.walletBalance || 0)) : 0;
-  const maxUsablePosWallet = Math.max(0, Math.min(activeWalletBalance, netTotal));
+  const maxUsablePosWallet = Math.max(0, Math.min(activeWalletBalance, grandTotal));
   const parsedPosWalletInput = Math.max(0, Number(posWalletInput || 0) || 0);
   const posWalletApplied =
     !isWalkInCustomer && activeWalletBalance > 0 && (usePosWallet || selectedPaymentMethod === "wallet")
@@ -704,7 +723,7 @@ export default function AdminPosPage() {
           ) * 100
         ) / 100
       : 0;
-  const payableAfterWallet = Math.max(0, Math.round((netTotal - posWalletApplied) * 100) / 100);
+  const payableAfterWallet = Math.max(0, Math.round((grandTotal - posWalletApplied) * 100) / 100);
 
   const totalUnits = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
@@ -897,11 +916,11 @@ export default function AdminPosPage() {
       return;
     }
 
-    if (selectedPaymentMethod === "wallet" && activeWalletBalance < netTotal) {
+    if (selectedPaymentMethod === "wallet" && activeWalletBalance < grandTotal) {
       toast({
         variant: "destructive",
         title: "Insufficient Wallet Balance",
-        description: `Available wallet balance (${formatPrice(activeWalletBalance)}) is less than Total (${formatPrice(netTotal)}). Keep Cash Counter/Card selected and toggle "Adjust from Wallet" for partial payment.`,
+        description: `Available wallet balance (${formatPrice(activeWalletBalance)}) is less than Total (${formatPrice(grandTotal)}). Keep Cash Counter/Card selected and toggle "Adjust from Wallet" for partial payment.`,
       });
       return;
     }
@@ -1596,7 +1615,7 @@ export default function AdminPosPage() {
                 }
                 className="h-8 text-xs font-mono rounded-lg bg-background"
               />
-              {selectedPaymentMethod === "wallet" && payableAfterWallet > 0 && netTotal > 0 && (
+              {selectedPaymentMethod === "wallet" && payableAfterWallet > 0 && grandTotal > 0 && (
                 <p className="text-[10px] font-medium text-amber-700 dark:text-amber-300">
                   Remaining {formatPrice(payableAfterWallet)} due — switch Payment Gateway to Cash Counter or Card to split payment.
                 </p>
@@ -1617,6 +1636,15 @@ export default function AdminPosPage() {
             <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
               <span>Discount {appliedCoupon ? `(${appliedCoupon.code})` : ""}</span>
               <span>-{formatPrice(couponDiscount + parsedManualDiscount)}</span>
+            </div>
+          )}
+          {tax.applied && (
+            <div className="flex justify-between text-muted-foreground">
+              <span>
+                {taxLineLabel(tax)}
+                {tax.mode === "inclusive" && <span className="ml-1 text-[10px]">(included)</span>}
+              </span>
+              <span className="font-medium text-foreground">{formatPrice(tax.amount)}</span>
             </div>
           )}
           {posWalletApplied > 0 && (

@@ -11,6 +11,8 @@ import type { AuthenticatedUser } from '@/lib/server-auth';
 import type { Currency, Order, PaymentMethod } from '@/lib/placeholder-data';
 import { generateTransactionId } from '@/lib/trx-id';
 import { applyWalletTransaction } from '@/lib/wallet-server';
+import { getTaxSettings } from '@/lib/tax-server';
+import { computeTax, computeTaxedTotal, type TaxBreakdown } from '@/lib/tax';
 
 export interface RequestedCartItem {
   productId: string;
@@ -25,6 +27,8 @@ export interface ComputedOrderSummary {
   couponId?: any;
   couponCode?: string;
   couponDiscount: number;
+  /** Tax charged on this order (zero when tax is disabled). */
+  tax: TaxBreakdown;
   total: number;
 }
 
@@ -170,7 +174,12 @@ export async function computeAuthoritativeOrder(params: {
     validCouponCode = String(couponDoc.code || cleanCode);
   }
 
-  const total = Math.max(0, Math.round((subtotal - couponDiscount + shippingCost) * 100) / 100);
+  // Authoritative tax calculation. Tax is applied to the discounted subtotal
+  // (and optionally shipping) using the store's configured rules.
+  const taxSettings = await getTaxSettings();
+  const tax = computeTax(taxSettings, Math.max(0, subtotal - couponDiscount), shippingCost);
+
+  const total = computeTaxedTotal(subtotal - couponDiscount, shippingCost, tax);
 
   return {
     orderItems,
@@ -180,6 +189,7 @@ export async function computeAuthoritativeOrder(params: {
     couponId,
     couponCode: validCouponCode,
     couponDiscount,
+    tax,
     total,
   };
 }
@@ -291,6 +301,14 @@ export async function finalizeAndPersistOrder(params: {
     currency: (currency || 'BDT') as Currency,
     ...(computed.couponCode ? { couponCode: computed.couponCode } : {}),
     ...(computed.couponDiscount > 0 ? { couponDiscount: computed.couponDiscount } : {}),
+    ...(computed.tax?.applied
+      ? {
+          taxLabel: computed.tax.label,
+          taxRate: computed.tax.rate,
+          taxAmount: computed.tax.amount,
+          taxMode: computed.tax.mode,
+        }
+      : {}),
     shippingMethod: computed.shippingMethod,
     paymentMethod,
     paymentStatus,

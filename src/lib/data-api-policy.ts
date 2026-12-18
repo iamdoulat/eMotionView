@@ -23,6 +23,7 @@ export const PUBLIC_ADMIN_SETTINGS_IDS = new Set([
   'currency',
   'shipping',
   'invoice',
+  'tax',
   'cod_payment',
   'bkash_payment',
   'sslcommerz_payment',

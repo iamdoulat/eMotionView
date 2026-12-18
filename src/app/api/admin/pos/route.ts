@@ -15,6 +15,8 @@ import {
 } from '@/lib/notifications';
 import { recordRecentPurchaseFromOrder } from '@/lib/recent-purchase-server';
 import { revalidatePublicCache } from '@/lib/public-data';
+import { getTaxSettings } from '@/lib/tax-server';
+import { computeTax, computeTaxedTotal } from '@/lib/tax';
 import type { Currency, Order, PaymentMethod } from '@/lib/placeholder-data';
 
 export const runtime = 'nodejs';
@@ -280,6 +282,7 @@ export async function GET(req: NextRequest) {
         phone: generalStore.phone,
         email: generalStore.email,
       },
+      tax: await getTaxSettings(),
       notifications: {
         smtpEnabled: Boolean(notifSettings.smtp?.enabled),
         whatsappEnabled: Boolean(notifSettings.whatsapp?.enabled),
@@ -438,7 +441,12 @@ export async function POST(req: NextRequest) {
     const maxAllowedManual = Math.max(0, subtotal - couponDiscount);
     const manualDiscount = Math.min(Math.round(rawManualDiscount * 100) / 100, maxAllowedManual);
     const combinedDiscount = Math.round((couponDiscount + manualDiscount) * 100) / 100;
-    const total = Math.max(0, Math.round((subtotal - combinedDiscount) * 100) / 100);
+    const discountedSubtotal = Math.max(0, Math.round((subtotal - combinedDiscount) * 100) / 100);
+
+    // 2b. Authoritative tax calculation (POS has no shipping charge).
+    const taxSettings = await getTaxSettings();
+    const tax = computeTax(taxSettings, discountedSubtotal, 0);
+    const total = computeTaxedTotal(discountedSubtotal, 0, tax);
 
     // 3. Payment & Customer Wallet validation
     const custInput = body?.customer || {};
@@ -643,6 +651,14 @@ export async function POST(req: NextRequest) {
           }
         : {}),
       ...(manualDiscount > 0 ? { manualDiscount } : {}),
+      ...(tax.applied
+        ? {
+            taxLabel: tax.label,
+            taxRate: tax.rate,
+            taxAmount: tax.amount,
+            taxMode: tax.mode,
+          }
+        : {}),
       shippingMethod: {
         id: 'pos_counter',
         title: 'In-Store POS Counter Pickup',

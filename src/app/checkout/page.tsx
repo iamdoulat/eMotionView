@@ -44,6 +44,14 @@ import { useCurrency } from '@/hooks/use-currency';
 import { useShipping } from '@/hooks/use-shipping';
 import { calculateCartSummary, normalizeCartImage } from '@/lib/cart-utils';
 import {
+  computeTax,
+  computeTaxedTotal,
+  defaultTaxSettings,
+  normalizeTaxSettings,
+  taxLineLabel,
+  type TaxSettings,
+} from '@/lib/tax';
+import {
   BD_DIVISIONS,
   findDivisionByDistrict,
   getDistrictsForDivision,
@@ -192,6 +200,7 @@ export default function CheckoutPage() {
   const [walletBalance, setWalletBalance] = useState(0);
   const [useWalletBalance, setUseWalletBalance] = useState(false);
   const [walletAdjustInput, setWalletAdjustInput] = useState('');
+  const [taxSettings, setTaxSettings] = useState<TaxSettings>(defaultTaxSettings);
 
   const { totalItemsCount, grossSubtotal, discountTotal, netSubtotal } = useMemo(
     () => calculateCartSummary(cart),
@@ -199,7 +208,13 @@ export default function CheckoutPage() {
   );
 
   const shipping = shippingCost;
-  const totalBeforeWallet = Math.max(0, netSubtotal + shipping - couponDiscount);
+  const discountedSubtotal = Math.max(0, netSubtotal - couponDiscount);
+  // Tax mirrors the server calculation in `computeAuthoritativeOrder`.
+  const tax = useMemo(
+    () => computeTax(taxSettings, discountedSubtotal, shipping),
+    [taxSettings, discountedSubtotal, shipping]
+  );
+  const totalBeforeWallet = computeTaxedTotal(discountedSubtotal, shipping, tax);
   const parsedWalletInput = Math.max(0, Number(walletAdjustInput || 0) || 0);
   const maxUsableWallet = Math.max(0, Math.min(walletBalance, totalBeforeWallet));
   const walletApplied = useWalletBalance
@@ -282,6 +297,24 @@ export default function CheckoutPage() {
       }
     };
     fetchStoreCountry();
+  }, []);
+
+  // Load the store tax configuration so the cart totals match what the server charges.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/data/admin_settings?id=tax', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data) setTaxSettings(normalizeTaxSettings(data));
+      } catch (err) {
+        console.error('Error fetching tax settings:', err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -1688,6 +1721,17 @@ export default function CheckoutPage() {
                   <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
                     <span>Voucher Discount</span>
                     <span>- {formatPrice(couponDiscount)}</span>
+                  </div>
+                )}
+                {tax.applied && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>
+                      {taxLineLabel(tax)}
+                      {tax.mode === 'inclusive' && (
+                        <span className="ml-1 text-[10px]">(included)</span>
+                      )}
+                    </span>
+                    <span className="font-semibold text-foreground">{formatPrice(tax.amount)}</span>
                   </div>
                 )}
                 {walletApplied > 0 && (

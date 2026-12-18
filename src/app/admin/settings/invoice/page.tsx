@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { 
   FileText, 
   Save, 
@@ -380,6 +381,13 @@ export default function AdminInvoiceSettingsPage() {
                   className="h-9 text-xs rounded-xl"
                   placeholder="BIN: 001928374-0102"
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  Printed in the invoice header. Tax rates and billing rules live in{" "}
+                  <Link href="/admin/settings/taxes" className="font-semibold text-primary hover:underline">
+                    Settings → Taxes
+                  </Link>
+                  .
+                </p>
               </div>
 
               <div className="space-y-1">

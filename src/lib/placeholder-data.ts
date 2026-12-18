@@ -235,6 +235,11 @@ export type Order = {
   currency?: Currency; // Currency used for this order
   couponCode?: string;
   couponDiscount?: number;
+  /** Tax charged on this order, captured at the time of sale. */
+  taxLabel?: string;
+  taxRate?: number;
+  taxAmount?: number;
+  taxMode?: 'exclusive' | 'inclusive';
   shippingAddress?: ShippingAddress;
   shippingMethod?: {
     id: string;

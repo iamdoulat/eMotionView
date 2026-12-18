@@ -485,6 +485,20 @@ export function ThankYouClientPage() {
                                         {shipping === 0 ? 'Free' : formatPrice(shipping)}
                                     </span>
                                 </div>
+                                {Number(order.taxAmount || 0) > 0 && (
+                                    <div className="flex justify-between text-xs sm:text-sm text-slate-600 font-medium">
+                                        <span>
+                                            {order.taxLabel || 'Tax'}
+                                            {order.taxRate ? ` (${Number(order.taxRate.toFixed(2))}%)` : ''}
+                                            {order.taxMode === 'inclusive' && (
+                                                <span className="ml-1 text-[10px]">(included)</span>
+                                            )}
+                                        </span>
+                                        <span className="font-bold text-slate-900">
+                                            {formatPrice(Number(order.taxAmount))}
+                                        </span>
+                                    </div>
+                                )}
                                 <Separator className="my-2 bg-slate-200" />
                                 <div className="flex justify-between text-base sm:text-lg font-black text-slate-900">
                                     <span className="bg-gradient-to-r from-purple-700 to-indigo-700 bg-clip-text text-transparent">
@@ -495,7 +509,11 @@ export function ThankYouClientPage() {
                                     </span>
                                 </div>
                                 <p className="text-[11px] text-slate-500 text-right">
-                                    Inclusive of applicable VAT / Taxes
+                                    {Number(order.taxAmount || 0) > 0
+                                        ? order.taxMode === 'inclusive'
+                                            ? 'Prices are inclusive of applicable taxes'
+                                            : 'Taxes are shown separately above'
+                                        : 'Inclusive of applicable VAT / Taxes'}
                                 </p>
                             </div>
                         </div>
