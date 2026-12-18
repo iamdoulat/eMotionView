@@ -260,6 +260,8 @@ export type Order = {
     downloadUrl?: string;
     digitalProductNote?: string;
     permalink?: string;
+    /** Product categories, used to resolve the tax rate for this line. */
+    categories?: string[];
   }[];
   notes?: string;
 };

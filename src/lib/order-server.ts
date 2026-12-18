@@ -83,6 +83,7 @@ export async function computeAuthoritativeOrder(params: {
       downloadUrl: product.downloadUrl,
       digitalProductNote: product.digitalProductNote,
       permalink: product.permalink,
+      categories: Array.isArray(product.categories) ? product.categories.map(String) : [],
     });
   }
 
@@ -174,12 +175,23 @@ export async function computeAuthoritativeOrder(params: {
     validCouponCode = String(couponDoc.code || cleanCode);
   }
 
-  // Authoritative tax calculation. Tax is applied to the discounted subtotal
-  // (and optionally shipping) using the store's configured rules.
+  // Authoritative tax calculation. Each line is taxed at its category rate
+  // (Bangladesh VAT varies by sector), with the store default as fallback.
   const taxSettings = await getTaxSettings();
-  const tax = computeTax(taxSettings, Math.max(0, subtotal - couponDiscount), shippingCost);
+  const discountedSubtotal = Math.max(0, subtotal - couponDiscount);
+  // Distribute the coupon proportionally so category rates stay accurate.
+  const discountRatio = subtotal > 0 ? discountedSubtotal / subtotal : 1;
+  const tax = computeTax(
+    taxSettings,
+    discountedSubtotal,
+    shippingCost,
+    orderItems.map((item) => ({
+      amount: Math.round(item.price * item.quantity * discountRatio * 100) / 100,
+      categories: (item as any).categories,
+    }))
+  );
 
-  const total = computeTaxedTotal(subtotal - couponDiscount, shippingCost, tax);
+  const total = computeTaxedTotal(discountedSubtotal, shippingCost, tax);
 
   return {
     orderItems,

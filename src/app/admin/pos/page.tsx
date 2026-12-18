@@ -705,7 +705,19 @@ export default function AdminPosPage() {
   );
 
   // Tax mirrors the server calculation in /api/admin/pos so the bill matches the receipt.
-  const tax = useMemo(() => computeTax(taxSettings, netTotal, 0), [taxSettings, netTotal]);
+  // Each line is taxed at its category rate; discounts are spread proportionally.
+  const tax = useMemo(() => {
+    const ratio = subtotal > 0 ? netTotal / subtotal : 1;
+    return computeTax(
+      taxSettings,
+      netTotal,
+      0,
+      cart.map((item) => ({
+        amount: Math.round(item.product.price * item.quantity * ratio * 100) / 100,
+        categories: item.product.categories,
+      }))
+    );
+  }, [taxSettings, netTotal, subtotal, cart]);
   const grandTotal = useMemo(() => computeTaxedTotal(netTotal, 0, tax), [netTotal, tax]);
 
   const activeWalletBalance =

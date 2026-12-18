@@ -210,10 +210,19 @@ export default function CheckoutPage() {
   const shipping = shippingCost;
   const discountedSubtotal = Math.max(0, netSubtotal - couponDiscount);
   // Tax mirrors the server calculation in `computeAuthoritativeOrder`.
-  const tax = useMemo(
-    () => computeTax(taxSettings, discountedSubtotal, shipping),
-    [taxSettings, discountedSubtotal, shipping]
-  );
+  // Coupons are spread proportionally so each category keeps its own rate.
+  const tax = useMemo(() => {
+    const ratio = netSubtotal > 0 ? discountedSubtotal / netSubtotal : 1;
+    return computeTax(
+      taxSettings,
+      discountedSubtotal,
+      shipping,
+      cart.map((item) => ({
+        amount: Math.round(item.price * item.quantity * ratio * 100) / 100,
+        categories: item.categories,
+      }))
+    );
+  }, [taxSettings, discountedSubtotal, shipping, cart, netSubtotal]);
   const totalBeforeWallet = computeTaxedTotal(discountedSubtotal, shipping, tax);
   const parsedWalletInput = Math.max(0, Number(walletAdjustInput || 0) || 0);
   const maxUsableWallet = Math.max(0, Math.min(walletBalance, totalBeforeWallet));

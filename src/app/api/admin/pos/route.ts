@@ -375,6 +375,7 @@ export async function POST(req: NextRequest) {
         downloadUrl: product.downloadUrl,
         digitalProductNote: product.digitalProductNote,
         permalink: product.permalink,
+        categories: Array.isArray(product.categories) ? product.categories.map(String) : [],
       });
 
       stockUpdates.push({
@@ -444,8 +445,18 @@ export async function POST(req: NextRequest) {
     const discountedSubtotal = Math.max(0, Math.round((subtotal - combinedDiscount) * 100) / 100);
 
     // 2b. Authoritative tax calculation (POS has no shipping charge).
+    //     Each line is taxed at its category rate, with the store default as fallback.
     const taxSettings = await getTaxSettings();
-    const tax = computeTax(taxSettings, discountedSubtotal, 0);
+    const discountRatio = subtotal > 0 ? discountedSubtotal / subtotal : 1;
+    const tax = computeTax(
+      taxSettings,
+      discountedSubtotal,
+      0,
+      orderItems.map((item) => ({
+        amount: Math.round(item.price * item.quantity * discountRatio * 100) / 100,
+        categories: (item as any).categories,
+      }))
+    );
     const total = computeTaxedTotal(discountedSubtotal, 0, tax);
 
     // 3. Payment & Customer Wallet validation

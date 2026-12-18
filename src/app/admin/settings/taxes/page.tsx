@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Save,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Truck,
 } from "lucide-react";
@@ -46,6 +47,8 @@ import {
   effectiveTaxRate,
   normalizeTaxSettings,
   taxLineLabel,
+  TAX_PRESETS,
+  applyTaxPreset,
   type TaxRule,
   type TaxSettings,
 } from "@/lib/tax";
@@ -119,13 +122,52 @@ export default function AdminTaxSettingsPage() {
   const removeRule = (id: string) =>
     setSettings((prev) => ({ ...prev, rules: prev.rules.filter((rule) => rule.id !== id) }));
 
+  const addCategoryRate = () =>
+    setSettings((prev) => ({
+      ...prev,
+      categoryRates: [...prev.categoryRates, { category: "", rate: 0, note: "" }],
+    }));
+
+  const updateCategoryRate = (index: number, patch: Partial<TaxSettings["categoryRates"][number]>) =>
+    setSettings((prev) => ({
+      ...prev,
+      categoryRates: prev.categoryRates.map((entry, i) =>
+        i === index ? { ...entry, ...patch } : entry
+      ),
+    }));
+
+  const removeCategoryRate = (index: number) =>
+    setSettings((prev) => ({
+      ...prev,
+      categoryRates: prev.categoryRates.filter((_, i) => i !== index),
+    }));
+
+  const handleApplyPreset = (presetId: string) => {
+    const preset = TAX_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setSettings((prev) => applyTaxPreset(preset, prev));
+    toast({
+      title: `${preset.name} applied`,
+      description: "Review the rates below, then press Save Changes to activate.",
+    });
+  };
+
   const rate = effectiveTaxRate(settings);
 
-  // Live preview of what a customer would be charged.
+  // Live preview of what a customer would be charged. The sample cart mixes a
+  // standard-rate item with one from the first mapped category, so admins can
+  // see category rates at work.
   const preview = useMemo(() => {
-    const tax = computeTax(settings, PREVIEW_SUBTOTAL, PREVIEW_SHIPPING);
+    const firstCategory = settings.categoryRates.find((entry) => entry.category.trim());
+    const lines = firstCategory
+      ? [
+          { amount: PREVIEW_SUBTOTAL * 0.6, categories: [] as string[] },
+          { amount: PREVIEW_SUBTOTAL * 0.4, categories: [firstCategory.category] },
+        ]
+      : undefined;
+    const tax = computeTax(settings, PREVIEW_SUBTOTAL, PREVIEW_SHIPPING, lines);
     const total = computeTaxedTotal(PREVIEW_SUBTOTAL, PREVIEW_SHIPPING, tax);
-    return { tax, total };
+    return { tax, total, firstCategory };
   }, [settings]);
 
   const handleSave = async () => {
@@ -141,11 +183,12 @@ export default function AdminTaxSettingsPage() {
       });
       return;
     }
-    if (settings.isEnabled && rate <= 0) {
+    if (settings.isEnabled && rate <= 0 && settings.categoryRates.every((entry) => entry.rate <= 0)) {
       toast({
         variant: "destructive",
         title: "No active tax rate",
-        description: "Enable at least one rule with a rate above 0, or turn tax off.",
+        description:
+          "Enable at least one rule with a rate above 0, add a category rate, or turn tax off.",
       });
       return;
     }
@@ -197,24 +240,24 @@ export default function AdminTaxSettingsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
+      <div className="rounded-2xl border border-border/80 bg-gradient-to-r from-violet-500/10 via-card to-fuchsia-500/10 p-4 sm:p-5 shadow-xs flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3.5">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white shadow-md shadow-primary/25">
             <BadgePercent className="h-5 w-5" />
           </span>
           <div>
             <h1 className="text-xl font-bold tracking-tight">Taxes</h1>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground mt-0.5">
               Configure VAT / GST once — it is applied to storefront checkout, POS sales and every invoice.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <Button
             variant="outline"
             size="sm"
             onClick={handleReset}
-            className="h-9 cursor-pointer gap-1.5 rounded-xl border-border/80 text-xs font-semibold hover:bg-muted/60"
+            className="h-9 cursor-pointer gap-1.5 rounded-xl border-border/80 bg-gradient-to-r from-slate-50 to-slate-100/90 dark:from-slate-800 dark:to-slate-900 text-xs font-semibold shadow-xs hover:from-slate-100 hover:to-slate-200/90 dark:hover:from-slate-700 dark:hover:to-slate-800"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Reset
           </Button>
@@ -231,46 +274,53 @@ export default function AdminTaxSettingsPage() {
       </div>
 
       {/* Status strip */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="rounded-2xl border-border/60">
-          <CardContent className="flex items-center gap-3 p-4">
+      <div className="grid gap-3.5 sm:grid-cols-3">
+        <Card
+          className={cn(
+            "rounded-2xl shadow-xs transition-colors",
+            settings.isEnabled
+              ? "border-emerald-500/25 bg-gradient-to-br from-emerald-500/12 via-teal-500/5 to-card"
+              : "border-border/70 bg-gradient-to-br from-slate-500/10 via-muted/40 to-card"
+          )}
+        >
+          <CardContent className="flex items-center gap-3.5 p-4">
             <span
               className={cn(
-                "flex h-9 w-9 items-center justify-center rounded-lg",
+                "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs",
                 settings.isEnabled
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "bg-muted text-muted-foreground"
+                  ? "bg-gradient-to-br from-emerald-500 to-teal-600 shadow-emerald-500/25"
+                  : "bg-gradient-to-br from-slate-500 to-slate-600"
               )}
             >
               <ShieldCheck className="h-4 w-4" />
             </span>
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Status</p>
-              <p className="text-sm font-bold">{settings.isEnabled ? "Tax enabled" : "Tax disabled"}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Status</p>
+              <p className="text-sm font-bold text-foreground">{settings.isEnabled ? "Tax enabled" : "Tax disabled"}</p>
             </div>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border-border/60">
-          <CardContent className="flex items-center gap-3 p-4">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Card className="rounded-2xl border-violet-500/25 bg-gradient-to-br from-violet-500/12 via-primary/5 to-card shadow-xs">
+          <CardContent className="flex items-center gap-3.5 p-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-xs shadow-violet-500/25">
               <BadgePercent className="h-4 w-4" />
             </span>
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Effective rate
               </p>
-              <p className="text-sm font-bold">{rate}%</p>
+              <p className="text-sm font-bold text-foreground">{rate}%</p>
             </div>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border-border/60">
-          <CardContent className="flex items-center gap-3 p-4">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Card className="rounded-2xl border-sky-500/25 bg-gradient-to-br from-sky-500/12 via-indigo-500/5 to-card shadow-xs">
+          <CardContent className="flex items-center gap-3.5 p-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-xs shadow-sky-500/25">
               <Receipt className="h-4 w-4" />
             </span>
             <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Pricing</p>
-              <p className="text-sm font-bold capitalize">{settings.mode}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Pricing</p>
+              <p className="text-sm font-bold capitalize text-foreground">{settings.mode}</p>
             </div>
           </CardContent>
         </Card>
@@ -279,16 +329,55 @@ export default function AdminTaxSettingsPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Configuration */}
         <div className="space-y-6 lg:col-span-2">
-          <Card className="rounded-2xl border-border/60">
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <BadgePercent className="h-4 w-4 text-primary" /> Tax Configuration
+          {/* Country presets */}
+          <Card className="rounded-2xl border-primary/30 overflow-hidden shadow-xs bg-gradient-to-br from-violet-500/5 via-primary/5 to-fuchsia-500/5">
+            <CardHeader className="border-b border-border/60 bg-gradient-to-r from-violet-500/10 via-primary/5 to-fuchsia-500/10 px-5 py-4">
+              <CardTitle className="flex items-center gap-2.5 text-base">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-xs">
+                  <Sparkles className="h-3.5 w-3.5" />
+                </span>
+                Quick Setup
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Load a country&apos;s standard rates, then adjust any category below.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 pt-5">
+              {TAX_PRESETS.map((preset) => (
+                <div
+                  key={preset.id}
+                  className="flex flex-col gap-2 rounded-xl border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold">{preset.name}</p>
+                    <p className="text-[11px] text-muted-foreground">{preset.description}</p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleApplyPreset(preset.id)}
+                    className="h-8 shrink-0 cursor-pointer gap-1.5 rounded-lg border-primary/40 bg-primary/5 text-xs font-semibold text-primary hover:bg-primary/10"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Apply
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl border-border/80 overflow-hidden shadow-xs">
+            <CardHeader className="border-b border-border/60 bg-gradient-to-r from-violet-500/10 via-primary/5 to-fuchsia-500/10 px-5 py-4">
+              <CardTitle className="flex items-center gap-2.5 text-base">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-primary text-white shadow-xs">
+                  <BadgePercent className="h-3.5 w-3.5" />
+                </span>
+                Tax Configuration
               </CardTitle>
               <CardDescription className="text-xs">
                 Turn tax on or off for billing and choose how prices are treated.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-5">
+            <CardContent className="space-y-5 pt-5">
               <div className="flex items-center justify-between rounded-xl border bg-muted/30 p-4">
                 <div className="space-y-0.5 pr-4">
                   <Label htmlFor="tax-enabled" className="text-sm font-semibold">
@@ -385,8 +474,8 @@ export default function AdminTaxSettingsPage() {
           </Card>
 
           {/* Rules */}
-          <Card className="rounded-2xl border-border/60">
-            <CardHeader className="flex flex-row items-start justify-between gap-3 pb-4">
+          <Card className="rounded-2xl border-border/80 overflow-hidden shadow-xs">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border/60 bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent px-5 py-4">
               <div>
                 <CardTitle className="text-base">Tax Rules</CardTitle>
                 <CardDescription className="text-xs">
@@ -394,15 +483,14 @@ export default function AdminTaxSettingsPage() {
                 </CardDescription>
               </div>
               <Button
-                variant="outline"
                 size="sm"
                 onClick={addRule}
-                className="h-8 cursor-pointer gap-1.5 rounded-lg border-border/80 text-xs font-semibold hover:bg-muted/60"
+                className="h-8.5 cursor-pointer gap-1.5 rounded-xl border-0 bg-gradient-to-r from-emerald-600 to-teal-600 text-xs font-semibold text-white shadow-sm shadow-emerald-500/20 hover:opacity-95"
               >
                 <Plus className="h-3.5 w-3.5" /> Add rule
               </Button>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-3 pt-5">
               {settings.rules.length === 0 && (
                 <div className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
                   No tax rules yet. Add one to start charging tax.
@@ -469,14 +557,107 @@ export default function AdminTaxSettingsPage() {
             </CardContent>
           </Card>
 
-          <Card className="rounded-2xl border-border/60">
-            <CardHeader className="pb-4">
+          <Card className="rounded-2xl border-border/80 overflow-hidden shadow-xs">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border/60 bg-gradient-to-r from-amber-500/10 via-orange-500/5 to-transparent px-5 py-4">
+              <div>
+                <CardTitle className="text-base">Category Rates</CardTitle>
+                <CardDescription className="text-xs">
+                  Override the default rate per product category. Unmapped categories use the
+                  default rate above.
+                </CardDescription>
+              </div>
+              <Button
+                size="sm"
+                onClick={addCategoryRate}
+                className="h-8.5 shrink-0 cursor-pointer gap-1.5 rounded-xl border-0 bg-gradient-to-r from-amber-600 to-orange-600 text-xs font-semibold text-white shadow-sm shadow-amber-500/20 hover:opacity-95"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-3 pt-5">
+              {settings.categoryRates.length === 0 && (
+                <div className="rounded-xl border border-dashed p-6 text-center text-xs text-muted-foreground">
+                  No category overrides. Every product is taxed at the default rate.
+                </div>
+              )}
+              {settings.categoryRates.map((entry, index) => (
+                <div
+                  key={`${entry.category}-${index}`}
+                  className={cn(
+                    "rounded-xl border p-3 transition-colors",
+                    entry.rate === 0 ? "border-dashed bg-muted/30" : "border-border bg-card"
+                  )}
+                >
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div className="min-w-[140px] flex-1 space-y-1">
+                      <Label className="text-[11px] font-semibold text-muted-foreground">
+                        Category name
+                      </Label>
+                      <Input
+                        value={entry.category}
+                        onChange={(e) => updateCategoryRate(index, { category: e.target.value })}
+                        placeholder="e.g. Trading Stage Goods"
+                        className="h-9"
+                      />
+                    </div>
+                    <div className="w-24 space-y-1">
+                      <Label className="text-[11px] font-semibold text-muted-foreground">
+                        Rate %
+                      </Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.01"
+                        value={entry.rate}
+                        onChange={(e) =>
+                          updateCategoryRate(index, { rate: Number(e.target.value) || 0 })
+                        }
+                        className="h-9"
+                      />
+                    </div>
+                    <div className="pb-1.5">
+                      <Badge
+                        variant={entry.rate === 0 ? "secondary" : "outline"}
+                        className="text-[10px] font-semibold"
+                      >
+                        {entry.rate === 0 ? "Exempt" : `${entry.rate}%`}
+                      </Badge>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeCategoryRate(index)}
+                      className="h-9 w-9 cursor-pointer text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      aria-label={`Remove ${entry.category || "category rate"}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <Input
+                    value={entry.note || ""}
+                    onChange={(e) => updateCategoryRate(index, { note: e.target.value })}
+                    placeholder="Optional note shown on invoices, e.g. Exempt — basic foodstuff"
+                    className="mt-2 h-8 text-xs"
+                  />
+                </div>
+              ))}
+              <p className="flex items-start gap-1.5 pt-1 text-[11px] text-muted-foreground">
+                <Info className="mt-0.5 h-3 w-3 shrink-0" />
+                Category names must match your product categories exactly (case-insensitive). A
+                product in several mapped categories is taxed at the highest rate.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl border-border/80 overflow-hidden shadow-xs">
+            <CardHeader className="border-b border-border/60 bg-gradient-to-r from-slate-500/10 via-muted/40 to-transparent px-5 py-4">
               <CardTitle className="text-base">Invoice Note</CardTitle>
               <CardDescription className="text-xs">
                 Printed beneath the totals on invoices and receipts.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="pt-5">
               <Textarea
                 value={settings.note}
                 onChange={(e) => update("note", e.target.value)}
@@ -490,16 +671,20 @@ export default function AdminTaxSettingsPage() {
 
         {/* Live preview */}
         <div className="space-y-4">
-          <Card className="rounded-2xl border-border/60 lg:sticky lg:top-20">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Receipt className="h-4 w-4 text-primary" /> Live Preview
+          <Card className="rounded-2xl border-border/80 overflow-hidden shadow-xs lg:sticky lg:top-20">
+            <CardHeader className="border-b border-border/60 bg-gradient-to-r from-sky-500/12 via-indigo-500/5 to-transparent px-5 py-4">
+              <CardTitle className="flex items-center gap-2.5 text-base">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-xs">
+                  <Receipt className="h-3.5 w-3.5" />
+                </span>
+                Live Preview
               </CardTitle>
               <CardDescription className="text-xs">
-                Sample bill of {formatMoney(PREVIEW_SUBTOTAL)} + {formatMoney(PREVIEW_SHIPPING)} shipping.
+                Sample bill of {formatMoney(PREVIEW_SUBTOTAL)} + {formatMoney(PREVIEW_SHIPPING)} shipping
+                {preview.firstCategory ? `, mixing standard goods with "${preview.firstCategory.category}".` : "."}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2 text-xs">
+            <CardContent className="space-y-2 text-xs pt-4">
               <div className="flex justify-between text-muted-foreground">
                 <span>Subtotal</span>
                 <span className="font-semibold text-foreground">{formatMoney(PREVIEW_SUBTOTAL)}</span>
@@ -548,7 +733,7 @@ export default function AdminTaxSettingsPage() {
                 </div>
               )}
 
-              {settings.isEnabled && rate <= 0 && (
+              {settings.isEnabled && rate <= 0 && settings.categoryRates.every((entry) => entry.rate <= 0) && (
                 <div className="mt-3 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2.5 text-[11px] text-destructive">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   Tax is enabled but no active rule has a rate above 0.
