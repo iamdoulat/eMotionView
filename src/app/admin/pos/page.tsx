@@ -1158,25 +1158,25 @@ export default function AdminPosPage() {
                   <Users className="h-3 w-3" /> Existing
                 </Button>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-1 gap-1.5">
                 <Input
                   value={newCustomer.name}
                   onChange={(e) => setNewCustomer((p) => ({ ...p, name: e.target.value }))}
                   placeholder="Full name"
-                  className="h-7 text-[11px] rounded-lg bg-background"
+                  className="h-8 text-xs rounded-lg bg-background"
                 />
                 <Input
                   value={newCustomer.phone}
                   onChange={(e) => setNewCustomer((p) => ({ ...p, phone: e.target.value }))}
                   placeholder="+8801..."
-                  className="h-7 text-[11px] rounded-lg bg-background"
+                  className="h-8 text-xs rounded-lg bg-background"
                 />
                 <Input
                   type="email"
                   value={newCustomer.email}
                   onChange={(e) => setNewCustomer((p) => ({ ...p, email: e.target.value }))}
                   placeholder="Email"
-                  className="h-7 text-[11px] rounded-lg bg-background"
+                  className="h-8 text-xs rounded-lg bg-background"
                 />
               </div>
             </div>
