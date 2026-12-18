@@ -15,6 +15,7 @@ import {
   Award,
   MessageSquare,
   HelpCircle,
+  Barcode,
   ChevronDown,
   Tag,
   Palette,
@@ -83,6 +84,7 @@ const productNavItems: NavItem[] = [
   { href: "/admin/products/coupons", label: "Promo & Vouchers", icon: TicketPercent },
   { href: "/admin/products/reviews", label: "Reviews", icon: MessageSquare },
   { href: "/admin/products/questions", label: "Q & A", icon: HelpCircle },
+  { href: "/admin/products/barcodes", label: "Barcode Studio", icon: Barcode },
   { href: "/admin/products/import", label: "Bulk Import", icon: FileUp },
   { href: "/admin/products/export", label: "Bulk Export", icon: FileDown },
 ];

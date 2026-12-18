@@ -10,6 +10,15 @@ import { cn } from "@/lib/utils";
 import { uploadFile, getFileUrl, deleteFile } from "@/lib/r2";
 import { formatVideoEmbedUrl } from "@/lib/video-utils";
 import { buildCategoryHierarchy } from "@/lib/category-hierarchy";
+import {
+  BARCODE_SYMBOLOGIES,
+  checkBarcodeFit,
+  generateBarcodeValue,
+  normalizeBarcodeValue,
+  validateBarcodeValue,
+  type BarcodeSymbology,
+} from "@/lib/barcode";
+import { Barcode } from "@/components/admin/barcode";
 
 // UI Components
 import { Input } from "@/components/ui/input";
@@ -35,6 +44,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { getAuthHeaders } from "@/lib/client-auth";
 
 // Icons
 import {
@@ -66,7 +76,10 @@ import {
   ClipboardCopy,
   CornerDownRight,
   Video,
-  Play
+  Play,
+  Barcode as BarcodeIcon,
+  Wand2,
+  ScanLine,
 } from "lucide-react";
 
 const productSchema = z.object({
@@ -79,6 +92,8 @@ const productSchema = z.object({
   categories: z.array(z.string()).min(1, "At least one category is required"),
   brand: z.string().min(1, "Brand is required"),
   sku: z.string().min(1, "SKU is required"),
+  barcode: z.string().optional(),
+  barcodeSymbology: z.enum(["CODE128", "EAN13", "UPCA"]).default("CODE128"),
   manageStock: z.boolean().default(true),
   stock: z.coerce.number().min(0, "Stock must be a positive number"),
   supplier: z.string().min(1, "Supplier is required"),
@@ -197,6 +212,8 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
           categories: product.categories || [],
           permalink: product.permalink || "",
           productType: product.productType || "Physical",
+          barcode: product.barcode || "",
+          barcodeSymbology: product.barcodeSymbology || "CODE128",
           manageStock: product.manageStock ?? product.productType === "Physical",
           warranty: product.warranty || "",
           points: product.points || undefined,
@@ -216,6 +233,8 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
           categories: [],
           brand: "",
           sku: "",
+          barcode: "",
+          barcodeSymbology: "CODE128",
           manageStock: true,
           stock: 0,
           supplier: "",
@@ -318,6 +337,76 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
       }
     }
   }, [productName, brandName, isSkuLocked, setValue, product?.id]);
+
+  // ---------------------------------------------------------------------------
+  // Barcode field: live validation, auto-generation and preview
+  // ---------------------------------------------------------------------------
+  const barcodeValue = watch("barcode") || "";
+  const barcodeSymbology = (watch("barcodeSymbology") || "CODE128") as BarcodeSymbology;
+
+  // Store default: generate a barcode automatically when a new product is saved
+  // without one. Read once from the Barcode Studio settings.
+  const [autoGenerateBarcode, setAutoGenerateBarcode] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const headers = await getAuthHeaders();
+        const res = await fetch("/api/admin/barcodes", { headers, cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data?.settings) {
+          setAutoGenerateBarcode(data.settings.autoGenerateOnCreate !== false);
+        }
+      } catch {
+        // Keep the default (on) when the settings cannot be read.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const barcodeValidation = useMemo(
+    () =>
+      barcodeValue.trim()
+        ? validateBarcodeValue(barcodeValue.trim(), barcodeSymbology)
+        : { valid: true as boolean, message: undefined as string | undefined },
+    [barcodeValue, barcodeSymbology]
+  );
+
+  // Warn when a long code would print too narrow to scan on a standard label.
+  const barcodeFit = useMemo(
+    () =>
+      barcodeValue.trim()
+        ? checkBarcodeFit(barcodeValue.trim(), barcodeSymbology, 60.5)
+        : { totalModules: 0, moduleMm: 0, scannable: true, minWidthMm: 0 },
+    [barcodeValue, barcodeSymbology]
+  );
+
+  const handleGenerateBarcode = () => {
+    const value = generateBarcodeValue(
+      {
+        sku: watch("sku"),
+        name: watch("name"),
+        brand: watch("brand"),
+        id: product?.id,
+      },
+      { mode: "sku", symbology: barcodeSymbology }
+    );
+    setValue("barcode", value, { shouldValidate: true, shouldDirty: true });
+    toast({
+      title: "Barcode Generated",
+      description: `${barcodeSymbology} barcode ${value} is ready to print.`,
+    });
+  };
+
+  const handleNormalizeBarcode = () => {
+    const raw = barcodeValue.trim();
+    if (!raw) return;
+    const normalized = normalizeBarcodeValue(raw, barcodeSymbology);
+    setValue("barcode", normalized, { shouldValidate: true, shouldDirty: true });
+  };
 
   // Dynamic discount calculation
   const discountInfo = useMemo(() => {
@@ -671,6 +760,18 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
     });
 
     // 5. Build clean product object
+    //    When the store default "auto-generate on create" is on and the user left
+    //    the barcode empty, generate one now so the product is scannable at POS
+    //    immediately instead of showing up as "Missing" in Barcode Studio.
+    let resolvedBarcode = data.barcode?.trim() || "";
+    const resolvedSymbology = data.barcodeSymbology || "CODE128";
+    if (!resolvedBarcode && !product?.id && autoGenerateBarcode) {
+      resolvedBarcode = generateBarcodeValue(
+        { sku: data.sku, name: data.name, brand: data.brand, id: product?.id },
+        { mode: "sku", symbology: resolvedSymbology as BarcodeSymbology }
+      );
+    }
+
     const productPayload: Record<string, any> = {
       id: product?.id || "",
       name: data.name.trim(),
@@ -682,6 +783,20 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
       categories: data.categories,
       brand: data.brand,
       sku: data.sku.trim(),
+      barcode: resolvedBarcode || undefined,
+      barcodeSymbology: resolvedBarcode ? resolvedSymbology : undefined,
+      barcodeSource: resolvedBarcode
+        ? product?.barcode === resolvedBarcode && product?.barcodeSource
+          ? product.barcodeSource
+          : data.barcode?.trim()
+            ? "manual"
+            : "auto"
+        : undefined,
+      barcodeGeneratedAt: resolvedBarcode
+        ? product?.barcode === resolvedBarcode && product?.barcodeGeneratedAt
+          ? product.barcodeGeneratedAt
+          : new Date().toISOString()
+        : undefined,
       manageStock: data.manageStock,
       stock: data.manageStock ? data.stock : 9999,
       supplier: data.supplier,
@@ -932,6 +1047,164 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
                     className="h-8 text-xs font-mono uppercase font-semibold"
                   />
                   {errors.sku && <p className="text-destructive text-xs">{errors.sku.message}</p>}
+                </div>
+              </div>
+
+              {/* Barcode */}
+              <div className="p-4 rounded-xl border bg-card space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <Label htmlFor="barcode" className="text-sm font-semibold flex items-center gap-1.5">
+                      <BarcodeIcon className="h-4 w-4 text-primary" /> Product Barcode
+                      <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground ml-1">
+                        Optional
+                      </Badge>
+                    </Label>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Scanned at the POS terminal and printed on barcode labels. Leave empty to generate one automatically.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleGenerateBarcode}
+                      disabled={isSaving}
+                      className="h-8 px-2.5 text-xs font-semibold gap-1.5 cursor-pointer"
+                    >
+                      <Wand2 className="h-3.5 w-3.5 text-primary" />
+                      Auto Generate
+                    </Button>
+                    {barcodeValue && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setValue("barcode", "", { shouldDirty: true })}
+                        disabled={isSaving}
+                        className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5 mr-1" /> Clear
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="md:col-span-2 space-y-2">
+                    <Label htmlFor="barcode" className="text-xs font-semibold text-muted-foreground">
+                      Barcode Value
+                    </Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="barcode"
+                        {...register("barcode")}
+                        placeholder={
+                          barcodeSymbology === "CODE128"
+                            ? "e.g. HAY-SOL-RT3"
+                            : barcodeSymbology === "EAN13"
+                              ? "12 digits — check digit is added automatically"
+                              : "11 digits — check digit is added automatically"
+                        }
+                        className={cn(
+                          "h-10 text-sm font-mono uppercase font-semibold",
+                          barcodeValue && !barcodeValidation.valid && "border-destructive focus-visible:ring-destructive"
+                        )}
+                      />
+                      {barcodeSymbology !== "CODE128" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleNormalizeBarcode}
+                          disabled={!barcodeValue.trim() || isSaving}
+                          className="h-10 px-2.5 text-xs shrink-0 cursor-pointer"
+                          title="Add / fix the check digit"
+                        >
+                          Fix Digit
+                        </Button>
+                      )}
+                    </div>
+                    {barcodeValue && !barcodeValidation.valid ? (
+                      <p className="text-destructive text-xs font-medium flex items-center gap-1">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                        {barcodeValidation.message}
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground">
+                        {barcodeSymbology === "CODE128"
+                          ? "Letters, numbers and dashes are supported."
+                          : `Exactly ${barcodeSymbology === "EAN13" ? 13 : 12} digits are required for ${barcodeSymbology}.`}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold text-muted-foreground">Symbology</Label>
+                    <FormField
+                      control={control}
+                      name="barcodeSymbology"
+                      render={({ field }) => (
+                        <Select
+                          value={field.value || "CODE128"}
+                          onValueChange={(val) => {
+                            field.onChange(val);
+                            if (barcodeValue.trim()) {
+                              setValue("barcode", normalizeBarcodeValue(barcodeValue, val as BarcodeSymbology), {
+                                shouldDirty: true,
+                              });
+                            }
+                          }}
+                        >
+                          <SelectTrigger className="h-10">
+                            <SelectValue placeholder="Code 128" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {BARCODE_SYMBOLOGIES.map((sym) => (
+                              <SelectItem key={sym.id} value={sym.id} className="cursor-pointer">
+                                <span className="font-medium">{sym.label}</span>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                  </div>
+                </div>
+
+                {/* Live preview */}
+                <div className="flex flex-col sm:flex-row items-center gap-4 p-3 rounded-lg border border-dashed bg-muted/20">
+                  <div className="bg-white rounded-md p-2 border shadow-2xs shrink-0">
+                    <Barcode
+                      value={barcodeValue}
+                      symbology={barcodeSymbology}
+                      width={220}
+                      height={52}
+                      emptyLabel="Enter or generate a barcode"
+                    />
+                  </div>
+                  <div className="text-xs text-muted-foreground space-y-1 min-w-0">
+                    <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                      <ScanLine className="h-3.5 w-3.5 text-primary shrink-0" />
+                      Live scan preview
+                    </p>
+                    <p>
+                      {barcodeValue
+                        ? "This is exactly what prints on the label and what the POS scanner reads."
+                        : "Generate a barcode to preview it here before saving the product."}
+                    </p>
+                    {barcodeValue && barcodeValidation.valid && !barcodeFit.scannable && (
+                      <p className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400 font-medium">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                        Long code — needs a label at least {barcodeFit.minWidthMm} mm wide to scan reliably.
+                      </p>
+                    )}
+                    <p className="text-[11px]">
+                      Print labels from{" "}
+                      <span className="font-semibold text-foreground">Products → Barcode Studio</span>.
+                    </p>
+                  </div>
                 </div>
               </div>
 

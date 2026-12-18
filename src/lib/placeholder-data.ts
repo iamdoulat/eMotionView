@@ -16,6 +16,10 @@ export type Product = {
   features: string[];
   specifications: Record<string, string>;
   sku: string;
+  barcode?: string;
+  barcodeSymbology?: 'CODE128' | 'EAN13' | 'UPCA';
+  barcodeSource?: 'sku' | 'sequential' | 'random' | 'manual';
+  barcodeGeneratedAt?: string;
   stock: number;
   manageStock?: boolean;
   supplier: string;

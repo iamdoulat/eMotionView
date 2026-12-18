@@ -67,6 +67,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useCurrency } from "@/hooks/use-currency";
 import { getAuthHeaders } from "@/lib/client-auth";
 import { generateTransactionId, getOrderTransactionId } from "@/lib/trx-id";
+import { normalizeScannedCode } from "@/lib/barcode";
+import { printBarcodeSheet } from "@/lib/barcode-print";
 import { cn } from "@/lib/utils";
 import type { PaymentMethod } from "@/lib/placeholder-data";
 
@@ -74,6 +76,8 @@ interface PosProduct {
   id: string;
   name: string;
   sku: string;
+  barcode?: string;
+  barcodeSymbology?: string;
   price: number;
   originalPrice?: number;
   discountPercentage?: number;
@@ -506,6 +510,7 @@ export default function AdminPosPage() {
       return (
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
+        (p.barcode || "").toLowerCase().includes(q) ||
         (p.brand || "").toLowerCase().includes(q)
       );
     });
@@ -763,6 +768,44 @@ export default function AdminPosPage() {
     setCart((prev) => prev.filter((item) => item.product.id !== productId));
   };
 
+  // Print a barcode label for a single catalog product straight from the POS grid
+  const printProductLabel = (product: PosProduct) => {
+    if (!product.barcode) {
+      toast({
+        variant: "destructive",
+        title: "No Barcode",
+        description: `"${product.name}" has no barcode yet. Generate one in Products → Barcode Studio.`,
+      });
+      return;
+    }
+    const ok = printBarcodeSheet({
+      items: [
+        {
+          value: product.barcode,
+          name: product.name,
+          subtitle: product.sku,
+          price: formatPrice(product.price),
+          symbology: (product.barcodeSymbology as any) || "CODE128",
+        },
+      ],
+      presetId: "thermal-50x25",
+      copies: 1,
+      showName: true,
+      showPrice: true,
+      showCodeText: true,
+      barHeight: 9,
+      storeName: storeInfo.storeName,
+      title: `Label - ${product.name}`,
+    });
+    if (!ok) {
+      toast({
+        variant: "destructive",
+        title: "Popup Blocked",
+        description: "Allow popups in your browser to print barcode labels.",
+      });
+    }
+  };
+
   const clearRegister = () => {
     setCart([]);
     setAppliedCoupon(null);
@@ -779,10 +822,13 @@ export default function AdminPosPage() {
   // Barcode / Exact SKU scan support on Enter key
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeScannedCode(searchQuery);
     if (!q) return;
     const exactMatch = products.find(
-      (p) => p.sku.toLowerCase() === q || p.id.toLowerCase() === q
+      (p) =>
+        (p.barcode || "").toUpperCase() === q ||
+        p.sku.toUpperCase() === q ||
+        p.id.toUpperCase() === q
     );
     if (exactMatch) {
       e.preventDefault();
@@ -791,6 +837,13 @@ export default function AdminPosPage() {
       toast({
         title: "Scanned to Cart",
         description: `${exactMatch.name} added to register.`,
+      });
+    } else {
+      e.preventDefault();
+      toast({
+        variant: "destructive",
+        title: "Barcode Not Found",
+        description: `No product matches "${q}". Check the label or search by product name.`,
       });
     }
   };
@@ -1911,7 +1964,7 @@ export default function AdminPosPage() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={handleSearchKeyDown}
-                    placeholder="Search product name, brand, or scan exact SKU & press Enter..."
+                    placeholder="Scan barcode or search product name, brand, SKU…"
                     style={{ paddingLeft: "2.25rem" }}
                     className="h-10 rounded-xl"
                   />
@@ -2054,9 +2107,37 @@ export default function AdminPosPage() {
                         <span className="text-xs sm:text-sm font-extrabold text-primary truncate min-w-0">
                           {formatPrice(product.price)}
                         </span>
-                        <span className="h-6 w-6 shrink-0 rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform duration-150">
-                          <Plus className="h-3.5 w-3.5" />
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            title={product.barcode ? `Print label (${product.barcode})` : "No barcode assigned"}
+                            aria-label={`Print barcode label for ${product.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              printProductLabel(product);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                printProductLabel(product);
+                              }
+                            }}
+                            className={cn(
+                              "h-6 w-6 rounded-full flex items-center justify-center border transition-colors",
+                              product.barcode
+                                ? "border-border bg-background text-foreground hover:border-primary hover:text-primary"
+                                : "border-border/50 bg-muted/40 text-muted-foreground/50"
+                            )}
+                          >
+                            <Barcode className="h-3 w-3" />
+                          </span>
+                          <span className="h-6 w-6 shrink-0 rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-2xs group-hover:scale-105 transition-transform duration-150">
+                            <Plus className="h-3.5 w-3.5" />
+                          </span>
+                        </div>
                       </div>
                     </button>
                   );

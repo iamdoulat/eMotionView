@@ -50,7 +50,7 @@ export function AdminShell({
   return (
     <div className="container mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-6 lg:py-8">
       <div className="flex flex-col lg:flex-row lg:items-start gap-5 lg:gap-6 xl:gap-8">
-        <div className="w-full lg:w-[248px] xl:w-[268px] shrink-0">
+        <div className="w-full lg:w-[248px] xl:w-[268px] shrink-0 lg:sticky lg:top-20">
           <AdminSidebar role={effectiveRole} permissions={effectivePermissions} />
         </div>
         <div className="flex-1 min-w-0 w-full">

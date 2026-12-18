@@ -330,6 +330,7 @@ const ROUTE_PERMISSION_RULES: Array<{ prefix: string; exact?: boolean; permissio
   { prefix: '/admin/products/brands', permission: 'manage_brands' },
   { prefix: '/admin/products/suppliers', permission: 'manage_suppliers' },
   { prefix: '/admin/products/reviews', permission: 'manage_reviews' },
+  { prefix: '/admin/products/barcodes', permission: 'manage_products' },
   { prefix: '/admin/products/import', permission: 'manage_import_export' },
   { prefix: '/admin/products/export', permission: 'manage_import_export' },
   { prefix: '/admin/products', permission: 'manage_products' },
