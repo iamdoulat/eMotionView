@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { optionalFileListOrString } from '@/lib/zod-file';
 import NextImage from 'next/image';
 import {
   Card,
@@ -53,7 +54,7 @@ const heroSchema = z.object({
   subheadline: z.string().optional(),
   buttonText: z.string().optional(),
   link: z.string().optional(),
-  image: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
+  image: optionalFileListOrString,
 });
 
 type HeroFormData = z.infer<typeof heroSchema>;

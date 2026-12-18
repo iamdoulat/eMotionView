@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { useForm, type SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { optionalFileListOrString } from '@/lib/zod-file';
 import Image from 'next/image';
 import { useToast } from '@/hooks/use-toast';
 import { doc, getDoc, setDoc } from '@/lib/db';
@@ -49,7 +50,7 @@ interface PromoBanner {
 const bannerSchema = z.object({
   id: z.string().optional(),
   link: z.string().optional(),
-  image: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
+  image: optionalFileListOrString,
 });
 
 type BannerFormData = z.infer<typeof bannerSchema>;

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useForm, useFieldArray, type SubmitHandler, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { optionalFileListOrString } from '@/lib/zod-file';
 import {
   Card,
   CardContent,
@@ -74,21 +75,21 @@ const membershipSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   link: urlOrHash,
   imageUrl: z.string().optional().default(''),
-  image: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
+  image: optionalFileListOrString,
 });
 
 const securityBadgeSchema = z.object({
   id: z.string(),
   name: z.string().min(1, 'Name is required'),
   imageUrl: z.string().optional().default(''),
-  image: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
+  image: optionalFileListOrString,
 });
 
 const footerSettingsSchema = z.object({
   storeName: z.string().min(1, 'Store Name is required'),
   showStoreName: z.boolean().default(true),
   logoUrl: z.string().optional().default(''),
-  logo: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
+  logo: optionalFileListOrString,
   description: z.string().min(1, 'Description is required'),
   socialLinks: z.object({
     facebook: urlOrHash,
@@ -102,13 +103,13 @@ const footerSettingsSchema = z.object({
   appStore: z.object({
     link: urlOrHash,
     imageUrl: z.string().optional().default(''),
-    image: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
+    image: optionalFileListOrString,
     enabled: z.boolean().default(true),
   }),
   googlePlay: z.object({
     link: urlOrHash,
     imageUrl: z.string().optional().default(''),
-    image: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
+    image: optionalFileListOrString,
     enabled: z.boolean().default(true),
   }),
   companyLinks: z.array(linkSchema),
@@ -125,7 +126,7 @@ const footerSettingsSchema = z.object({
   memberships: z.array(membershipSchema),
   membershipsEnabled: z.boolean().default(false),
   paymentMethodsImageUrl: z.string().optional().default(''),
-  paymentMethodsImage: z.union([z.instanceof(FileList).optional(), z.string().optional()]),
+  paymentMethodsImage: optionalFileListOrString,
   copyrightText: z.string().min(1, 'Copyright text is required'),
   securityBadges: z.array(securityBadgeSchema),
 });
