@@ -1068,10 +1068,10 @@ export const defaultFooterSettings: FooterSettings = {
 
 export const defaultHomepageAboutHtml = `<section class="online-store-about">
 
-    <h1>Authorized Gadget Distributor in Bangladesh</h1>
+    <h1>Authorized Smartwatch, Earbuds &amp; Power Bank Distributor in Bangladesh</h1>
 
     <p>
-        <strong>Online Store</strong> is one of Bangladesh's trusted destinations
+        <strong>eMotionView</strong> is one of Bangladesh's trusted destinations
         for smart gadgets, technology accessories, and lifestyle electronics.
         We offer a premium collection of innovative products designed to make
         everyday life smarter, easier, and more convenient.
@@ -1079,7 +1079,7 @@ export const defaultHomepageAboutHtml = `<section class="online-store-about">
 
     <p>
         With a strong commitment to quality, authenticity, and customer
-        satisfaction, Online Store provides a seamless shopping experience
+        satisfaction, eMotionView provides a seamless shopping experience
         combining genuine products, competitive prices, and reliable nationwide
         delivery.
     </p>
@@ -1107,7 +1107,7 @@ export const defaultHomepageAboutHtml = `<section class="online-store-about">
         confidence and enjoy the latest innovations at competitive prices.
     </p>
 
-    <h2>Why Choose Online Store?</h2>
+    <h2>Why Choose eMotionView?</h2>
 
     <ul>
         <li>
@@ -1164,7 +1164,7 @@ export const defaultHomepageAboutHtml = `<section class="online-store-about">
     <h2>Your Trusted Destination for Smart Gadgets</h2>
 
     <p>
-        At Online Store, we believe technology should make life better.
+        At eMotionView, we believe technology should make life better.
         Whether you are looking for the latest smartwatch, premium audio
         accessories, smart home products, or everyday tech essentials,
         we are here to help you find the products you need.
@@ -1172,7 +1172,7 @@ export const defaultHomepageAboutHtml = `<section class="online-store-about">
 
     <p>
         Discover the latest innovations, shop genuine products, and experience
-        reliable service with Online Store — your destination for smart gadgets
+        reliable service with eMotionView — your destination for smart gadgets
         and technology in Bangladesh.
     </p>
 

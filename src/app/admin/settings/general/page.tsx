@@ -152,10 +152,10 @@ const defaultSettings: GeneralSettingsFormData = {
   email: 'motionview22@gmail.com.bd',
   contactNotificationEmail: 'motionview22@gmail.com.bd',
 
-  browserTitle: 'eMotionView | Smart Gadgets & Lifestyle Store',
+  browserTitle: 'Authorized Gadget Distributor in Bangladesh | eMotionView',
   titleSeparator: '|',
-  seoDescription: 'Discover the latest smartwatches, premium audio, earbuds, chargers, and mobile accessories with official warranty at eMotionView.',
-  seoKeywords: 'smartwatch, earbuds, motion view, gadget, smartphone, bangladesh, wireless audio, lifestyle technology',
+  seoDescription: 'Buy original smartwatches, earbuds, chargers & power banks from authorized global brands. Official warranty, COD and EMI for shoppers and retailers in Bangladesh.',
+  seoKeywords: 'authorized gadget distributor bangladesh, original smartwatch price in bangladesh, earbuds, power bank, charger, anker, amazfit, xiaomi, oneplus, motion view, emotionview',
   canonicalUrl: 'https://emotionview.com.bd',
   robotsIndex: true,
   ogImage: '',
@@ -224,7 +224,7 @@ export default function GeneralSettingsPage() {
   const parsedTawk = parseTawkChatUrl(currentTawkChatUrl);
   const currentPwaAppName = watch('pwaAppName') || currentStoreName;
   const currentPwaShortName = watch('pwaShortName') || currentPwaAppName;
-  const currentBrowserTitle = watch('browserTitle') || 'eMotionView | Smart Gadgets & Lifestyle Store';
+  const currentBrowserTitle = watch('browserTitle') || 'Authorized Gadget Distributor in Bangladesh | eMotionView';
   const currentSeoDescription = watch('seoDescription') || '';
   const currentCanonicalUrl = watch('canonicalUrl') || 'https://emotionview.com.bd';
 

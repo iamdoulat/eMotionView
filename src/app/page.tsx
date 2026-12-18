@@ -10,9 +10,11 @@ import { defaultHeroBanners, defaultHomepageSections } from '@/lib/placeholder-d
 import { CategoryMenu } from '@/components/category-menu';
 import {
   getCachedCategories,
+  getCachedGeneralSettings,
   getCachedHomepageContent,
   getCachedHomepageProducts,
 } from '@/lib/public-data';
+import { buildSiteJsonLd, resolveSiteUrl } from '@/lib/seo';
 import { cn } from '@/lib/utils';
 import { HomepageCarousel } from '@/components/homepage-carousel';
 import { HeroAllCategoriesButton } from '@/components/hero-all-categories-button';
@@ -48,11 +50,29 @@ const BannerImage = ({ banner, className, width = 800, height = 400 }: { banner:
 
 
 export default async function HomePage() {
-  const [allProducts, settings, allCategories] = await Promise.all([
+  const [allProducts, settings, allCategories, generalSettings] = await Promise.all([
     getCachedHomepageProducts(),
     getCachedHomepageContent().catch(() => null),
     getCachedCategories().catch(() => [] as Category[]),
+    getCachedGeneralSettings().catch(() => ({}) as any),
   ]);
+
+  const siteUrl = resolveSiteUrl(generalSettings?.canonicalUrl);
+  const storeName =
+    (generalSettings?.storeName || '').trim() ||
+    (generalSettings?.companyName || '').trim() ||
+    'eMotionView';
+  const siteJsonLd = buildSiteJsonLd({
+    siteUrl,
+    storeName,
+    alternateNames: ['eMotionView', 'Motion View', 'emotionview.com.bd'],
+    description: generalSettings?.seoDescription || generalSettings?.storeDescription,
+    logo: generalSettings?.logo,
+    phone: generalSettings?.phone,
+    email: generalSettings?.email,
+    address: generalSettings?.address,
+    socialLinks: settings?.footer?.socialLinks,
+  });
   
   const heroBanners = settings?.heroBanners || defaultHeroBanners;
   const sections = settings?.sections || defaultHomepageSections;
@@ -117,6 +137,10 @@ export default async function HomePage() {
 
   return (
     <div className="flex flex-col">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
+      />
       {/* Hero Section */}
       <section className="bg-background">
         <div className="container mx-auto px-4 py-3">
