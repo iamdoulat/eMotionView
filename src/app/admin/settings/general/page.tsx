@@ -118,9 +118,11 @@ const generalSettingsSchema = z.object({
   maintenanceEstimatedTime: z.string().optional().default(''),
   maintenanceAllowAdminAccess: z.boolean().default(true),
 
-  // Live Chat (Tawk.to)
+  // Live Chat (Tawk.to or WhatsApp — only one active at a time)
+  liveChatProvider: z.enum(['tawk', 'whatsapp', 'none']).default('tawk'),
   tawkEnabled: z.boolean().default(false),
   tawkChatUrl: z.string().optional().default(''),
+  whatsappChatUrl: z.string().optional().default(''),
 
   // Website Localization & Default Theme
   defaultLanguage: z
@@ -187,8 +189,10 @@ const defaultSettings: GeneralSettingsFormData = {
   maintenanceEstimatedTime: '',
   maintenanceAllowAdminAccess: true,
 
+  liveChatProvider: 'tawk',
   tawkEnabled: false,
   tawkChatUrl: '',
+  whatsappChatUrl: '',
 
   defaultLanguage: 'en',
   defaultTheme: 'system',
@@ -219,8 +223,11 @@ export default function GeneralSettingsPage() {
   const currentOgImage = watch('ogImage');
   const currentStoreName = watch('storeName') || 'eMotionView';
   const currentMaintenanceMode = watch('maintenanceMode');
+  const currentLiveChatProvider = watch('liveChatProvider') || (watch('tawkEnabled') ? 'tawk' : 'none');
   const currentTawkEnabled = watch('tawkEnabled');
   const currentTawkChatUrl = watch('tawkChatUrl') || '';
+  const currentWhatsappChatUrl = watch('whatsappChatUrl') || '';
+  const envWhatsappUrl = process.env.NEXT_PUBLIC_WHATSAPP_CHAT_URL || '';
   const parsedTawk = parseTawkChatUrl(currentTawkChatUrl);
   const currentPwaAppName = watch('pwaAppName') || currentStoreName;
   const currentPwaShortName = watch('pwaShortName') || currentPwaAppName;
@@ -313,12 +320,12 @@ export default function GeneralSettingsPage() {
 
   const onSubmit: SubmitHandler<GeneralSettingsFormData> = async (data) => {
     const tawkParsed = parseTawkChatUrl(data.tawkChatUrl);
-    if (data.tawkEnabled && !tawkParsed) {
+    if (data.liveChatProvider === 'tawk' && !tawkParsed) {
       setActiveTab('store');
       toast({
         variant: 'destructive',
         title: 'Invalid Tawk.to Chat URL',
-        description: 'Please enter a valid Tawk.to chat URL (e.g. https://tawk.to/chat/PROPERTY_ID/WIDGET_ID) before enabling Live Chat.',
+        description: 'Please enter a valid Tawk.to chat URL (e.g. https://tawk.to/chat/PROPERTY_ID/WIDGET_ID) before enabling Tawk.to.',
       });
       return;
     }
@@ -326,7 +333,10 @@ export default function GeneralSettingsPage() {
     try {
       const payload: GeneralSettingsFormData = {
         ...data,
+        liveChatProvider: data.liveChatProvider || 'none',
+        tawkEnabled: data.liveChatProvider === 'tawk' && Boolean(tawkParsed),
         tawkChatUrl: tawkParsed ? tawkParsed.directChatUrl : (data.tawkChatUrl || '').trim(),
+        whatsappChatUrl: (data.whatsappChatUrl || '').trim(),
       };
 
       const docRef = doc({} as any, 'settings', 'general');
@@ -1225,12 +1235,13 @@ export default function GeneralSettingsPage() {
                   </div>
                 </div>
 
-                {/* Live Chat (Tawk.to) */}
+                {/* Live Chat (Choose ONE: Tawk.to or WhatsApp) */}
                 <div
                   id="live-chat"
                   className={cn(
                     "space-y-4 p-5 rounded-lg border transition-colors",
-                    currentTawkEnabled && parsedTawk
+                    (currentLiveChatProvider === 'tawk' && parsedTawk) ||
+                      (currentLiveChatProvider === 'whatsapp' && (currentWhatsappChatUrl.trim() || envWhatsappUrl.trim()))
                       ? "border-emerald-500/60 bg-emerald-50/40 dark:bg-emerald-950/20"
                       : "bg-card"
                   )}
@@ -1240,7 +1251,8 @@ export default function GeneralSettingsPage() {
                       <div
                         className={cn(
                           "h-9 w-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
-                          currentTawkEnabled && parsedTawk
+                          (currentLiveChatProvider === 'tawk' && parsedTawk) ||
+                            (currentLiveChatProvider === 'whatsapp' && (currentWhatsappChatUrl.trim() || envWhatsappUrl.trim()))
                             ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                             : "bg-muted text-muted-foreground"
                         )}
@@ -1249,106 +1261,177 @@ export default function GeneralSettingsPage() {
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <Label className="text-base font-semibold">Live Chat (Tawk.to)</Label>
+                          <Label className="text-base font-semibold">Live Chat Widget</Label>
                           <Badge
-                            variant={currentTawkEnabled && parsedTawk ? "default" : "secondary"}
-                            className={currentTawkEnabled && parsedTawk ? "bg-emerald-600 text-white hover:bg-emerald-600" : ""}
+                            variant={
+                              currentLiveChatProvider === 'none' ? "secondary" : "default"
+                            }
+                            className={
+                              currentLiveChatProvider !== 'none'
+                                ? "bg-emerald-600 text-white hover:bg-emerald-600"
+                                : ""
+                            }
                           >
-                            {currentTawkEnabled && parsedTawk ? "Connected & Active" : "Disabled"}
+                            {currentLiveChatProvider === 'tawk'
+                              ? "Tawk.to Active"
+                              : currentLiveChatProvider === 'whatsapp'
+                                ? "WhatsApp Active"
+                                : "Disabled"}
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          Connect your Tawk.to chat URL to enable real-time support on the storefront. Click <strong>Save Changes</strong> above to apply.
+                          Choose <strong>one</strong> floating chat icon (WhatsApp or Tawk.to) to show in the bottom-right corner of your storefront.
                         </p>
                       </div>
                     </div>
-                    <FormField
-                      control={form.control}
-                      name="tawkEnabled"
-                      render={({ field }) => (
-                        <FormItem className="flex items-center gap-2 space-y-0 shrink-0">
-                          <FormControl>
-                            <Switch
-                              checked={Boolean(field.value)}
-                              onCheckedChange={field.onChange}
-                              aria-label="Enable Tawk.to Live Chat"
-                            />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
                   </div>
 
-                  <div className="space-y-4 pt-2 border-t border-border/60">
-                    <FormField
-                      control={form.control}
-                      name="tawkChatUrl"
-                      render={({ field }) => (
-                        <FormItem>
+                  {/* Single-choice provider selector */}
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { value: 'tawk', label: 'Tawk.to' },
+                        { value: 'whatsapp', label: 'WhatsApp' },
+                        { value: 'none', label: 'Off' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = currentLiveChatProvider === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setValue('liveChatProvider', opt.value, { shouldDirty: true });
+                            setValue('tawkEnabled', opt.value === 'tawk', { shouldDirty: true });
+                          }}
+                          className={cn(
+                            "h-9 rounded-lg border text-xs font-semibold transition-all cursor-pointer",
+                            active
+                              ? "border-emerald-600 bg-emerald-600 text-white shadow-xs"
+                              : "border-border bg-background text-muted-foreground hover:bg-muted/60"
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {currentLiveChatProvider === 'tawk' && (
+                    <div className="space-y-4 pt-2 border-t border-border/60">
+                      <FormField
+                        control={form.control}
+                        name="tawkChatUrl"
+                        render={({ field }) => (
+                          <FormItem>
+                            <div className="flex items-center justify-between gap-2">
+                              <FormLabel>Tawk.to Chat URL / Embed Link</FormLabel>
+                              <a
+                                href="https://dashboard.tawk.to"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                              >
+                                Tawk.to Dashboard <ExternalLink className="h-3 w-3" />
+                              </a>
+                            </div>
+                            <FormControl>
+                              <Input
+                                placeholder="https://tawk.to/chat/PROPERTY_ID/WIDGET_ID"
+                                className="font-mono text-xs sm:text-sm"
+                                {...field}
+                              />
+                            </FormControl>
+                            <FormDescription className="text-xs">
+                              Paste your Direct Chat URL (<code className="font-mono">https://tawk.to/chat/.../...</code>), Embed URL (<code className="font-mono">https://embed.tawk.to/.../...</code>), or widget snippet.
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      {currentTawkChatUrl.trim().length > 0 && !parsedTawk && (
+                        <Alert variant="destructive">
+                          <AlertCircle className="h-4 w-4" />
+                          <AlertTitle className="text-xs font-semibold">Unrecognized Tawk.to URL</AlertTitle>
+                          <AlertDescription className="text-xs">
+                            Expected a Tawk.to link with Property ID and Widget ID, e.g. <code className="font-mono">https://tawk.to/chat/64a1b2c3d4e5f67890123456/1h2i3j4k5</code>.
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      {parsedTawk && (
+                        <div className="rounded-lg border border-emerald-500/40 bg-background/80 p-3 space-y-2 text-xs">
                           <div className="flex items-center justify-between gap-2">
-                            <FormLabel>Tawk.to Chat URL / Embed Link</FormLabel>
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Valid Tawk.to Connection
+                            </span>
                             <a
-                              href="https://dashboard.tawk.to"
+                              href={parsedTawk.directChatUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                             >
-                              Tawk.to Dashboard <ExternalLink className="h-3 w-3" />
+                              Test Chat <ExternalLink className="h-3 w-3" />
                             </a>
                           </div>
-                          <FormControl>
-                            <Input
-                              placeholder="https://tawk.to/chat/PROPERTY_ID/WIDGET_ID"
-                              className="font-mono text-xs sm:text-sm"
-                              {...field}
-                            />
-                          </FormControl>
-                          <FormDescription className="text-xs">
-                            Paste your Direct Chat URL (<code className="font-mono">https://tawk.to/chat/.../...</code>), Embed URL (<code className="font-mono">https://embed.tawk.to/.../...</code>), or widget snippet.
-                          </FormDescription>
-                          <FormMessage />
-                        </FormItem>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                              <span className="text-muted-foreground">Property ID: </span>
+                              <code className="font-mono font-medium text-foreground break-all">{parsedTawk.propertyId}</code>
+                            </div>
+                            <div>
+                              <span className="text-muted-foreground">Widget ID: </span>
+                              <code className="font-mono font-medium text-foreground break-all">{parsedTawk.widgetId}</code>
+                            </div>
+                          </div>
+                        </div>
                       )}
-                    />
+                    </div>
+                  )}
 
-                    {currentTawkChatUrl.trim().length > 0 && !parsedTawk && (
-                      <Alert variant="destructive">
-                        <AlertCircle className="h-4 w-4" />
-                        <AlertTitle className="text-xs font-semibold">Unrecognized Tawk.to URL</AlertTitle>
-                        <AlertDescription className="text-xs">
-                          Expected a Tawk.to link with Property ID and Widget ID, e.g. <code className="font-mono">https://tawk.to/chat/64a1b2c3d4e5f67890123456/1h2i3j4k5</code>.
-                        </AlertDescription>
-                      </Alert>
-                    )}
-
-                    {parsedTawk && (
-                      <div className="rounded-lg border border-emerald-500/40 bg-background/80 p-3 space-y-2 text-xs">
-                        <div className="flex items-center justify-between gap-2">
+                  {currentLiveChatProvider === 'whatsapp' && (
+                    <div className="space-y-3 pt-2 border-t border-border/60">
+                      <FormField
+                        control={form.control}
+                        name="whatsappChatUrl"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>WhatsApp Chat URL (Optional override)</FormLabel>
+                            <FormControl>
+                              <Input
+                                placeholder={envWhatsappUrl || "https://wa.me/8801XXXXXXXXX"}
+                                className="font-mono text-xs sm:text-sm"
+                                {...field}
+                              />
+                            </FormControl>
+                            <FormDescription className="text-xs">
+                              Leave empty to use <code className="font-mono">NEXT_PUBLIC_WHATSAPP_CHAT_URL</code> from <code className="font-mono">.env</code>. Visitors click the bottom-right WhatsApp icon to chat directly via WhatsApp.
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      {(currentWhatsappChatUrl.trim() || envWhatsappUrl.trim()) ? (
+                        <div className="rounded-lg border border-emerald-500/40 bg-background/80 p-3 text-xs flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Valid Tawk.to Connection
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {currentWhatsappChatUrl.trim()
+                              ? "Using Admin WhatsApp URL"
+                              : "Using .env NEXT_PUBLIC_WHATSAPP_CHAT_URL"}
                           </span>
-                          <a
-                            href={parsedTawk.directChatUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                          >
-                            Test Chat <ExternalLink className="h-3 w-3" />
-                          </a>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <div>
-                            <span className="text-muted-foreground">Property ID: </span>
-                            <code className="font-mono font-medium text-foreground break-all">{parsedTawk.propertyId}</code>
-                          </div>
-                          <div>
-                            <span className="text-muted-foreground">Widget ID: </span>
-                            <code className="font-mono font-medium text-foreground break-all">{parsedTawk.widgetId}</code>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                      ) : (
+                        <Alert>
+                          <AlertCircle className="h-4 w-4" />
+                          <AlertTitle className="text-xs font-semibold">WhatsApp URL Required</AlertTitle>
+                          <AlertDescription className="text-xs">
+                            Set <code className="font-mono">NEXT_PUBLIC_WHATSAPP_CHAT_URL</code> in <code className="font-mono">.env</code> or enter a <code className="font-mono">https://wa.me/...</code> URL above.
+                          </AlertDescription>
+                        </Alert>
+                      )}
+                    </div>
+                  )}
                 </div>
                 </div>
               </CardContent>

@@ -103,11 +103,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
     return NextResponse.json({ error: 'Invalid collection' }, { status: 400 });
   }
 
-  const user = await getAuthenticatedUser(req);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const isAdmin = isAdminRole(user.role);
-
   try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const isAdmin = isAdminRole(user.role);
+
     const rawData = await req.json();
     if (!rawData || typeof rawData !== 'object' || Array.isArray(rawData)) {
       return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
@@ -156,8 +156,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
       triggerSitemapRegeneration();
     }
     return NextResponse.json({ success: true });
-  } catch {
-    return NextResponse.json({ error: 'Failed to update record' }, { status: 500 });
+  } catch (err: any) {
+    console.error(`PUT /api/data/${collection}/${id} failed:`, err);
+    return NextResponse.json(
+      { error: err?.message || 'Failed to update record' },
+      { status: 500 }
+    );
   }
 }
 

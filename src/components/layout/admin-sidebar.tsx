@@ -96,6 +96,12 @@ const inventoryNavItem: NavItem = {
   icon: Boxes,
 };
 
+const outletsNavItem: NavItem = {
+  href: "/admin/products/outlets",
+  label: "Outlets",
+  icon: Store,
+};
+
 const audienceNavItems: NavItem[] = [
   { href: "/admin/customers", label: "Customers", icon: Users },
   { href: "/admin/wallets", label: "Customer Wallets", icon: Wallet },
@@ -160,6 +166,10 @@ export function AdminSidebar({
   );
   const canViewInventory = useMemo(
     () => (role ? canAccessAdminPath(role, permissions, inventoryNavItem.href) : true),
+    [role, permissions]
+  );
+  const canViewOutlets = useMemo(
+    () => (role ? canAccessAdminPath(role, permissions, outletsNavItem.href) : true),
     [role, permissions]
   );
   const visibleAudienceItems = useMemo(
@@ -305,6 +315,7 @@ export function AdminSidebar({
             )}
 
             {canViewInventory && renderNavLink(inventoryNavItem, onNavigate)}
+            {canViewOutlets && renderNavLink(outletsNavItem, onNavigate)}
           </div>
         </div>
       )}

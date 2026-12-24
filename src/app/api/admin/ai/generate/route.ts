@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/server-auth';
 import { findOne } from '@/lib/mongodb';
 import { decryptSecret } from '@/lib/crypto';
 import { assertSafePublicUrl } from '@/lib/security-server';
+import { readChatCompletionContent } from '@/lib/ai-response';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -180,13 +181,13 @@ Strict length constraint: must be between 135 and 155 characters. No quotes. Inc
             ],
             temperature: 0.7,
             max_tokens: 800,
+            stream: false,
           }),
           signal: AbortSignal.timeout(18000), // 18s timeout
         });
 
         if (aiRes.ok) {
-          const aiData = await aiRes.json();
-          let rawContent = aiData.choices?.[0]?.message?.content?.trim();
+          let rawContent = await readChatCompletionContent(aiRes);
           if (rawContent) {
             // Remove markdown code fences if wrapped
             rawContent = rawContent.replace(/^```html\s*/i, '').replace(/^```\s*/, '').replace(/```$/g, '').trim();

@@ -73,6 +73,7 @@ import {
   Tag,
   DollarSign,
   Globe,
+  Store,
   ClipboardCopy,
   CornerDownRight,
   Video,
@@ -96,7 +97,7 @@ const productSchema = z.object({
   barcodeSymbology: z.enum(["CODE128", "EAN13", "UPCA"]).default("CODE128"),
   manageStock: z.boolean().default(true),
   stock: z.coerce.number().min(0, "Stock must be a positive number"),
-  supplier: z.string().min(1, "Supplier is required"),
+  supplier: z.string().optional().default(""),
   warranty: z.string().optional(),
   points: z.coerce.number().optional(),
   features: z.array(z.object({ value: z.string() })).default([]),
@@ -119,6 +120,22 @@ const productSchema = z.object({
   downloadUrl: z.string().url({ message: "Please enter a valid URL." }).optional().or(z.literal("")),
   digitalProductNote: z.string().optional(),
   videoUrl: z.string().url({ message: "Please enter a valid URL." }).optional().or(z.literal("")),
+  externalSyncUrl: z.string().url({ message: "Please enter a valid external URL." }).optional().or(z.literal("")),
+  externalSyncEnabled: z.boolean().default(false),
+  externalSyncFrequency: z.enum(["daily", "weekly"]).default("daily"),
+  externalSyncDayOfWeek: z.coerce.number().min(0).max(6).default(0),
+  externalSyncTimeWindow: z.enum(["night", "morning", "afternoon", "evening", "any"]).default("night"),
+  externalSyncTime: z.string().optional(),
+  externalSyncPriceMarkupPercent: z.coerce.number().min(-99).max(1000).default(0),
+  externalSyncUseAi: z.boolean().default(true),
+  externalSyncFields: z
+    .object({
+      price: z.boolean().default(true),
+      stock: z.boolean().default(true),
+      variants: z.boolean().default(true),
+      other: z.boolean().default(true),
+    })
+    .default({ price: true, stock: true, variants: true, other: true }),
   createdAt: z.string().optional(),
 });
 
@@ -144,6 +161,19 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
   const [dbCategories, setDbCategories] = useState<Category[]>([]);
   const [dbBrands, setDbBrands] = useState<Brand[]>([]);
   const [dbSuppliers, setDbSuppliers] = useState<Supplier[]>([]);
+  const [dbOutlets, setDbOutlets] = useState<{ id: string; name: string; address?: string; phone?: string; isActive: boolean }[]>([]);
+  const [outletStocks, setOutletStocks] = useState<Record<string, number>>(() => {
+    const raw = (product as any)?.outletStocks;
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const normalized: Record<string, number> = {};
+      for (const [k, v] of Object.entries(raw)) {
+        const num = Number(v);
+        if (Number.isFinite(num) && num >= 0) normalized[k] = Math.floor(num);
+      }
+      return normalized;
+    }
+    return {};
+  });
   const [attributes, setAttributes] = useState<{ id: string; name: string; values: string[] }[]>([]);
   const [activeTab, setActiveTab] = useState<string>("basic");
 
@@ -152,11 +182,12 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
     let isMounted = true;
     const fetchData = async () => {
       try {
-        const [cats, brds, supps, attrs] = await Promise.all([
+        const [cats, brds, supps, attrs, outs] = await Promise.all([
           fetch("/api/data/categories").then((r) => r.json()).catch(() => []),
           fetch("/api/data/brands").then((r) => r.json()).catch(() => []),
           fetch("/api/data/suppliers").then((r) => r.json()).catch(() => []),
           fetch("/api/data/attributes").then((r) => r.json()).catch(() => []),
+          fetch("/api/data/outlets").then((r) => r.json()).catch(() => []),
         ]);
         if (!isMounted) return;
         setDbCategories(
@@ -194,6 +225,17 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
             values: a.values || [],
           }))
         );
+        setDbOutlets(
+          (Array.isArray(outs) ? outs : [])
+            .map((o: any) => ({
+              id: String(o._id || o.id),
+              name: String(o.name || ""),
+              address: o.address ? String(o.address) : "",
+              phone: o.phone ? String(o.phone) : "",
+              isActive: o.isActive !== false,
+            }))
+            .filter((o) => o.isActive && o.name)
+        );
       } catch (err) {
         console.error("Error loading product references:", err);
       }
@@ -223,6 +265,27 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
           downloadUrl: product.downloadUrl || "",
           digitalProductNote: product.digitalProductNote || "",
           videoUrl: product.videoUrl || "",
+          externalSyncUrl: (product as any).externalSyncUrl || "",
+          externalSyncEnabled: Boolean((product as any).externalSyncEnabled),
+          externalSyncFrequency: (product as any).externalSyncFrequency === "weekly" ? "weekly" : "daily",
+          externalSyncDayOfWeek:
+            typeof (product as any).externalSyncDayOfWeek === "number" ? (product as any).externalSyncDayOfWeek : 0,
+          externalSyncTimeWindow:
+            ["night", "morning", "afternoon", "evening", "any"].includes((product as any).externalSyncTimeWindow)
+              ? (product as any).externalSyncTimeWindow
+              : "night",
+          externalSyncTime: (product as any).externalSyncTime || "03:00",
+          externalSyncPriceMarkupPercent:
+            typeof (product as any).externalSyncPriceMarkupPercent === "number"
+              ? (product as any).externalSyncPriceMarkupPercent
+              : Number((product as any).externalSyncPriceMarkupPercent) || 0,
+          externalSyncUseAi: (product as any).externalSyncUseAi ?? true,
+          externalSyncFields: {
+            price: (product as any).externalSyncFields?.price ?? true,
+            stock: (product as any).externalSyncFields?.stock ?? true,
+            variants: (product as any).externalSyncFields?.variants ?? true,
+            other: (product as any).externalSyncFields?.other ?? true,
+          },
         }
       : {
           name: "",
@@ -248,6 +311,20 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
           downloadUrl: "",
           digitalProductNote: "",
           videoUrl: "",
+          externalSyncUrl: "",
+          externalSyncEnabled: false,
+          externalSyncFrequency: "daily",
+          externalSyncDayOfWeek: 0,
+          externalSyncTimeWindow: "night",
+          externalSyncTime: "03:00",
+          externalSyncPriceMarkupPercent: 0,
+          externalSyncUseAi: true,
+          externalSyncFields: {
+            price: true,
+            stock: true,
+            variants: true,
+            other: true,
+          },
         },
   });
 
@@ -304,6 +381,126 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
     return map;
   }, [hierarchicalCategories]);
   const videoUrlValue = watch("videoUrl");
+  const externalSyncEnabled = watch("externalSyncEnabled");
+  const externalSyncUrl = watch("externalSyncUrl");
+  const externalSyncFrequency = watch("externalSyncFrequency") || "daily";
+  const externalSyncDayOfWeek = watch("externalSyncDayOfWeek") ?? 0;
+  const externalSyncTimeWindow = watch("externalSyncTimeWindow") || "night";
+  const externalSyncPriceMarkupPercent = Number(watch("externalSyncPriceMarkupPercent")) || 0;
+  const externalSyncUseAi = watch("externalSyncUseAi") ?? true;
+
+  const applyExternalMarkup = (rawPrice: number): number => {
+    if (!Number.isFinite(rawPrice) || rawPrice <= 0) return rawPrice;
+    const pct = Number(externalSyncPriceMarkupPercent) || 0;
+    if (pct === 0) return rawPrice;
+    return Math.max(0, Math.round(rawPrice * (1 + pct / 100) * 100) / 100);
+  };
+  const externalSyncFields = watch("externalSyncFields") || {
+    price: true,
+    stock: true,
+    variants: true,
+    other: true,
+  };
+  const [isSyncingExternal, setIsSyncingExternal] = useState(false);
+
+  const handleSyncPriceStockNow = async () => {
+    const url = (externalSyncUrl || "").trim();
+    if (!url || !/^https?:\/\//i.test(url)) {
+      toast({
+        variant: "destructive",
+        title: "Invalid External URL",
+        description: "Please enter a valid http:// or https:// product URL first.",
+      });
+      return;
+    }
+    setIsSyncingExternal(true);
+    try {
+      const res = await fetch("/api/admin/ai/fetch-product", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!data?.success || !data?.product) {
+        toast({
+          variant: "destructive",
+          title: "Sync Failed",
+          description: data?.message || "Could not extract product information from that URL.",
+        });
+        return;
+      }
+      const p = data.product;
+      const updatedItems: string[] = [];
+
+      if (externalSyncFields.price) {
+        const pct = Number(externalSyncPriceMarkupPercent) || 0;
+        if (p.price !== undefined && p.price !== null) {
+          const basePrice = Number(p.price) || 0;
+          const finalPrice = applyExternalMarkup(basePrice);
+          setValue("price", finalPrice, { shouldValidate: true, shouldDirty: true });
+          updatedItems.push(
+            pct !== 0
+              ? `price ৳${finalPrice} (৳${basePrice} ${pct > 0 ? `+${pct}%` : `${pct}%`})`
+              : `price ৳${finalPrice}`
+          );
+        }
+        if (p.originalPrice !== undefined && p.originalPrice !== null) {
+          const baseOrig = Number(p.originalPrice) || 0;
+          setValue("originalPrice", baseOrig > 0 ? applyExternalMarkup(baseOrig) : undefined, {
+            shouldValidate: true,
+            shouldDirty: true,
+          });
+        }
+      }
+      if (externalSyncFields.stock && p.stock !== undefined && p.stock !== null) {
+        const nextStock = Number(p.stock);
+        const resolvedStock = Number.isFinite(nextStock) && nextStock >= 0 ? Math.floor(nextStock) : 0;
+        setValue("stock", resolvedStock, { shouldValidate: true, shouldDirty: true });
+        updatedItems.push(`stock ${resolvedStock}${resolvedStock === 0 ? " (Out of Stock)" : ""}`);
+      }
+      if (externalSyncFields.variants && Array.isArray(p.productAttributes) && p.productAttributes.length > 0) {
+        setValue("productAttributes", p.productAttributes, { shouldDirty: true });
+        updatedItems.push(`${p.productAttributes.length} variant group(s)`);
+      }
+      if (externalSyncFields.other) {
+        if (p.brand) {
+          setValue("brand", p.brand, { shouldDirty: true });
+          updatedItems.push("brand");
+        }
+        if (p.sku) {
+          setValue("sku", p.sku, { shouldDirty: true });
+        }
+        if (p.warranty) {
+          setValue("warranty", p.warranty, { shouldDirty: true });
+          updatedItems.push("warranty");
+        }
+        if (p.description) {
+          setValue("description", p.description, { shouldDirty: true });
+          updatedItems.push("description");
+        }
+        if (Array.isArray(p.specifications) && p.specifications.length > 0) {
+          setValue("specifications", p.specifications, { shouldDirty: true });
+          updatedItems.push("specs");
+        }
+      }
+
+      toast({
+        title: data?.source === "ai" ? `Synced via ${data.provider || "AI"}${data.model ? ` (${data.model})` : ""}` : "Product Synced from External URL",
+        description:
+          updatedItems.length > 0
+            ? `Updated: ${updatedItems.join(", ")}.`
+            : "Fetched URL, but no matching fields were detected.",
+      });
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Sync Error",
+        description: err?.message || "Failed to fetch external URL.",
+      });
+    } finally {
+      setIsSyncingExternal(false);
+    }
+  };
   const videoPreviewEmbedUrl = useMemo(() => formatVideoEmbedUrl(videoUrlValue), [videoUrlValue]);
 
   // Auto-generate permalink when name changes (if locked)
@@ -631,18 +828,37 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
       if (p.name) setValue("name", p.name, { shouldValidate: true, shouldDirty: true });
       if (p.description) setValue("description", p.description, { shouldValidate: true, shouldDirty: true });
       if (p.price !== undefined && p.price !== null) {
-        setValue("price", Number(p.price) || 0, { shouldValidate: true, shouldDirty: true });
+        const basePrice = Number(p.price) || 0;
+        setValue("price", applyExternalMarkup(basePrice), { shouldValidate: true, shouldDirty: true });
       }
       if (p.originalPrice !== undefined && p.originalPrice !== null) {
-        setValue("originalPrice", Number(p.originalPrice) || undefined, { shouldValidate: true, shouldDirty: true });
+        const baseOrig = Number(p.originalPrice) || 0;
+        setValue("originalPrice", baseOrig > 0 ? applyExternalMarkup(baseOrig) : undefined, {
+          shouldValidate: true,
+          shouldDirty: true,
+        });
       }
       if (p.brand) setValue("brand", p.brand, { shouldValidate: true, shouldDirty: true });
       if (p.sku) setValue("sku", p.sku, { shouldValidate: true, shouldDirty: true });
       if (p.stock !== undefined && p.stock !== null) {
-        setValue("stock", Number(p.stock) || 10, { shouldValidate: true, shouldDirty: true });
+        const nextStock = Number(p.stock);
+        setValue("stock", Number.isFinite(nextStock) && nextStock >= 0 ? Math.floor(nextStock) : 0, {
+          shouldValidate: true,
+          shouldDirty: true,
+        });
       }
       if (p.supplier) setValue("supplier", p.supplier, { shouldValidate: true, shouldDirty: true });
       if (p.warranty) setValue("warranty", p.warranty, { shouldValidate: true, shouldDirty: true });
+
+      // Auto-populate variants/attributes returned by active AI model
+      if (Array.isArray(p.productAttributes) && p.productAttributes.length > 0) {
+        setValue("productAttributes", p.productAttributes, { shouldDirty: true });
+      }
+
+      // Auto-populate External URL Auto-Sync field with the same fetched URL
+      setValue("externalSyncUrl", trimmed, { shouldValidate: true, shouldDirty: true });
+      setValue("externalSyncEnabled", true, { shouldDirty: true });
+      setValue("externalSyncUseAi", true, { shouldDirty: true });
 
       // Match categories
       if (Array.isArray(p.categories) && p.categories.length > 0) {
@@ -810,6 +1026,21 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
       specifications: specObject,
       images: finalImageUrls.length > 0 ? finalImageUrls : ["https://placehold.co/600x600.png"],
       videoUrl: data.videoUrl?.trim() || undefined,
+      externalSyncUrl: data.externalSyncUrl?.trim() || undefined,
+      externalSyncEnabled: Boolean(data.externalSyncEnabled && data.externalSyncUrl?.trim()),
+      externalSyncFrequency: data.externalSyncFrequency || "daily",
+      externalSyncDayOfWeek: Number(data.externalSyncDayOfWeek ?? 0),
+      externalSyncTimeWindow: data.externalSyncTimeWindow || "night",
+      externalSyncTime: data.externalSyncTime || "03:00",
+      externalSyncPriceMarkupPercent: Number(data.externalSyncPriceMarkupPercent) || 0,
+      externalSyncUseAi: data.externalSyncUseAi ?? true,
+      externalSyncFields: data.externalSyncFields || {
+        price: true,
+        stock: true,
+        variants: true,
+        other: true,
+      },
+      outletStocks: Object.keys(outletStocks).length > 0 ? outletStocks : undefined,
       rating: product?.rating || 0,
       reviewCount: product?.reviewCount || 0,
       createdAt: product?.createdAt || new Date().toISOString(),
@@ -1245,7 +1476,7 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel className="text-xs font-semibold">
-                        Supplier / Vendor <span className="text-destructive">*</span>
+                        Supplier / Vendor <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
                       </FormLabel>
                       <Select onValueChange={field.onChange} value={field.value || ""}>
                         <FormControl>
@@ -1616,6 +1847,303 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
                   </p>
                 </div>
               </div>
+
+              {/* External URL Daily Auto-Sync (Price, Stock, Variants & Info) */}
+              <div className="rounded-xl border border-primary/20 bg-gradient-to-br from-primary/5 via-background to-violet-500/5 p-4 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <Label htmlFor="externalSyncEnabled" className="text-xs font-bold flex items-center gap-1.5 text-foreground">
+                      <ExternalLink className="h-4 w-4 text-primary" />
+                      External URL Daily Auto-Sync
+                    </Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Automatically fetch the provided URL every day at the scheduled time to update price, stock, variants, and other product details.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      {externalSyncEnabled ? "Enabled" : "Disabled"}
+                    </span>
+                    <Switch
+                      id="externalSyncEnabled"
+                      checked={Boolean(externalSyncEnabled)}
+                      onCheckedChange={(checked) => setValue("externalSyncEnabled", checked, { shouldDirty: true })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                  <div className="md:col-span-9 space-y-1.5">
+                    <Label htmlFor="externalSyncUrl" className="text-xs font-semibold">
+                      External Product URL
+                    </Label>
+                    <Input
+                      id="externalSyncUrl"
+                      type="url"
+                      {...register("externalSyncUrl")}
+                      placeholder="https://example.com/product/..."
+                      className="h-10 bg-background"
+                    />
+                    {errors.externalSyncUrl && (
+                      <p className="text-[11px] text-destructive">{errors.externalSyncUrl.message}</p>
+                    )}
+                  </div>
+
+                  <div className="md:col-span-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void handleSyncPriceStockNow()}
+                      disabled={isSyncingExternal || !externalSyncUrl}
+                      className="w-full h-10 gap-1.5 text-xs font-semibold border-primary/30 hover:bg-primary/10"
+                    >
+                      {isSyncingExternal ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Syncing...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-3.5 w-3.5 text-primary" />
+                          Sync Now
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {/* Schedule: Daily / Weekly + Time (AM/PM) + Use AI */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end pt-1">
+                  <div className={cn("space-y-1.5", externalSyncFrequency === "weekly" ? "sm:col-span-3" : "sm:col-span-3")}>
+                    <Label className="text-xs font-semibold">Schedule</Label>
+                    <Select
+                      value={externalSyncFrequency}
+                      onValueChange={(val: "daily" | "weekly") =>
+                        setValue("externalSyncFrequency", val, { shouldDirty: true })
+                      }
+                    >
+                      <SelectTrigger className="h-9 bg-background text-xs">
+                        <SelectValue placeholder="Frequency" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="daily">Daily</SelectItem>
+                        <SelectItem value="weekly">Weekly</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {externalSyncFrequency === "weekly" && (
+                    <div className="sm:col-span-3 space-y-1.5">
+                      <Label className="text-xs font-semibold">Day</Label>
+                      <Select
+                        value={String(externalSyncDayOfWeek)}
+                        onValueChange={(val) =>
+                          setValue("externalSyncDayOfWeek", Number(val), { shouldDirty: true })
+                        }
+                      >
+                        <SelectTrigger className="h-9 bg-background text-xs">
+                          <SelectValue placeholder="Day" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">Sunday</SelectItem>
+                          <SelectItem value="1">Monday</SelectItem>
+                          <SelectItem value="2">Tuesday</SelectItem>
+                          <SelectItem value="3">Wednesday</SelectItem>
+                          <SelectItem value="4">Thursday</SelectItem>
+                          <SelectItem value="5">Friday</SelectItem>
+                          <SelectItem value="6">Saturday</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                  <div className={cn("space-y-1.5", externalSyncFrequency === "weekly" ? "sm:col-span-4" : "sm:col-span-5")}>
+                    <Label className="text-xs font-semibold">Time Window (Queued Random)</Label>
+                    <Select
+                      value={externalSyncTimeWindow}
+                      onValueChange={(val: "night" | "morning" | "afternoon" | "evening" | "any") =>
+                        setValue("externalSyncTimeWindow", val, { shouldDirty: true })
+                      }
+                    >
+                      <SelectTrigger className="h-9 bg-background text-xs">
+                        <SelectValue placeholder="Select window" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="night">Night (12:00 AM – 6:00 AM)</SelectItem>
+                        <SelectItem value="morning">Morning (6:00 AM – 12:00 PM)</SelectItem>
+                        <SelectItem value="afternoon">Afternoon (12:00 PM – 6:00 PM)</SelectItem>
+                        <SelectItem value="evening">Evening (6:00 PM – 12:00 AM)</SelectItem>
+                        <SelectItem value="any">Anytime (Random Window)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className={cn("flex items-center justify-between gap-2 rounded-lg border bg-background px-3 h-9", externalSyncFrequency === "weekly" ? "sm:col-span-2" : "sm:col-span-4")}>
+                    <Label htmlFor="externalSyncUseAi" className="text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      Use AI
+                    </Label>
+                    <Switch
+                      id="externalSyncUseAi"
+                      checked={Boolean(externalSyncUseAi)}
+                      onCheckedChange={(checked) => setValue("externalSyncUseAi", checked, { shouldDirty: true })}
+                    />
+                  </div>
+                </div>
+
+                {/* Extra Profit Markup (%) */}
+                <div className="rounded-lg border border-primary/15 bg-background/80 p-3 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <div className="flex-1 min-w-0 space-y-0.5">
+                    <Label htmlFor="externalSyncPriceMarkupPercent" className="text-xs font-semibold flex items-center gap-1.5">
+                      Extra Profit Markup (%)
+                    </Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Formula:{" "}
+                      <span className="font-semibold text-foreground">
+                        External Price + ({externalSyncPriceMarkupPercent > 0 ? `+${externalSyncPriceMarkupPercent}` : externalSyncPriceMarkupPercent}%) = Product Price
+                      </span>
+                      {externalSyncPriceMarkupPercent !== 0 && (
+                        <span className="ml-1.5 text-primary font-medium">
+                          (e.g. ৳1,000 → ৳{applyExternalMarkup(1000).toLocaleString()})
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="relative w-full sm:w-32 shrink-0">
+                    <Input
+                      id="externalSyncPriceMarkupPercent"
+                      type="number"
+                      step="0.1"
+                      min={-99}
+                      max={1000}
+                      {...register("externalSyncPriceMarkupPercent")}
+                      placeholder="0"
+                      className="h-9 pr-7 text-xs font-semibold bg-background"
+                    />
+                    <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-muted-foreground">
+                      %
+                    </span>
+                  </div>
+                </div>
+
+                {/* Fields to sync selector */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-[11px] font-semibold text-muted-foreground mr-1">Sync Fields:</span>
+                  {(
+                    [
+                      { key: "price", label: "Price" },
+                      { key: "stock", label: "Stock" },
+                      { key: "variants", label: "Variants" },
+                      { key: "other", label: "Other Info" },
+                    ] as const
+                  ).map((item) => {
+                    const checked = Boolean(externalSyncFields[item.key]);
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() =>
+                          setValue(
+                            "externalSyncFields",
+                            {
+                              ...externalSyncFields,
+                              [item.key]: !checked,
+                            },
+                            { shouldDirty: true }
+                          )
+                        }
+                        className={cn(
+                          "px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors",
+                          checked
+                            ? "bg-primary/15 text-primary border-primary/40"
+                            : "bg-background text-muted-foreground border-border hover:bg-muted/50"
+                        )}
+                      >
+                        {checked ? "✓ " : ""}{item.label}
+                      </button>
+                    );
+                  })}
+
+                  {(product as any)?.externalSyncLastRunAt && (
+                    <span className="ml-auto text-[10px] text-muted-foreground">
+                      Last sync:{" "}
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          (product as any)?.externalSyncLastStatus === "success"
+                            ? "text-emerald-600"
+                            : "text-destructive"
+                        )}
+                      >
+                        {(product as any)?.externalSyncLastStatus || "unknown"}
+                      </span>
+                      {" · "}
+                      {new Date((product as any).externalSyncLastRunAt).toLocaleString()}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Optional Outlet-Wise Stock Quantity (does not affect total product stock) */}
+              <div className="rounded-xl border border-border/80 bg-card p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <Label className="text-xs font-bold flex items-center gap-1.5 text-foreground">
+                      <Store className="h-4 w-4 text-primary" />
+                      Outlet-Wise Stock Quantity <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+                    </Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Shown under <strong>Outlets Availability</strong> on the product page. This does <strong>not</strong> affect the product&apos;s main total stock quantity.
+                    </p>
+                  </div>
+                </div>
+
+                {dbOutlets.length === 0 ? (
+                  <div className="rounded-lg border border-dashed bg-muted/30 p-3 text-[11px] text-muted-foreground">
+                    No active outlets found. Add branches under <strong>Catalog &amp; Stock → Outlets</strong> to set per-outlet availability.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {dbOutlets.map((outlet) => {
+                      const val = outletStocks[outlet.id];
+                      return (
+                        <div
+                          key={outlet.id}
+                          className="flex items-center justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-foreground truncate">{outlet.name}</p>
+                            {outlet.address && (
+                              <p className="text-[10px] text-muted-foreground truncate">{outlet.address}</p>
+                            )}
+                          </div>
+                          <Input
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={val !== undefined ? val : ""}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setOutletStocks((prev) => {
+                                const next = { ...prev };
+                                if (raw === "") {
+                                  delete next[outlet.id];
+                                } else {
+                                  const num = Math.max(0, Math.floor(Number(raw) || 0));
+                                  next[outlet.id] = num;
+                                }
+                                return next;
+                              });
+                            }}
+                            placeholder="0"
+                            className="h-8 w-20 text-xs font-semibold text-center bg-background shrink-0"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1841,6 +2369,67 @@ export function ProductForm({ product, onSave, onCancel, isSaving }: ProductForm
                     </p>
                   )}
                 </div>
+              </div>
+
+              {/* Optional Outlet-Wise Stock Quantity (does not affect total product stock) */}
+              <div className="rounded-xl border border-border/80 bg-card p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <Label className="text-xs font-bold flex items-center gap-1.5 text-foreground">
+                      <Store className="h-4 w-4 text-primary" />
+                      Outlet-Wise Stock Quantity <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+                    </Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Shown under <strong>Outlets Availability</strong> on the product page. This does <strong>not</strong> affect the product&apos;s main total stock quantity.
+                    </p>
+                  </div>
+                </div>
+
+                {dbOutlets.length === 0 ? (
+                  <div className="rounded-lg border border-dashed bg-muted/30 p-3 text-[11px] text-muted-foreground">
+                    No active outlets found. Add branches under <strong>Catalog &amp; Stock → Outlets</strong> to set per-outlet availability.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {dbOutlets.map((outlet) => {
+                      const val = outletStocks[outlet.id];
+                      return (
+                        <div
+                          key={outlet.id}
+                          className="flex items-center justify-between gap-3 rounded-lg border bg-muted/20 px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-foreground truncate">{outlet.name}</p>
+                            {outlet.address && (
+                              <p className="text-[10px] text-muted-foreground truncate">{outlet.address}</p>
+                            )}
+                          </div>
+                          <Input
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={val !== undefined ? val : ""}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setOutletStocks((prev) => {
+                                const next = { ...prev };
+                                if (raw === "") {
+                                  delete next[outlet.id];
+                                } else {
+                                  const num = Math.max(0, Math.floor(Number(raw) || 0));
+                                  next[outlet.id] = num;
+                                }
+                                return next;
+                              });
+                            }}
+                            placeholder="0"
+                            className="h-8 w-20 text-xs font-semibold text-center bg-background shrink-0"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}

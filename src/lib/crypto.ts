@@ -145,8 +145,13 @@ export function encryptSettingsPayload(
   incoming: Record<string, any>,
   existing?: Record<string, any> | null
 ): Record<string, any> {
-  const out = structuredClone(incoming || {});
-  const prev = existing || {};
+  let out: Record<string, any>;
+  try {
+    out = structuredClone(incoming || {});
+  } catch {
+    out = JSON.parse(JSON.stringify(incoming || {}));
+  }
+  const prev = existing && typeof existing === 'object' ? existing : {};
 
   if (collection === 'settings' && docId === 'database') {
     out.uri = resolveAndEncryptSecret(out.uri, prev.uri);
@@ -165,8 +170,11 @@ export function encryptSettingsPayload(
     out.googleClientSecret = resolveAndEncryptSecret(out.googleClientSecret, prev.googleClientSecret);
     out.facebookAppSecret = resolveAndEncryptSecret(out.facebookAppSecret, prev.facebookAppSecret);
 
-    if (out.aiProviders && typeof out.aiProviders === 'object') {
-      const prevProviders = prev.aiProviders || {};
+    if (out.aiProviders && typeof out.aiProviders === 'object' && !Array.isArray(out.aiProviders)) {
+      const prevProviders =
+        prev.aiProviders && typeof prev.aiProviders === 'object' && !Array.isArray(prev.aiProviders)
+          ? prev.aiProviders
+          : {};
       for (const providerKey of Object.keys(out.aiProviders)) {
         if (out.aiProviders[providerKey] && typeof out.aiProviders[providerKey] === 'object') {
           out.aiProviders[providerKey].apiKey = resolveAndEncryptSecret(

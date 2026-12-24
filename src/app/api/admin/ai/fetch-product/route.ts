@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
 import { decryptSecret } from '@/lib/crypto';
 import { assertSafePublicUrl, readResponseTextWithLimit } from '@/lib/security-server';
+import { readChatCompletionContent } from '@/lib/ai-response';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,7 @@ interface ExtractedProduct {
   warranty: string;
   features: string[];
   specifications: Array<{ key: string; value: string }>;
+  productAttributes?: Array<{ name: string; values: string[] }>;
   images: string[];
 }
 
@@ -315,6 +317,10 @@ export async function POST(req: NextRequest) {
   "supplier": "eMotionView Official",
   "warranty": "Official Warranty period (e.g. 1 Year Official Warranty, 6 Months Replacement)",
   "features": ["Bullet Feature 1", "Bullet Feature 2", "Bullet Feature 3"],
+  "productAttributes": [
+    {"name": "Color", "values": ["Black", "Silver"]},
+    {"name": "Storage", "values": ["128GB", "256GB"]}
+  ],
   "specifications": [
     {"key": "Display", "value": "1.43 inch AMOLED"},
     {"key": "Battery", "value": "450 mAh"},
@@ -326,8 +332,10 @@ export async function POST(req: NextRequest) {
 Strict requirements:
 - "price" and "originalPrice" must be pure numbers without currency symbols.
 - If no discount is detected, set "originalPrice" to the same number as "price".
+- If the product is Out of Stock, Sold Out, Stock Out, or unavailable, set "stock" to 0. Only set a positive stock number when the product is clearly in stock.
 - "categories" should pick from: Wearables, Smartphones, Audio, Smart Home, Laptops, Accessories, or the actual category mentioned.
 - "features" should be an array of key selling point strings.
+- "productAttributes" should extract any variants/options (Color, Size, Storage, Strap, etc.) with non-empty values arrays, or [] if none.
 - "specifications" must be an array of objects with "key" and "value" strings.
 - "images" should contain up to 5 valid image URLs from the provided image list.
 - Return ONLY the raw JSON object, without markdown formatting or surrounding text.`;
@@ -356,6 +364,7 @@ ${cleanText.slice(0, 5000)}`;
               { role: 'user', content: userContent },
             ],
             temperature: 0.1,
+            stream: false,
             response_format: { type: 'json_object' },
           }),
           signal: AbortSignal.timeout(30000), // 30-second timeout for AI
@@ -373,19 +382,36 @@ ${cleanText.slice(0, 5000)}`;
                 { role: 'user', content: userContent },
               ],
               temperature: 0.1,
+              stream: false,
             }),
             signal: AbortSignal.timeout(30000),
           });
         }
 
         if (aiResponse.ok) {
-          const aiData = await aiResponse.json();
-          const rawContent = aiData.choices?.[0]?.message?.content?.trim() || '';
+          const rawContent = await readChatCompletionContent(aiResponse);
           
           // Parse JSON from content (handling possible ```json ... ``` wrapper)
           const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
           if (jsonMatch) {
             const parsed = JSON.parse(jsonMatch[0]);
+            const availRaw = String(
+              (Array.isArray(productJsonLd?.offers) ? productJsonLd.offers[0]?.availability : productJsonLd?.offers?.availability) || ''
+            ).toLowerCase();
+            const isExplicitlyOutOfStock =
+              availRaw.includes('outofstock') ||
+              availRaw.includes('soldout') ||
+              /\b(out of stock|stock out|sold out|currently unavailable)\b/i.test(cleanText);
+            const parsedStockNum =
+              parsed.stock !== undefined && parsed.stock !== null && parsed.stock !== ''
+                ? Number(parsed.stock)
+                : NaN;
+            const resolvedStock = isExplicitlyOutOfStock
+              ? 0
+              : Number.isFinite(parsedStockNum) && parsedStockNum >= 0
+                ? Math.floor(parsedStockNum)
+                : 10;
+
             extractedProduct = {
               name: String(parsed.name || ogTitle || 'Imported Product').trim(),
               description: String(parsed.description || htmlDesc || '').trim(),
@@ -394,7 +420,7 @@ ${cleanText.slice(0, 5000)}`;
               categories: Array.isArray(parsed.categories) && parsed.categories.length > 0 ? parsed.categories : ['Smart Gadgets'],
               brand: String(parsed.brand || 'Generic').trim(),
               sku: String(parsed.sku || `EMV-${Date.now().toString().slice(-6)}`).trim(),
-              stock: Number(parsed.stock) || 10,
+              stock: resolvedStock,
               supplier: String(parsed.supplier || 'eMotionView Official').trim(),
               warranty: String(parsed.warranty || '1 Year Official Warranty').trim(),
               features: Array.isArray(parsed.features) ? parsed.features.map(String) : [],
@@ -403,6 +429,15 @@ ${cleanText.slice(0, 5000)}`;
                     key: String(s.key || '').trim(),
                     value: String(s.value || '').trim(),
                   })).filter((s: any) => s.key && s.value)
+                : [],
+              productAttributes: Array.isArray(parsed.productAttributes)
+                ? parsed.productAttributes
+                    .filter((a: any) => a && typeof a.name === 'string' && Array.isArray(a.values))
+                    .map((a: any) => ({
+                      name: a.name.trim(),
+                      values: a.values.map((v: any) => String(v).trim()).filter(Boolean),
+                    }))
+                    .filter((a: any) => a.name && a.values.length > 0)
                 : [],
               images: Array.isArray(parsed.images) && parsed.images.length > 0
                 ? parsed.images.map((img: string) => resolveUrl(img, targetUrl))
@@ -439,6 +474,14 @@ ${cleanText.slice(0, 5000)}`;
         (typeof productJsonLd?.brand === 'string' ? productJsonLd.brand : '') ||
         'eMotionView';
 
+      const fallbackAvail = String(
+        (Array.isArray(productJsonLd?.offers) ? productJsonLd.offers[0]?.availability : productJsonLd?.offers?.availability) || ''
+      ).toLowerCase();
+      const fallbackOutOfStock =
+        fallbackAvail.includes('outofstock') ||
+        fallbackAvail.includes('soldout') ||
+        /\b(out of stock|stock out|sold out|currently unavailable)\b/i.test(cleanText);
+
       extractedProduct = {
         name: productJsonLd?.name || ogTitle || htmlTitle || 'Imported Product',
         description: productJsonLd?.description || htmlDesc || cleanText.slice(0, 300) || '',
@@ -447,7 +490,7 @@ ${cleanText.slice(0, 5000)}`;
         categories: productJsonLd?.category ? [productJsonLd.category] : ['Smart Gadgets'],
         brand,
         sku: productJsonLd?.sku || `EMV-${Date.now().toString().slice(-6)}`,
-        stock: 10,
+        stock: fallbackOutOfStock ? 0 : 10,
         supplier: 'eMotionView Official',
         warranty: '1 Year Official Warranty',
         features: [
@@ -468,6 +511,7 @@ ${cleanText.slice(0, 5000)}`;
       success: true,
       source: extractionSource,
       provider: extractionSource === 'ai' ? aiConfig.aiProviderName : 'Page Metadata Extractor',
+      model: extractionSource === 'ai' ? aiConfig.aiDefaultModel : undefined,
       product: extractedProduct,
     });
   } catch (err: any) {

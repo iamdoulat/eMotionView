@@ -26,6 +26,7 @@ import { DataLayerProvider } from '@/components/tracking/data-layer';
 import { NavigationLoader } from '@/components/navigation-loader';
 import { MaintenanceGate } from '@/components/maintenance-gate';
 import { TawkChat } from '@/components/tawk-chat';
+import { WhatsAppChat } from '@/components/whatsapp-chat';
 import { RecentPurchaseNotification } from '@/components/recent-purchase-notification';
 
 const inter = Inter({
@@ -47,7 +48,12 @@ export async function generateMetadata(): Promise<Metadata> {
   const keywords = generalSettings.seoKeywords
     ? generalSettings.seoKeywords.split(',').map((k: string) => k.trim()).filter(Boolean)
     : undefined;
-  const faviconUrl = generalSettings.favicon || '/favicon.ico';
+  const customFavicon =
+    typeof generalSettings.favicon === 'string' &&
+    generalSettings.favicon.trim() &&
+    generalSettings.favicon.trim() !== '/favicon.ico'
+      ? generalSettings.favicon.trim()
+      : '';
   const pwaAppName =
     (typeof generalSettings.pwaAppName === 'string' && generalSettings.pwaAppName.trim()) ||
     generalSettings.storeName ||
@@ -68,6 +74,21 @@ export async function generateMetadata(): Promise<Metadata> {
     } catch {}
   }
 
+  const resolveIconUrl = (url: string): string => {
+    if (!url) return '';
+    if (/^https?:\/\//i.test(url)) return url;
+    if (metadataBase) {
+      try {
+        return new URL(url, metadataBase).href;
+      } catch {}
+    }
+    return url;
+  };
+
+  const primaryIcon = resolveIconUrl(customFavicon || pwaLogo);
+  const secondaryIcon = resolveIconUrl(pwaLogo || customFavicon);
+  const hasCustomIcon = Boolean(primaryIcon);
+
   return {
     metadataBase,
     title: {
@@ -82,18 +103,27 @@ export async function generateMetadata(): Promise<Metadata> {
       'apple-mobile-web-app-capable': 'yes',
       'apple-mobile-web-app-title': pwaAppName,
     },
-    icons: {
-      icon: [
-        { url: faviconUrl, sizes: 'any' },
-        ...(pwaLogo ? [{ url: pwaLogo, sizes: '192x192' }, { url: pwaLogo, sizes: '512x512' }] : []),
-        { url: '/icon.png', type: 'image/png', sizes: '32x32' },
-        { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
-        { url: '/icon-512.png', type: 'image/png', sizes: '512x512' },
-      ],
-      apple: pwaLogo
-        ? [{ url: pwaLogo, sizes: '180x180' }]
-        : [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
-    },
+    icons: hasCustomIcon
+      ? {
+          icon: [
+            { url: primaryIcon, sizes: 'any' },
+            { url: secondaryIcon, sizes: '48x48' },
+            { url: secondaryIcon, sizes: '192x192' },
+            { url: secondaryIcon, sizes: '512x512' },
+          ],
+          shortcut: [{ url: primaryIcon }],
+          apple: [{ url: secondaryIcon, sizes: '180x180' }],
+        }
+      : {
+          icon: [
+            { url: '/favicon.ico', sizes: 'any' },
+            { url: '/icon.png', type: 'image/png', sizes: '32x32' },
+            { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+            { url: '/icon-512.png', type: 'image/png', sizes: '512x512' },
+          ],
+          shortcut: [{ url: '/favicon.ico' }],
+          apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }],
+        },
     openGraph: {
       title: siteTitle,
       description: siteDesc,
@@ -282,10 +312,31 @@ export default async function RootLayout({
             <Footer />
             <MobileNavbar />
           </MaintenanceGate>
-          <TawkChat
-            enabled={Boolean((settings as any).tawkEnabled)}
-            chatUrl={(settings as any).tawkChatUrl || ''}
-          />
+          {(() => {
+            const rawProvider = (settings as any).liveChatProvider;
+            const tawkEnabled = Boolean((settings as any).tawkEnabled);
+            const whatsappUrl = (settings as any).whatsappChatUrl || process.env.NEXT_PUBLIC_WHATSAPP_CHAT_URL || '';
+            const activeProvider =
+              rawProvider === 'whatsapp' || rawProvider === 'tawk' || rawProvider === 'none'
+                ? rawProvider
+                : tawkEnabled
+                  ? 'tawk'
+                  : whatsappUrl
+                    ? 'whatsapp'
+                    : 'none';
+            return (
+              <>
+                <TawkChat
+                  enabled={activeProvider === 'tawk' && tawkEnabled}
+                  chatUrl={(settings as any).tawkChatUrl || ''}
+                />
+                <WhatsAppChat
+                  enabled={activeProvider === 'whatsapp'}
+                  chatUrl={whatsappUrl}
+                />
+              </>
+            );
+          })()}
           <RecentPurchaseNotification />
           <Toaster />
         </DataLayerProvider>

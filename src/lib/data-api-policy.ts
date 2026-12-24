@@ -11,6 +11,7 @@ export const PUBLIC_COLLECTION_READS = new Set([
   'categories',
   'brands',
   'attributes',
+  'outlets',
   'public_content',
   'pages',
   'reviews',
@@ -79,6 +80,8 @@ const PUBLIC_GENERAL_FIELDS = new Set([
   'maintenanceAllowAdminAccess',
   'tawkEnabled',
   'tawkChatUrl',
+  'liveChatProvider',
+  'whatsappChatUrl',
   'defaultLanguage',
   'defaultTheme',
 ]);

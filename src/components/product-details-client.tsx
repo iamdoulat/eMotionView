@@ -27,6 +27,9 @@ import {
   Share2,
   Tag,
   Check,
+  Store,
+  ChevronDown,
+  XCircle,
 } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -61,6 +64,37 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
   const { formatPrice, currency } = useCurrency();
   const router = useRouter();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isOutletsOpen, setIsOutletsOpen] = useState(false);
+  const [outlets, setOutlets] = useState<{ id: string; name: string; address?: string; phone?: string; isActive: boolean }[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/data/outlets")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (!active || !Array.isArray(data)) return;
+        setOutlets(
+          data
+            .map((o: any) => ({
+              id: String(o._id || o.id),
+              name: String(o.name || ""),
+              address: o.address ? String(o.address) : "",
+              phone: o.phone ? String(o.phone) : "",
+              isActive: o.isActive !== false,
+            }))
+            .filter((o) => o.isActive && o.name)
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const outletStocks: Record<string, number> =
+    (product as any)?.outletStocks && typeof (product as any).outletStocks === "object"
+      ? (product as any).outletStocks
+      : {};
 
   useEffect(() => {
     trackViewContent(product, currency || 'BDT');
@@ -536,6 +570,94 @@ export function ProductDetailsClient({ product, brand }: { product: Product; bra
                   </Button>
                 </div>
               </div>
+
+              {/* Outlets Availability Accordion */}
+              {outlets.length > 0 && (
+                <div className="rounded-xl border border-border/80 bg-muted/20 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setIsOutletsOpen((prev) => !prev)}
+                    className="w-full flex items-center justify-between gap-2 px-4 py-3 text-left hover:bg-muted/40 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <Store className="h-4 w-4 text-muted-foreground" />
+                      Outlets Availability
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "h-4 w-4 text-muted-foreground transition-transform duration-200",
+                        isOutletsOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+
+                  {isOutletsOpen && (
+                    <div className="border-t border-border/70 bg-background px-4 py-2">
+                      <div className="flex items-center justify-between py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-b border-border/50">
+                        <span>Store</span>
+                        <span>Availability</span>
+                      </div>
+                      <div className="divide-y divide-border/50">
+                        {outlets.map((outlet) => {
+                          const qty = Number(outletStocks[outlet.id] ?? 0);
+                          const inStock = Number.isFinite(qty) && qty > 0;
+                          return (
+                            <div
+                              key={outlet.id}
+                              className="flex items-center justify-between gap-3 py-2.5"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={cn(
+                                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border",
+                                    inStock
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400"
+                                      : "border-red-200 bg-red-50 text-red-500 dark:border-red-800 dark:bg-red-950/40 dark:text-red-400"
+                                  )}
+                                >
+                                  {inStock ? (
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <XCircle className="h-3.5 w-3.5" />
+                                  )}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="text-xs sm:text-sm font-medium text-foreground truncate">
+                                    {outlet.name}
+                                  </p>
+                                  {outlet.address && (
+                                    <p className="text-[11px] text-muted-foreground truncate">
+                                      {outlet.address}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold shrink-0 whitespace-nowrap",
+                                  inStock
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                    : "border-red-200 bg-red-50 text-red-600 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+                                )}
+                              >
+                                {inStock ? (
+                                  <>
+                                    <CheckCircle2 className="h-3 w-3" /> In Stock ({qty})
+                                  </>
+                                ) : (
+                                  <>
+                                    <XCircle className="h-3 w-3" /> Stock Out
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Quick Trust Badges Strip */}
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-2 text-[11px] sm:text-xs text-muted-foreground border-t border-border/50">

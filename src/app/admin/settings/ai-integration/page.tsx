@@ -533,20 +533,6 @@ export default function AiIntegrationSettingsPage() {
             aiProviders: loadedProviders,
           };
           reset(merged);
-
-          try {
-            await setDoc(
-              docRef,
-              {
-                aiProviders: loadedProviders,
-                aiProviderName: merged.aiProviderName,
-                aiBaseUrl: merged.aiBaseUrl,
-                aiApiKey: merged.aiApiKey,
-                aiDefaultModel: merged.aiDefaultModel,
-              },
-              { merge: true }
-            );
-          } catch {}
         } else {
           reset(defaultAiSettings);
         }
@@ -630,12 +616,12 @@ export default function AiIntegrationSettingsPage() {
         title: 'AI Integration Saved',
         description: `${currentName} configuration and all provider settings have been saved to database.`,
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error saving AI integration settings:', error);
       toast({
         variant: 'destructive',
-        title: 'Error',
-        description: 'Could not save AI integration settings.',
+        title: 'Error Saving AI Settings',
+        description: error?.message || 'Could not save AI integration settings.',
       });
     }
   };
@@ -674,89 +660,33 @@ export default function AiIntegrationSettingsPage() {
   return (
     <div className="space-y-6">
       {/* Header Card */}
-      <Card className="bg-white dark:bg-card border border-border/80 rounded-xl shadow-sm">
-        <CardContent className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                  AI, API &amp; MCP Integration
-                </h1>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'gap-1.5 font-medium',
-                    !isAiEnabled
-                      ? 'bg-muted text-muted-foreground border-border'
-                      : anyProviderConnected
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
-                        : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800'
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'h-2 w-2 rounded-full',
-                      !isAiEnabled
-                        ? 'bg-muted-foreground'
-                        : anyProviderConnected
-                          ? 'bg-emerald-500 animate-pulse'
-                          : 'bg-red-500'
-                    )}
-                  />
-                  {!isAiEnabled ? 'AI Disabled' : anyProviderConnected ? `${displayName} Connected` : 'AI Disconnected'}
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'font-medium text-xs',
-                    gatewayConfig.apiEnabled
-                      ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800'
-                      : 'bg-muted text-muted-foreground'
-                  )}
-                >
-                  API: {gatewayConfig.apiEnabled ? `${activeKeysCount} Active Key${activeKeysCount === 1 ? '' : 's'}` : 'Paused'}
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'font-medium text-xs',
-                    gatewayConfig.mcpServerEnabled
-                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800'
-                      : 'bg-muted text-muted-foreground'
-                  )}
-                >
-                  MCP: {gatewayConfig.mcpServerEnabled ? 'Active' : 'Paused'} ({connectedMcpCount} External)
-                </Badge>
-                {isAiEnabled && activeDisplayModel && (
-                  <Badge variant="secondary" className="font-mono text-xs">
-                    {activeDisplayModel}
-                  </Badge>
-                )}
+      <Card className="bg-gradient-to-r from-violet-500/10 via-card to-fuchsia-500/10 border border-border/80 rounded-2xl shadow-xs">
+        <CardContent className="p-4 sm:p-5 space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-600 via-primary to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-sm shadow-primary/25">
+                <Sparkles className="h-5 w-5" />
               </div>
-              <p className="text-sm text-muted-foreground">
-                Configure LLM providers, secured application-wide REST API keys, and Model Context Protocol (MCP) server &amp; third-party connections.
-              </p>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground truncate">
+                AI, API &amp; MCP Integration
+              </h1>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <Button variant="outline" size="sm" asChild className="gap-1.5">
-              <Link href="/admin/settings/general">
-                <ArrowLeft className="h-3.5 w-3.5" />
-                General Settings
-              </Link>
-            </Button>
-            {activeModuleTab === 'providers' && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleTestAi(false, selectedProviderTab)}
-                  disabled={isTestingAi}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button variant="outline" size="sm" asChild className="gap-1.5 rounded-xl bg-background/80">
+                <Link href="/admin/settings/general">
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  General Settings
+                </Link>
+              </Button>
+              {activeModuleTab === 'providers' && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleTestAi(false, selectedProviderTab)}
+                    disabled={isTestingAi}
                   className="gap-1.5 cursor-pointer"
                 >
                   {isTestingAi ? (
@@ -775,7 +705,7 @@ export default function AiIntegrationSettingsPage() {
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => void handleSubmit(onSubmit)()}
-                  className="min-w-[140px] bg-primary text-primary-foreground hover:bg-primary/90 font-medium shadow-xs cursor-pointer"
+                  className="min-w-[140px] rounded-xl border-0 bg-gradient-to-r from-violet-600 via-primary to-fuchsia-600 text-white hover:opacity-95 font-semibold shadow-sm shadow-primary/25 cursor-pointer"
                 >
                   {isSubmitting ? (
                     <>
@@ -790,6 +720,60 @@ export default function AiIntegrationSettingsPage() {
                   )}
                 </Button>
               </>
+            )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap pt-2.5 border-t border-border/60">
+            <Badge
+              variant="outline"
+              className={cn(
+                'gap-1.5 font-medium',
+                !isAiEnabled
+                  ? 'bg-muted text-muted-foreground border-border'
+                  : anyProviderConnected
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                    : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800'
+              )}
+            >
+              <span
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  !isAiEnabled
+                    ? 'bg-muted-foreground'
+                    : anyProviderConnected
+                      ? 'bg-emerald-500 animate-pulse'
+                      : 'bg-red-500'
+                )}
+              />
+              {!isAiEnabled ? 'AI Disabled' : anyProviderConnected ? `${displayName} Connected` : 'AI Disconnected'}
+            </Badge>
+            <Badge
+              variant="outline"
+              className={cn(
+                'font-medium text-xs',
+                gatewayConfig.apiEnabled
+                  ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800'
+                  : 'bg-muted text-muted-foreground'
+              )}
+            >
+              API: {gatewayConfig.apiEnabled ? `${activeKeysCount} Active Key${activeKeysCount === 1 ? '' : 's'}` : 'Paused'}
+            </Badge>
+            <Badge
+              variant="outline"
+              className={cn(
+                'font-medium text-xs',
+                gatewayConfig.mcpServerEnabled
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800'
+                  : 'bg-muted text-muted-foreground'
+              )}
+            >
+              MCP: {gatewayConfig.mcpServerEnabled ? 'Active' : 'Paused'} ({connectedMcpCount} External)
+            </Badge>
+            {isAiEnabled && activeDisplayModel && (
+              <Badge variant="secondary" className="font-mono text-xs">
+                {activeDisplayModel}
+              </Badge>
             )}
           </div>
         </CardContent>

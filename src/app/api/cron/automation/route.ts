@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { runDailyAutomationSweep } from '@/lib/automation-server';
+import { runDailyExternalProductSyncSweep } from '@/lib/external-product-sync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,8 @@ export async function GET(req: NextRequest) {
   }
   try {
     const result = await runDailyAutomationSweep();
-    return NextResponse.json({ success: true, ...result });
+    const externalProductSync = await runDailyExternalProductSyncSweep();
+    return NextResponse.json({ success: true, ...result, externalProductSync });
   } catch (error: any) {
     console.error('Daily automation cron GET error:', error);
     return NextResponse.json(

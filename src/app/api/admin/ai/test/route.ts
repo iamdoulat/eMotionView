@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/server-auth';
 import { findOne } from '@/lib/mongodb';
 import { decryptSecret, isMaskedSecret } from '@/lib/crypto';
 import { assertSafePublicUrl, readResponseTextWithLimit } from '@/lib/security-server';
+import { readChatCompletionContent } from '@/lib/ai-response';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -84,6 +85,7 @@ export async function POST(req: NextRequest) {
         ],
         max_tokens: 15,
         temperature: 0.1,
+        stream: false,
       }),
       signal: AbortSignal.timeout(12000), // 12-second timeout
     });
@@ -108,8 +110,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const data = await response.json();
-    const reply = data.choices?.[0]?.message?.content?.trim() || 'Connected';
+    const reply = (await readChatCompletionContent(response)) || 'Connected';
 
     return NextResponse.json({
       success: true,
