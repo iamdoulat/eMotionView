@@ -97,6 +97,40 @@ export async function getGeneralStoreSettings(): Promise<{ storeName: string; ph
   return fallback;
 }
 
+// Helper to fetch Google Review settings from invoice template configuration
+export async function getInvoiceReviewSettings(): Promise<{
+  showGoogleReviewQr: boolean;
+  googleReviewUrl: string;
+  googleReviewQrUrl: string;
+  googleReviewMessage: string;
+}> {
+  const fallback = {
+    showGoogleReviewQr: true,
+    googleReviewUrl: '',
+    googleReviewQrUrl: '',
+    googleReviewMessage:
+      'Loved our service? Please share your satisfaction review on Google My Business! Your feedback helps us improve our services.',
+  };
+  try {
+    const db = await getMongoDb();
+    const doc = await db.collection('admin_settings').findOne({ _id: 'invoice' as any });
+    if (doc) {
+      return {
+        showGoogleReviewQr: doc.showGoogleReviewQr !== false,
+        googleReviewUrl: typeof doc.googleReviewUrl === 'string' ? doc.googleReviewUrl.trim() : '',
+        googleReviewQrUrl: typeof doc.googleReviewQrUrl === 'string' ? doc.googleReviewQrUrl.trim() : '',
+        googleReviewMessage:
+          typeof doc.googleReviewMessage === 'string' && doc.googleReviewMessage.trim()
+            ? doc.googleReviewMessage.trim()
+            : fallback.googleReviewMessage,
+      };
+    }
+  } catch (err) {
+    console.warn('Could not read invoice Google Review settings:', err);
+  }
+  return fallback;
+}
+
 // 1. Send Email via configured SMTP
 export async function sendSMTPEmail(
   smtp: NotificationSettings['smtp'],
@@ -422,16 +456,39 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   if (!channelConfig) return result;
 
   const generalStoreSettings = await getGeneralStoreSettings();
-  const vars = buildNotificationVariables(order, {
-    storeName: generalStoreSettings.storeName || settings.smtp?.fromName,
-    phone: generalStoreSettings.phone,
-    email: generalStoreSettings.email,
-    canonicalUrl: generalStoreSettings.canonicalUrl,
-    logo: generalStoreSettings.logo,
-  });
+  const reviewSettings = await getInvoiceReviewSettings();
+  const rootUrl = getRootSiteUrl(generalStoreSettings);
+  const googleReviewShortUrl = reviewSettings.googleReviewUrl ? `${rootUrl}/r` : '';
+  const hasActiveReview = Boolean(
+    reviewSettings.showGoogleReviewQr &&
+      (reviewSettings.googleReviewUrl || reviewSettings.googleReviewQrUrl)
+  );
+
+  const vars: Record<string, string> = {
+    ...buildNotificationVariables(order, {
+      storeName: generalStoreSettings.storeName || settings.smtp?.fromName,
+      phone: generalStoreSettings.phone,
+      email: generalStoreSettings.email,
+      canonicalUrl: generalStoreSettings.canonicalUrl,
+      logo: generalStoreSettings.logo,
+    }),
+    ...(hasActiveReview
+      ? {
+          googleReviewUrl: reviewSettings.googleReviewUrl,
+          googleReviewShortUrl,
+          googleReviewQrUrl: reviewSettings.googleReviewQrUrl
+            ? resolveEmailImageUrl(reviewSettings.googleReviewQrUrl, rootUrl)
+            : '',
+          googleReviewMessage: reviewSettings.googleReviewMessage,
+        }
+      : {
+          googleReviewUrl: '',
+          googleReviewShortUrl: '',
+          googleReviewQrUrl: '',
+        }),
+  };
   const templateGroup = settings.templates?.[templateKey] || defaultNotificationTemplates[templateKey];
 
-  const rootUrl = getRootSiteUrl(generalStoreSettings);
   const emailItems = (order.items || []).map((item: any) => ({
     name: String(item.name || 'Product'),
     quantity: Math.max(1, Number(item.quantity || 1)),
@@ -448,8 +505,21 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
     vars,
     emailItems
   );
-  const whatsappBody = renderTemplate(templateGroup.whatsapp.body, vars);
-  const smsBody = renderTemplate(templateGroup.sms.body, vars);
+  let whatsappBody = renderTemplate(templateGroup.whatsapp.body, vars);
+  let smsBody = renderTemplate(templateGroup.sms.body, vars);
+
+  if (
+    hasActiveReview &&
+    googleReviewShortUrl &&
+    (event === 'order_delivered' || event === 'order_placed')
+  ) {
+    if (!whatsappBody.includes(googleReviewShortUrl) && !whatsappBody.includes(reviewSettings.googleReviewUrl)) {
+      whatsappBody += `\n\n⭐ *Rate us on Google:* ${googleReviewShortUrl}\n${reviewSettings.googleReviewMessage}`;
+    }
+    if (!smsBody.includes(googleReviewShortUrl) && !smsBody.includes(reviewSettings.googleReviewUrl)) {
+      smsBody += ` Review us on Google: ${googleReviewShortUrl}`;
+    }
+  }
 
   const adminEmailHtml = wrapEmailInBrandedTemplate(`[ADMIN ALERT] ${emailSubject}`, `
     <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 12px; margin-bottom: 16px;">

@@ -67,6 +67,8 @@ export const AVAILABLE_TEMPLATE_TAGS = [
   { tag: '{storeName}', description: 'Store name' },
   { tag: '{storePhone}', description: 'Store helpline number' },
   { tag: '{storeEmail}', description: 'Store support email' },
+  { tag: '{googleReviewUrl}', description: 'Direct Google My Business review link' },
+  { tag: '{googleReviewShortUrl}', description: 'Tiny Google review link (/r) for SMS & WhatsApp' },
   { tag: '{year}', description: 'Current year' },
 ];
 
@@ -526,6 +528,13 @@ export function wrapEmailInBrandedTemplate(
   const orderNumber = escapeHtml(vars.orderNumber || '');
   const totalAmount = escapeHtml(vars.totalAmount || '');
   const paymentMethod = escapeHtml(vars.paymentMethod || 'COD');
+  const googleReviewUrl = String(vars.googleReviewUrl || '').trim();
+  const googleReviewQrUrl = resolveEmailImageUrl(vars.googleReviewQrUrl || '', rootUrl);
+  const googleReviewMessage = String(
+    vars.googleReviewMessage ||
+      'Loved our service? Please share your satisfaction review on Google My Business! Your feedback helps us improve our services.'
+  ).trim();
+  const showReviewSection = Boolean(googleReviewUrl || googleReviewQrUrl);
 
   return `
     <!DOCTYPE html>
@@ -601,6 +610,16 @@ export function wrapEmailInBrandedTemplate(
           </div>
           ` : ''}
         </div>
+
+        <!-- Google Reviews Section -->
+        ${showReviewSection ? `
+        <div style="margin: 0 24px 24px; padding: 18px 20px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; text-align: center;">
+          <p style="margin: 0 0 6px; font-size: 14px; font-weight: 800; color: #92400e;">&#11088; Rate Your Experience on Google</p>
+          <p style="margin: 0 0 12px; font-size: 12px; line-height: 1.5; color: #78350f;">${escapeHtml(googleReviewMessage)}</p>
+          ${googleReviewQrUrl ? `<div style="margin: 0 auto 12px; text-align: center;"><a href="${escapeHtml(googleReviewUrl || '#')}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(googleReviewQrUrl)}" alt="Google Reviews QR Code" width="110" height="110" style="display: inline-block; width: 110px; height: 110px; object-fit: contain; border-radius: 10px; border: 1px solid #fcd34d; background: #ffffff; padding: 6px;" /></a></div>` : ''}
+          ${googleReviewUrl ? `<a href="${escapeHtml(googleReviewUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #f59e0b; color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 700; padding: 9px 20px; border-radius: 8px;">Leave a Google Review</a>` : ''}
+        </div>
+        ` : ''}
 
         <!-- Footer -->
         <div style="background: #f8fafc; padding: 20px 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8; line-height: 1.6;">

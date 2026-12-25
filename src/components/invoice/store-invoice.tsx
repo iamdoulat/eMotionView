@@ -15,17 +15,30 @@ interface StoreInvoiceProps {
   order: Order;
   settings?: InvoiceTemplateSettings;
   showActions?: boolean;
+  previewType?: 'commercial' | 'pos';
 }
 
-export function StoreInvoice({ order, settings = defaultInvoiceSettings, showActions = true }: StoreInvoiceProps) {
+export function StoreInvoice({ order, settings = defaultInvoiceSettings, showActions = true, previewType }: StoreInvoiceProps) {
   const { formatPrice } = useCurrency();
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
+  const [reviewQrDataUrl, setReviewQrDataUrl] = useState<string>('');
 
-  const isPosOrder = Boolean(
-    (order as any).orderSource === 'POS' || (order as any).paymentDetails?.posTerminal
-  );
-  const effectiveStyle = isPosOrder ? 'thermal' : settings.templateStyle;
+  const isPosOrder =
+    previewType === 'pos'
+      ? true
+      : previewType === 'commercial'
+        ? false
+        : Boolean((order as any).orderSource === 'POS' || (order as any).paymentDetails?.posTerminal);
+  const effectiveStyle = isPosOrder ? (settings.posTemplateStyle === 'modern' ? 'modern' : 'thermal') : settings.templateStyle;
   const displayInvoiceNumber = `${settings.invoicePrefix || 'INV-'}${order.orderNumber || order.id}`;
+  const googleReviewUrl = typeof settings.googleReviewUrl === 'string' ? settings.googleReviewUrl.trim() : '';
+  const googleReviewQrUrl = typeof settings.googleReviewQrUrl === 'string' ? settings.googleReviewQrUrl.trim() : '';
+  const googleReviewMessage =
+    typeof settings.googleReviewMessage === 'string' && settings.googleReviewMessage.trim()
+      ? settings.googleReviewMessage.trim()
+      : 'Loved our service? Please share your satisfaction review on Google My Business! Your feedback helps us improve our services.';
+  const showGoogleReview = Boolean(settings.showGoogleReviewQr !== false && (googleReviewUrl || googleReviewQrUrl));
+  const resolvedReviewQrSrc = googleReviewQrUrl || reviewQrDataUrl;
   const subtotal = order.items && order.items.length > 0
     ? order.items.reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0)
     : order.total;
@@ -48,6 +61,17 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
         .catch(console.error);
     }
   }, [settings.showQrCode, order.orderNumber, order.id]);
+
+  // Auto-generate scannable Google Review QR if URL is set without an uploaded QR image
+  useEffect(() => {
+    if (!googleReviewQrUrl && googleReviewUrl && settings.showGoogleReviewQr !== false) {
+      QRCode.toDataURL(googleReviewUrl, { width: 140, margin: 1 })
+        .then(setReviewQrDataUrl)
+        .catch(console.error);
+    } else {
+      setReviewQrDataUrl('');
+    }
+  }, [googleReviewQrUrl, googleReviewUrl, settings.showGoogleReviewQr]);
 
   const handlePrint = () => {
     if (typeof window !== 'undefined') {
@@ -129,7 +153,7 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                   className="inline-block px-3 py-1 rounded-md text-xs font-black uppercase tracking-widest text-white shadow-xs"
                   style={{ backgroundColor: settings.accentColor }}
                 >
-                  Commercial Invoice
+                  {isPosOrder ? 'POS Invoice' : 'Commercial Invoice'}
                 </span>
                 <p className="font-mono text-base font-extrabold text-slate-900 pt-1">
                   {displayInvoiceNumber}
@@ -260,6 +284,45 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
               </div>
             </div>
 
+            {/* Google Reviews Section (Commercial Modern) */}
+            {showGoogleReview && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl border border-amber-200 bg-amber-50/70">
+                <div className="space-y-1 text-center sm:text-left">
+                  <p className="text-xs font-extrabold text-amber-900 uppercase tracking-wider">
+                    ★ Share Your Review on Google
+                  </p>
+                  <p className="text-[11px] text-amber-800/90 max-w-md leading-relaxed">
+                    {googleReviewMessage}
+                  </p>
+                  {googleReviewUrl && (
+                    <a
+                      href={googleReviewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block text-[11px] font-bold text-amber-700 underline pt-0.5 break-all"
+                    >
+                      {googleReviewUrl}
+                    </a>
+                  )}
+                </div>
+                {resolvedReviewQrSrc && (
+                  <a
+                    href={googleReviewUrl || '#'}
+                    target={googleReviewUrl ? '_blank' : undefined}
+                    rel={googleReviewUrl ? 'noopener noreferrer' : undefined}
+                    className="shrink-0 flex flex-col items-center text-center"
+                  >
+                    <img
+                      src={resolvedReviewQrSrc}
+                      alt="Google Reviews QR Code"
+                      className="w-16 h-16 rounded-lg border border-amber-300 bg-white p-1 object-contain"
+                    />
+                    <span className="text-[9px] font-bold text-amber-800 mt-1">Scan to Review</span>
+                  </a>
+                )}
+              </div>
+            )}
+
             {/* Terms, Notes & Signature */}
             <div className="pt-6 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
               <div className="space-y-2 text-[11px] text-slate-500 leading-relaxed">
@@ -383,6 +446,20 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
               </div>
             </div>
 
+            {showGoogleReview && (
+              <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-amber-200 bg-amber-50/60 text-xs">
+                <div className="space-y-0.5">
+                  <p className="font-bold text-amber-900">★ Rate us on Google</p>
+                  <p className="text-[10px] text-amber-800">{googleReviewMessage}</p>
+                </div>
+                {resolvedReviewQrSrc && (
+                  <a href={googleReviewUrl || '#'} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                    <img src={resolvedReviewQrSrc} alt="Google Reviews QR" className="w-14 h-14 bg-white border border-amber-300 rounded p-0.5 object-contain" />
+                  </a>
+                )}
+              </div>
+            )}
+
             <p className="text-[10px] text-slate-400 pt-4 border-t border-slate-200 text-center">
               {settings.footerNotes}
             </p>
@@ -458,6 +535,20 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                 <div className="flex justify-between font-bold border-t pt-1"><span>{walletUsed > 0 ? 'Remaining Payable:' : 'Net Amount:'}</span><span>{formatPrice(walletUsed > 0 ? payableRemaining : order.total)}</span></div>
               </div>
             </div>
+
+            {showGoogleReview && (
+              <div className="flex items-center justify-between gap-3 p-3 border border-amber-300 bg-amber-50/60 rounded text-xs">
+                <div className="space-y-0.5">
+                  <p className="font-bold text-amber-900">★ Share Your Feedback on Google</p>
+                  <p className="text-[10px] text-amber-800">{googleReviewMessage}</p>
+                </div>
+                {resolvedReviewQrSrc && (
+                  <a href={googleReviewUrl || '#'} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                    <img src={resolvedReviewQrSrc} alt="Google Reviews QR" className="w-14 h-14 bg-white border border-amber-300 rounded p-0.5 object-contain" />
+                  </a>
+                )}
+              </div>
+            )}
 
             <div className="flex justify-between items-end pt-6 text-xs">
               <div className="max-w-md text-[11px] text-slate-500">
@@ -599,6 +690,31 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
                 </div>
               </div>
             </div>
+
+            {/* Google Review QR & Message (POS Invoice) */}
+            {showGoogleReview && (
+              <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-dashed border-slate-300 text-left">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-[10px] font-bold text-slate-900">★ Rate Us on Google</p>
+                  <p className="text-[9px] text-slate-600 leading-snug">{googleReviewMessage}</p>
+                </div>
+                {resolvedReviewQrSrc && (
+                  <a
+                    href={googleReviewUrl || '#'}
+                    target={googleReviewUrl ? '_blank' : undefined}
+                    rel={googleReviewUrl ? 'noopener noreferrer' : undefined}
+                    className="shrink-0 text-center"
+                  >
+                    <img
+                      src={resolvedReviewQrSrc}
+                      alt="Google Review QR"
+                      className="h-14 w-14 border border-slate-300 rounded p-0.5 bg-white object-contain"
+                    />
+                    <span className="block text-[7px] text-slate-500 uppercase mt-0.5">Review QR</span>
+                  </a>
+                )}
+              </div>
+            )}
 
             {/* Footer */}
             <div className="text-center pt-2.5 border-t border-dashed border-slate-300 space-y-1">

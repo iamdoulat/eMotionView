@@ -11,6 +11,7 @@ import {
   dispatchLowStockAlert,
   dispatchOrderNotifications,
   getGeneralStoreSettings,
+  getInvoiceReviewSettings,
   getNotificationSettings,
   sendSMTPEmail,
   sendSMSNotification,
@@ -823,9 +824,27 @@ export async function POST(req: NextRequest) {
 
     let notificationResult: any = null;
     if (!isWalkIn && body?.sendNotifications !== false && hasAnySelectedChannel && (customerEmail || customerPhone)) {
-      const storeMeta = await getGeneralStoreSettings().catch(() => ({ storeName: 'Our Store' } as any));
+      const [storeMeta, reviewMeta] = await Promise.all([
+        getGeneralStoreSettings().catch(() => ({ storeName: 'Our Store' } as any)),
+        getInvoiceReviewSettings().catch(() => ({
+          showGoogleReviewQr: false,
+          googleReviewUrl: '',
+          googleReviewQrUrl: '',
+          googleReviewMessage: '',
+        })),
+      ]);
       const storeName = storeMeta?.storeName || 'Our Store';
-      const welcomeText = `Welcome to ${storeName}, ${customerName}! Thank you for your purchase (${orderNumber}). Total: ${total.toFixed(2)} ${currency || 'BDT'}${activeMembership ? ` (Member ${activeMembership.discountPercent}% saved!)` : ''}. View your permanent invoice here: ${tinyInvoiceUrl}`;
+      const hasReview = Boolean(
+        reviewMeta.showGoogleReviewQr && (reviewMeta.googleReviewUrl || reviewMeta.googleReviewQrUrl)
+      );
+      const tinyReviewUrl = reviewMeta.googleReviewUrl ? `${baseUrl.replace(/\/+$/, '')}/r` : '';
+      const reviewQrFull = reviewMeta.googleReviewQrUrl
+        ? /^https?:\/\//i.test(reviewMeta.googleReviewQrUrl)
+          ? reviewMeta.googleReviewQrUrl
+          : `${baseUrl.replace(/\/+$/, '')}${reviewMeta.googleReviewQrUrl.startsWith('/') ? '' : '/'}${reviewMeta.googleReviewQrUrl}`
+        : '';
+
+      const welcomeText = `Welcome to ${storeName}, ${customerName}! Thank you for your purchase (${orderNumber}). Total: ${total.toFixed(2)} ${currency || 'BDT'}${activeMembership ? ` (Member ${activeMembership.discountPercent}% saved!)` : ''}. View your permanent invoice here: ${tinyInvoiceUrl}${hasReview && tinyReviewUrl ? ` | Share your review on Google: ${tinyReviewUrl}` : ''}`;
 
       const channelResults: Record<string, any> = {};
       const notifSettings = await getNotificationSettings().catch(() => null);
@@ -856,6 +875,12 @@ export async function POST(req: NextRequest) {
               ${activeMembership ? `<p style="color:#059669;font-size:13px;"><strong>Membership Savings:</strong> ${activeMembership.planName} (${activeMembership.discountPercent}% OFF) — Saved ${membershipDiscountAmount.toFixed(2)}</p>` : ''}
               <p style="margin:20px 0;"><a href="${tinyInvoiceUrl}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;">View Permanent Invoice</a></p>
               <p style="font-size:12px;color:#6b7280;">Direct link (never expires): <a href="${tinyInvoiceUrl}">${tinyInvoiceUrl}</a></p>
+              ${hasReview ? `<div style="margin-top:20px;padding:16px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;text-align:center;">
+                <p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#92400e;">&#11088; Rate Your Experience on Google</p>
+                <p style="margin:0 0 10px;font-size:12px;color:#78350f;">${reviewMeta.googleReviewMessage}</p>
+                ${reviewQrFull ? `<div style="margin:0 auto 10px;"><a href="${reviewMeta.googleReviewUrl || '#'}" target="_blank" rel="noopener noreferrer"><img src="${reviewQrFull}" alt="Google Reviews QR" width="104" height="104" style="display:inline-block;width:104px;height:104px;object-fit:contain;border-radius:8px;border:1px solid #fcd34d;background:#fff;padding:4px;" /></a></div>` : ''}
+                ${reviewMeta.googleReviewUrl ? `<a href="${reviewMeta.googleReviewUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#f59e0b;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:bold;">Leave a Google Review</a>` : ''}
+              </div>` : ''}
             </div>`
           ).catch((e: any) => ({ error: e?.message }));
         }
