@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { User, ShoppingBag, Download, Heart, LogOut, ShieldCheck, Award, MapPin, Wallet } from "lucide-react";
+import { User, ShoppingBag, Download, Heart, LogOut, ShieldCheck, Award, MapPin, Wallet, Crown } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
@@ -19,6 +20,7 @@ import { db, doc, getDoc, getAuthHeaders } from "@/lib/db";
 
 const navItems = [
   { href: "/account/orders", label: "Orders", icon: ShoppingBag },
+  { href: "/account/membership", label: "My Membership", icon: Crown },
   { href: "/account/wallet", label: "My Wallet", icon: Wallet },
   { href: "/account/downloads", label: "Downloads", icon: Download },
   { href: "/account/wishlist", label: "Wishlist", icon: Heart },
@@ -35,6 +37,12 @@ export function AccountSidebar() {
   const [customerName, setCustomerName] = useState<string>("");
   const [clubPoints, setClubPoints] = useState<number>(0);
   const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [membership, setMembership] = useState<{
+    planName: string;
+    tierType: "free" | "paid";
+    discountPercent: number;
+    active?: boolean;
+  } | null>(null);
 
   const isAdmin = Boolean(role && ["admin", "manager", "staff"].includes(role.toLowerCase()));
 
@@ -57,11 +65,22 @@ export function AccountSidebar() {
         }
         try {
           const headers = await getAuthHeaders();
-          const res = await fetch("/api/account/wallet", { headers, cache: "no-store" });
-          if (res.ok && active) {
-            const wData = await res.json();
+          const [wRes, mRes] = await Promise.all([
+            fetch("/api/account/wallet", { headers, cache: "no-store" }),
+            fetch("/api/account/membership", { headers, cache: "no-store" }),
+          ]);
+          if (wRes.ok && active) {
+            const wData = await wRes.json();
             if (typeof wData.walletBalance === "number") {
               setWalletBalance(wData.walletBalance);
+            }
+          }
+          if (mRes.ok && active) {
+            const mData = await mRes.json();
+            if (mData?.membership && mData.membership.active !== false) {
+              setMembership(mData.membership);
+            } else {
+              setMembership(null);
             }
           }
         } catch {}
@@ -101,12 +120,32 @@ export function AccountSidebar() {
     <Card className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
       <CardHeader className="p-4 sm:p-5 bg-muted/40 border-b border-border space-y-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Avatar className="h-11 w-11 border border-primary/25 shrink-0">
-            <AvatarImage src={user?.photoURL || ""} alt={displayName} />
-            <AvatarFallback className="bg-primary text-primary-foreground font-bold text-sm">
-              {initials}
-            </AvatarFallback>
-          </Avatar>
+          <div className="relative shrink-0">
+            <Avatar className="h-11 w-11 border border-primary/25">
+              <AvatarImage src={user?.photoURL || ""} alt={displayName} />
+              <AvatarFallback className="bg-primary text-primary-foreground font-bold text-sm">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+            {membership && (
+              <TooltipProvider delayDuration={100}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link
+                      href="/account/membership"
+                      className="absolute -top-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white dark:bg-card border border-amber-400 shadow-sm text-amber-500 hover:scale-110 transition-transform"
+                      aria-label={membership.planName}
+                    >
+                      <Crown className="h-3 w-3" />
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="text-xs font-semibold">
+                    {membership.planName} ({membership.discountPercent}% OFF)
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
+          </div>
           <div className="min-w-0 flex-1">
             <p className="font-headline font-bold text-sm text-foreground truncate">{displayName}</p>
             {user?.email && (

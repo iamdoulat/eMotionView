@@ -21,6 +21,10 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
   const { formatPrice } = useCurrency();
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
 
+  const isPosOrder = Boolean(
+    (order as any).orderSource === 'POS' || (order as any).paymentDetails?.posTerminal
+  );
+  const effectiveStyle = isPosOrder ? 'thermal' : settings.templateStyle;
   const displayInvoiceNumber = `${settings.invoicePrefix || 'INV-'}${order.orderNumber || order.id}`;
   const subtotal = order.items && order.items.length > 0
     ? order.items.reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0)
@@ -61,7 +65,9 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
       {showActions && (
         <div className="mb-4 flex items-center justify-between print:hidden bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 rounded-xl">
           <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 font-medium">
-            <span className="font-bold text-slate-900 dark:text-white">Store Invoice</span>
+            <span className="font-bold text-slate-900 dark:text-white">
+              {isPosOrder ? 'POS Invoice' : 'Commercial Invoice'}
+            </span>
             <span>•</span>
             <span>{displayInvoiceNumber}</span>
           </div>
@@ -81,15 +87,15 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
       {/* Printable Invoice Container */}
       <div 
         id="store-invoice-paper"
-        className={`bg-white text-slate-900 p-6 sm:p-10 rounded-2xl border border-slate-200 shadow-sm print:p-4 print:border-none print:shadow-none print:rounded-none ${
-          settings.templateStyle === 'thermal' ? 'max-w-md mx-auto text-xs font-mono' : ''
+        className={`bg-white text-slate-900 p-5 sm:p-7 rounded-2xl border border-slate-200 shadow-sm print:p-3 print:border-none print:shadow-none print:rounded-none ${
+          effectiveStyle === 'thermal' ? 'max-w-lg mx-auto text-xs font-mono' : 'sm:p-10'
         }`}
         style={{
-          fontFamily: settings.templateStyle === 'thermal' ? 'monospace' : 'inherit',
+          fontFamily: effectiveStyle === 'thermal' ? 'monospace' : 'inherit',
         }}
       >
         {/* Style Variant 1: Modern (Default) */}
-        {settings.templateStyle === 'modern' && (
+        {effectiveStyle === 'modern' && (
           <div className="space-y-8">
             {/* Header: Company & Invoice Identity */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 pb-6 border-b-2" style={{ borderColor: settings.accentColor }}>
@@ -278,7 +284,7 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
         )}
 
         {/* Style Variant 2: Minimalist / Clean */}
-        {settings.templateStyle === 'minimal' && (
+        {effectiveStyle === 'minimal' && (
           <div className="space-y-6 text-slate-800">
             <div className="flex justify-between items-start pb-4 border-b border-slate-300">
               <div>
@@ -384,7 +390,7 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
         )}
 
         {/* Style Variant 3: Classic Formal */}
-        {settings.templateStyle === 'classic' && (
+        {effectiveStyle === 'classic' && (
           <div className="space-y-6 border-4 border-double border-slate-300 p-6">
             <div className="text-center space-y-1 border-b pb-4">
               {settings.storeLogoUrl ? (
@@ -466,50 +472,143 @@ export function StoreInvoice({ order, settings = defaultInvoiceSettings, showAct
           </div>
         )}
 
-        {/* Style Variant 4: Thermal Slip */}
-        {settings.templateStyle === 'thermal' && (
-          <div className="space-y-4 text-center">
-            {settings.storeLogoUrl ? (
-              <img
-                src={settings.storeLogoUrl}
-                alt={settings.storeName}
-                className="h-9 w-auto object-contain mx-auto"
-              />
-            ) : null}
-            <h1 className="text-base font-black uppercase">{settings.storeName}</h1>
-            <p className="text-[11px]">{settings.companyAddress}</p>
-            <p className="text-[11px]">Tel: {settings.companyPhone}</p>
-            <p className="text-[10px] border-y border-dashed py-1">
-              {displayInvoiceNumber} • {formattedDate}
-            </p>
-            {trxId && (
-              <p className="text-[10px] font-mono text-slate-700">
-                TRX: {trxId}
-              </p>
-            )}
-            <div className="text-left text-[11px]">
-              <p>Cust: {order.customerName}</p>
-              <p>Phone: {order.shippingAddress?.phone}</p>
+        {/* Style Variant 4: Thermal Slip / POS Invoice */}
+        {effectiveStyle === 'thermal' && (
+          <div className="space-y-4">
+            {/* Compact Header: Logo left, Store Name & Address center, Invoice meta right */}
+            <div className="flex items-start justify-between gap-4 pb-3 border-b border-dashed border-slate-300">
+              {settings.storeLogoUrl ? (
+                <img
+                  src={settings.storeLogoUrl}
+                  alt={settings.storeName}
+                  className="h-11 w-auto max-w-[96px] object-contain shrink-0"
+                />
+              ) : (
+                <div className="w-[72px] shrink-0" />
+              )}
+              <div className="flex-1 min-w-0 space-y-0.5 text-center">
+                <h1 className="text-sm sm:text-base font-black uppercase tracking-tight leading-tight text-slate-900">
+                  {settings.storeName}
+                </h1>
+                {settings.companyAddress && (
+                  <p className="text-[10px] leading-snug text-slate-600">{settings.companyAddress}</p>
+                )}
+                <p className="text-[10px] text-slate-600">
+                  {[settings.companyPhone ? `Tel: ${settings.companyPhone}` : '', settings.companyEmail || '']
+                    .filter(Boolean)
+                    .join(' • ')}
+                </p>
+              </div>
+              <div className="text-right shrink-0 space-y-1">
+                <span className="inline-block px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">
+                  POS Invoice
+                </span>
+                <p className="text-[10px] font-bold text-slate-900">{displayInvoiceNumber}</p>
+                <p className="text-[10px] text-slate-500">{formattedDate}</p>
+              </div>
             </div>
-            <div className="border-y border-dashed py-2 space-y-1 text-left text-[11px]">
+
+            {/* Customer & Payment Meta (2-Column, no background/padding) */}
+            <div className="grid grid-cols-2 gap-3 text-[11px]">
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Customer</p>
+                <p className="font-bold text-slate-900 truncate">{order.customerName}</p>
+                <p className="text-slate-600 truncate">{order.shippingAddress?.phone || 'N/A'}</p>
+              </div>
+              <div className="space-y-0.5 text-right min-w-0">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Payment</p>
+                <p className="font-bold text-slate-900 uppercase">
+                  {order.paymentMethod || 'COD'} ({order.paymentStatus || 'completed'})
+                </p>
+                {trxId && (
+                  <p className="text-[10px] text-slate-600 truncate" title={trxId}>
+                    TRX: {trxId}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Items List */}
+            <div className="border-y border-dashed border-slate-300 py-2.5 space-y-2 text-[11px]">
+              <div className="flex justify-between text-[9px] font-bold uppercase tracking-wider text-slate-400 pb-1 border-b border-dotted border-slate-200">
+                <span>Item</span>
+                <span>Amount</span>
+              </div>
               {order.items?.map((item, idx) => (
-                <div key={idx} className="flex justify-between">
-                  <span className="truncate max-w-[180px]">{item.quantity}x {item.name}</span>
-                  <span className="font-bold">{formatPrice(item.price * item.quantity)}</span>
+                <div key={idx} className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 leading-snug">
+                      {item.quantity}x {item.name}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      @ {formatPrice(item.price)} each
+                    </p>
+                  </div>
+                  <span className="font-bold text-slate-900 shrink-0">
+                    {formatPrice(item.price * item.quantity)}
+                  </span>
                 </div>
               ))}
             </div>
-            <div className="space-y-1 text-right text-[11px]">
-              <p>Subtotal: {formatPrice(subtotal)}</p>
-              <p>Delivery: {formatPrice(shipping)}</p>
-              {couponDiscount > 0 && <p className="font-bold">Discount: -{formatPrice(couponDiscount)}</p>}
-              {walletUsed > 0 && <p className="font-bold">Wallet Adjusted: -{formatPrice(walletUsed)}</p>}
-              <p className="font-black text-sm border-t border-dashed pt-1">{walletUsed > 0 ? 'PAYABLE:' : 'TOTAL:'} {formatPrice(walletUsed > 0 ? payableRemaining : order.total)}</p>
+
+            {/* Totals & Optional QR Code */}
+            <div className="flex items-end justify-between gap-4">
+              {settings.showQrCode && qrCodeDataUrl ? (
+                <div className="shrink-0 text-center">
+                  <img
+                    src={qrCodeDataUrl}
+                    alt="Invoice QR"
+                    className="h-16 w-16 border border-slate-200 rounded p-0.5 bg-white"
+                  />
+                  <p className="text-[8px] text-slate-400 mt-0.5 uppercase tracking-wider">Verify</p>
+                </div>
+              ) : (
+                <div />
+              )}
+
+              <div className="w-full max-w-[240px] space-y-1 text-[11px]">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal:</span>
+                  <span className="font-semibold text-slate-900">{formatPrice(subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-slate-600">
+                  <span>Delivery:</span>
+                  <span className="font-semibold text-slate-900">{formatPrice(shipping)}</span>
+                </div>
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-semibold">
+                    <span>Discount:</span>
+                    <span>-{formatPrice(couponDiscount)}</span>
+                  </div>
+                )}
+                {taxAmount > 0 && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>{taxLabelText}{order.taxMode === 'inclusive' ? ' (incl.)' : ''}:</span>
+                    <span className="font-semibold text-slate-900">{formatPrice(taxAmount)}</span>
+                  </div>
+                )}
+                {walletUsed > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-semibold">
+                    <span>Wallet Adjusted:</span>
+                    <span>-{formatPrice(walletUsed)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-baseline font-black text-sm text-slate-900 border-t border-dashed border-slate-400 pt-1.5 mt-1">
+                  <span>{walletUsed > 0 ? 'PAYABLE:' : 'TOTAL:'}</span>
+                  <span>{formatPrice(walletUsed > 0 ? payableRemaining : order.total)}</span>
+                </div>
+              </div>
             </div>
-            <p className="text-[10px] pt-2 border-t border-dashed">
-              {settings.footerNotes}
-            </p>
-            <p className="text-[9px] text-slate-400">Thank you for your business!</p>
+
+            {/* Footer */}
+            <div className="text-center pt-2.5 border-t border-dashed border-slate-300 space-y-1">
+              {settings.footerNotes && (
+                <p className="text-[10px] text-slate-600 leading-relaxed">{settings.footerNotes}</p>
+              )}
+              <p className="text-[9px] text-slate-400 font-semibold uppercase tracking-wider">
+                Thank you for your business!
+              </p>
+            </div>
           </div>
         )}
       </div>

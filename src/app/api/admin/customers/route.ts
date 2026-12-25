@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMongoDb, normalizeMongoFilter } from '@/lib/mongodb';
+import { isMembershipActive, normalizeMobileForMatch } from '@/lib/membership';
 import {
   getStaffAndAdminIdentifiers,
   isAdminRole,
@@ -22,6 +23,12 @@ export interface EnrichedAdminCustomer {
   city: string;
   points: number;
   walletBalance: number;
+  membership?: {
+    planName: string;
+    tierType: 'free' | 'paid';
+    discountPercent: number;
+    cardNumber: string;
+  } | null;
   ordersCount: number;
   totalSpent: number;
   wishlistCount: number;
@@ -58,7 +65,7 @@ export async function GET(req: NextRequest) {
       ],
     });
 
-    const [customerDocs, userDocs, orderDocs, cartDocs, wishlistDocs] = await Promise.all([
+    const [customerDocs, userDocs, orderDocs, cartDocs, wishlistDocs, membershipDocs] = await Promise.all([
       db.collection('customers').find({}).toArray(),
       db.collection('users').find({}).toArray(),
       db
@@ -85,7 +92,25 @@ export async function GET(req: NextRequest) {
         .find({})
         .project({ _id: 1, userId: 1, productIds: 1 })
         .toArray(),
+      db.collection('memberships').find({}).toArray(),
     ]);
+
+    const membershipByCustId = new Map<string, any>();
+    const membershipByMobile = new Map<string, any>();
+    const membershipByEmail = new Map<string, any>();
+    for (const m of membershipDocs as any[]) {
+      if (!isMembershipActive(m)) continue;
+      const summary = {
+        planName: String(m.planName || 'Member'),
+        tierType: m.tierType === 'paid' ? 'paid' : 'free',
+        discountPercent: Math.max(0, Math.min(100, Number(m.discountPercent) || 0)),
+        cardNumber: String(m.cardNumber || ''),
+      };
+      if (m.customerId) membershipByCustId.set(String(m.customerId), summary);
+      const norm = normalizeMobileForMatch(m.normalizedMobile || m.mobileNumber);
+      if (norm) membershipByMobile.set(norm, summary);
+      if (m.email) membershipByEmail.set(String(m.email).toLowerCase(), summary);
+    }
 
     const seedDemoEmails = new Set([
       'olivia.martin@email.com',
@@ -308,6 +333,12 @@ export async function GET(req: NextRequest) {
 
       const registeredDate = safeIso(doc.registeredDate || doc.createdAt, nowIso);
       const lastLogin = safeIso(doc.lastLogin || doc.updatedAt, registeredDate);
+      const normMobile = normalizeMobileForMatch(mobileNumber);
+      const membership =
+        membershipByCustId.get(id) ||
+        (normMobile ? membershipByMobile.get(normMobile) : undefined) ||
+        (email ? membershipByEmail.get(email.toLowerCase()) : undefined) ||
+        null;
 
       customers.push({
         id,
@@ -322,6 +353,7 @@ export async function GET(req: NextRequest) {
         city,
         points: Math.max(0, Number(doc.points || 0)),
         walletBalance: Math.round(Math.max(0, Number(doc.walletBalance || 0)) * 100) / 100,
+        membership,
         ordersCount: ordStats.count,
         totalSpent: Math.round(ordStats.totalSpent * 100) / 100,
         wishlistCount: wishlistCountByUid.get(id) || 0,
@@ -396,6 +428,35 @@ export async function PATCH(req: NextRequest) {
     const existingCust = await db
       .collection('customers')
       .findOne(normalizeMongoFilter({ $or: matchClauses } as any));
+
+    // Enforce unique normalized mobile number across all customers
+    if (typeof updates.mobileNumber === 'string' && updates.mobileNumber) {
+      const targetNorm = normalizeMobileForMatch(updates.mobileNumber);
+      if (targetNorm) {
+        const currentIdStr = existingCust ? String(existingCust._id) : id;
+        const currentUidStr = existingCust?.uid ? String(existingCust.uid) : id;
+        const allCustomersWithPhone = await db
+          .collection('customers')
+          .find({ mobileNumber: { $exists: true, $ne: '' } })
+          .project({ _id: 1, uid: 1, name: 1, mobileNumber: 1 })
+          .toArray();
+        const conflict = (allCustomersWithPhone as any[]).find((c) => {
+          const cid = String(c._id || '');
+          const cuid = String(c.uid || '');
+          if (cid === currentIdStr || cuid === currentUidStr || cid === id || cuid === id) return false;
+          return normalizeMobileForMatch(c.mobileNumber) === targetNorm;
+        });
+        if (conflict) {
+          return NextResponse.json(
+            {
+              error: `Mobile number "${updates.mobileNumber}" is already assigned to "${conflict.name || 'another customer'}". Each customer must have a unique mobile number.`,
+            },
+            { status: 409 }
+          );
+        }
+        updates.normalizedMobile = targetNorm;
+      }
+    }
 
     if (existingCust) {
       await db.collection('customers').updateOne(

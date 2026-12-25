@@ -48,6 +48,9 @@ public/fallback-*.js
 public/fallback-*.js.map
 public/swe-worker-*.js
 
+# --- Local Database Backups (contains private data) ---
+/.backups/
+
 # --- Logs & Debug Output ---
 *.log
 npm-debug.log*

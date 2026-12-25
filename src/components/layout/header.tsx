@@ -63,7 +63,7 @@ function TopbarAnnouncements({
 
   return (
     <div
-      className="relative h-6 overflow-hidden flex items-center min-w-[280px] max-w-lg"
+      className="relative h-6 overflow-hidden flex items-center flex-1 min-w-0 mr-4"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
@@ -74,8 +74,9 @@ function TopbarAnnouncements({
         return (
           <div
             key={item.id || idx}
+            title={item.text}
             className={cn(
-              "absolute inset-0 flex items-center transition-all duration-500 ease-in-out font-bold text-sm select-none",
+              "absolute inset-0 flex items-center transition-all duration-500 ease-in-out font-bold text-sm select-none whitespace-nowrap",
               isCurrent
                 ? "translate-y-0 opacity-100 pointer-events-auto"
                 : isPrev
@@ -86,12 +87,12 @@ function TopbarAnnouncements({
             {item.link ? (
               <Link
                 href={item.link}
-                className="hover:underline flex items-center gap-1.5 transition-colors hover:text-primary truncate"
+                className="hover:underline flex items-center gap-1.5 transition-colors hover:text-primary truncate max-w-full"
               >
                 <span className="truncate">{item.text}</span>
               </Link>
             ) : (
-              <span className="truncate">{item.text}</span>
+              <span className="truncate max-w-full">{item.text}</span>
             )}
           </div>
         );
@@ -152,6 +153,7 @@ export function Header({
       };
     }
   }, [initialCleanLogo]);
+  const pathname = usePathname();
   const displayLogo = liveLogoUrl;
   const resolvedStoreName = liveStoreName || companyName;
   const resolvedLogoWidth = Math.min(360, Math.max(60, Number(logoWidth) || 180));
@@ -576,6 +578,10 @@ export function Header({
     );
   }
 
+  if (pathname?.startsWith("/invoice")) {
+    return null;
+  }
+
   return (
     <>
       <ClientOnly>
@@ -625,7 +631,7 @@ export function Header({
             )}
 
             {/* Right Controls */}
-            <div className="flex items-center gap-4 text-sm">
+            <div className="flex items-center gap-4 text-sm shrink-0">
               {topbarSettings.showWhatsapp && buildWhatsappHref(topbarSettings.whatsappUrl) && (
                 <a
                   href={buildWhatsappHref(topbarSettings.whatsappUrl)}

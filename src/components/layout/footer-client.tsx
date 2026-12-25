@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import {
   Facebook,
   Instagram,
@@ -55,6 +56,8 @@ export function FooterClient({
   initialFooterSettings,
   initialSecondaryMenu,
 }: FooterClientProps) {
+  const pathname = usePathname();
+  const isStandaloneInvoice = Boolean(pathname?.startsWith("/invoice"));
   const [footerSettings, setFooterSettings] = useState<FooterSettings | null>(
     initialFooterSettings
   );
@@ -95,6 +98,10 @@ export function FooterClient({
       active = false;
     };
   }, [initialFooterSettings, initialSecondaryMenu]);
+
+  if (isStandaloneInvoice) {
+    return null;
+  }
 
   if (isLoading) {
     return (

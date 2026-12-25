@@ -12,7 +12,16 @@ import {
   dispatchOrderNotifications,
   getGeneralStoreSettings,
   getNotificationSettings,
+  sendSMTPEmail,
+  sendSMSNotification,
+  sendWhatsAppMessage,
 } from '@/lib/notifications';
+import {
+  computeMembershipDiscount,
+  generateShortInvoiceCode,
+  isMembershipActive,
+  normalizeMobileForMatch,
+} from '@/lib/membership';
 import { recordRecentPurchaseFromOrder } from '@/lib/recent-purchase-server';
 import { revalidatePublicCache } from '@/lib/public-data';
 import { getTaxSettings } from '@/lib/tax-server';
@@ -441,7 +450,35 @@ export async function POST(req: NextRequest) {
     const rawManualDiscount = Math.max(0, Number(body?.manualDiscount || 0) || 0);
     const maxAllowedManual = Math.max(0, subtotal - couponDiscount);
     const manualDiscount = Math.min(Math.round(rawManualDiscount * 100) / 100, maxAllowedManual);
-    const combinedDiscount = Math.round((couponDiscount + manualDiscount) * 100) / 100;
+
+    // 2a. Resolve Membership by mobile number / customerId & auto-apply extra discount %
+    const custInputRaw = body?.customer || {};
+    const lookupPhoneRaw = String(body?.membershipMobile || custInputRaw.phone || '').trim();
+    const lookupNormPhone = normalizeMobileForMatch(lookupPhoneRaw);
+    const lookupCustId = String(custInputRaw.id || '').trim();
+    let activeMembership: any = null;
+    if (lookupNormPhone || (lookupCustId && lookupCustId !== 'walk-in')) {
+      const memMatch: any[] = [];
+      if (lookupNormPhone) {
+        memMatch.push({ normalizedMobile: lookupNormPhone }, { mobileNumber: lookupPhoneRaw });
+      }
+      if (lookupCustId && lookupCustId !== 'walk-in') {
+        memMatch.push({ customerId: lookupCustId });
+      }
+      const memDoc = await db.collection('memberships').findOne({ $or: memMatch });
+      if (memDoc && isMembershipActive(memDoc as any)) {
+        activeMembership = memDoc;
+      }
+    }
+    const membershipDiscountPercent = activeMembership
+      ? Math.max(0, Math.min(100, Number(activeMembership.discountPercent) || 0))
+      : 0;
+    const baseAfterCouponAndManual = Math.max(0, subtotal - couponDiscount - manualDiscount);
+    const membershipDiscountAmount = activeMembership
+      ? Math.min(computeMembershipDiscount(subtotal, membershipDiscountPercent), baseAfterCouponAndManual)
+      : 0;
+
+    const combinedDiscount = Math.round((couponDiscount + manualDiscount + membershipDiscountAmount) * 100) / 100;
     const discountedSubtotal = Math.max(0, Math.round((subtotal - combinedDiscount) * 100) / 100);
 
     // 2b. Authoritative tax calculation (POS has no shipping charge).
@@ -528,13 +565,27 @@ export async function POST(req: NextRequest) {
       if (!customerId) {
         customerId = `pos_${crypto.randomUUID()}`;
       }
+      const normPhone = normalizeMobileForMatch(customerPhone);
       const matchClauses: any[] = [{ _id: customerId as any }, { uid: customerId }, { id: customerId }];
       if (customerEmail) matchClauses.push({ email: customerEmail }, { email: customerEmail.toLowerCase() });
-      if (customerPhone) matchClauses.push({ mobileNumber: customerPhone });
+      if (customerPhone) {
+        matchClauses.push({ mobileNumber: customerPhone });
+        if (normPhone) matchClauses.push({ normalizedMobile: normPhone });
+      }
 
-      const existingCust = await db
+      let existingCust = await db
         .collection('customers')
         .findOne(normalizeMongoFilter({ $or: matchClauses } as any));
+
+      // Fallback normalized phone scan so "+8801..." and "01..." never create duplicate customers
+      if (!existingCust && normPhone) {
+        const candidates = await db
+          .collection('customers')
+          .find({ mobileNumber: { $exists: true, $ne: '' } })
+          .toArray();
+        existingCust =
+          (candidates as any[]).find((c) => normalizeMobileForMatch(c.mobileNumber) === normPhone) || null;
+      }
 
       if (existingCust) {
         customerId = String(existingCust.uid || existingCust._id);
@@ -544,7 +595,7 @@ export async function POST(req: NextRequest) {
             $set: {
               ...(customerName && customerName !== 'Walk-in Customer' ? { name: customerName } : {}),
               ...(customerEmail ? { email: customerEmail } : {}),
-              ...(customerPhone ? { mobileNumber: customerPhone } : {}),
+              ...(customerPhone ? { mobileNumber: customerPhone, ...(normPhone ? { normalizedMobile: normPhone } : {}) } : {}),
               updatedAt: new Date().toISOString(),
             },
             ...(pointsEarned > 0 ? { $inc: { points: pointsEarned } } : {}),
@@ -559,6 +610,7 @@ export async function POST(req: NextRequest) {
           name: customerName,
           email: customerEmail,
           mobileNumber: customerPhone,
+          ...(normPhone ? { normalizedMobile: normPhone } : {}),
           country: customerCountry,
           role: 'Customer',
           status: 'Active',
@@ -605,6 +657,7 @@ export async function POST(req: NextRequest) {
     // 6. Create official Order document compatible with Orders, Payments & Invoices
     const orderId = crypto.randomUUID();
     const orderNumber = `POS-${crypto.randomInt(100000, 999999)}`;
+    const shortInvoiceCode = generateShortInvoiceCode();
     const hasPrefilledWalletTrx =
       paymentMethod === 'wallet' && /^WAL-[A-Z0-9-]+$/i.test(gatewayReference);
     const existingWithTrx = hasPrefilledWalletTrx
@@ -643,8 +696,20 @@ export async function POST(req: NextRequest) {
     const firstName = nameParts[0] || 'Walk-in';
     const lastName = nameParts.slice(1).join(' ') || 'Customer';
 
-    const newOrder: Order & { orderSource?: string; manualDiscount?: number; cashierEmail?: string } = {
+    const newOrder: Order & {
+      orderSource?: string;
+      manualDiscount?: number;
+      cashierEmail?: string;
+      shortInvoiceCode?: string;
+      membershipId?: string;
+      membershipCardNumber?: string;
+      membershipPlanName?: string;
+      membershipTierType?: string;
+      membershipDiscountPercent?: number;
+      membershipDiscountAmount?: number;
+    } = {
       id: orderId,
+      shortInvoiceCode,
       userId: customerId,
       customerEmail,
       orderNumber,
@@ -655,13 +720,23 @@ export async function POST(req: NextRequest) {
       total,
       ...(walletAmountUsed > 0 ? { walletAmountUsed } : {}),
       currency: (currency || 'BDT') as Currency,
-      ...(validCouponCode || manualDiscount > 0
+      ...(validCouponCode || manualDiscount > 0 || membershipDiscountAmount > 0
         ? {
-            couponCode: validCouponCode || 'POS-DISCOUNT',
+            couponCode: validCouponCode || (activeMembership ? activeMembership.cardNumber : 'POS-DISCOUNT'),
             couponDiscount: combinedDiscount,
           }
         : {}),
       ...(manualDiscount > 0 ? { manualDiscount } : {}),
+      ...(activeMembership
+        ? {
+            membershipId: String(activeMembership._id || activeMembership.id),
+            membershipCardNumber: String(activeMembership.cardNumber || ''),
+            membershipPlanName: String(activeMembership.planName || ''),
+            membershipTierType: String(activeMembership.tierType || 'free'),
+            membershipDiscountPercent,
+            membershipDiscountAmount,
+          }
+        : {}),
       ...(tax.applied
         ? {
             taxLabel: tax.label,
@@ -715,7 +790,25 @@ export async function POST(req: NextRequest) {
       { upsert: true }
     );
 
+    if (activeMembership && membershipDiscountAmount > 0) {
+      await db.collection('memberships').updateOne(
+        { _id: activeMembership._id },
+        {
+          $inc: { totalSavings: membershipDiscountAmount, usageCount: 1 },
+          $set: { updatedAt: new Date().toISOString() },
+        }
+      );
+    }
+
     recordRecentPurchaseFromOrder(newOrder).catch(() => {});
+
+    const originHeader = req.headers.get('origin') || '';
+    const baseUrl =
+      originHeader ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      `http://localhost:3000`;
+    const tinyInvoiceUrl = `${baseUrl.replace(/\/+$/, '')}/i/${shortInvoiceCode}`;
 
     const reqChannels =
       body?.notificationChannels && typeof body.notificationChannels === 'object'
@@ -730,17 +823,65 @@ export async function POST(req: NextRequest) {
 
     let notificationResult: any = null;
     if (!isWalkIn && body?.sendNotifications !== false && hasAnySelectedChannel && (customerEmail || customerPhone)) {
-      notificationResult = await dispatchOrderNotifications({
-        event: 'order_placed',
-        order: newOrder,
-        ...(reqChannels ? { channelOverrides: reqChannels } : {}),
-      }).catch((err) => ({ error: err?.message || 'Notification failed' }));
+      const storeMeta = await getGeneralStoreSettings().catch(() => ({ storeName: 'Our Store' } as any));
+      const storeName = storeMeta?.storeName || 'Our Store';
+      const welcomeText = `Welcome to ${storeName}, ${customerName}! Thank you for your purchase (${orderNumber}). Total: ${total.toFixed(2)} ${currency || 'BDT'}${activeMembership ? ` (Member ${activeMembership.discountPercent}% saved!)` : ''}. View your permanent invoice here: ${tinyInvoiceUrl}`;
+
+      const channelResults: Record<string, any> = {};
+      const notifSettings = await getNotificationSettings().catch(() => null);
+      if (notifSettings) {
+        if ((!reqChannels || reqChannels.sms) && customerPhone) {
+          channelResults.sms = await sendSMSNotification(
+            notifSettings.sms,
+            customerPhone,
+            welcomeText
+          ).catch((e: any) => ({ error: e?.message }));
+        }
+        if ((!reqChannels || reqChannels.whatsapp) && customerPhone) {
+          channelResults.whatsapp = await sendWhatsAppMessage(
+            notifSettings.whatsapp,
+            customerPhone,
+            welcomeText
+          ).catch((e: any) => ({ error: e?.message }));
+        }
+        if ((!reqChannels || reqChannels.email) && customerEmail) {
+          channelResults.email = await sendSMTPEmail(
+            notifSettings.smtp,
+            customerEmail,
+            `Welcome & Your POS Invoice ${orderNumber} - ${storeName}`,
+            `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #e5e7eb;border-radius:12px;">
+              <h2 style="margin:0 0 8px;color:#4f46e5;">Welcome to ${storeName}!</h2>
+              <p style="color:#374151;font-size:14px;">Hi <strong>${customerName}</strong>, thank you for shopping at our store counter.</p>
+              <p style="color:#374151;font-size:14px;"><strong>Invoice:</strong> ${orderNumber}<br/><strong>Total:</strong> ${total.toFixed(2)} ${currency || 'BDT'}</p>
+              ${activeMembership ? `<p style="color:#059669;font-size:13px;"><strong>Membership Savings:</strong> ${activeMembership.planName} (${activeMembership.discountPercent}% OFF) — Saved ${membershipDiscountAmount.toFixed(2)}</p>` : ''}
+              <p style="margin:20px 0;"><a href="${tinyInvoiceUrl}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;">View Permanent Invoice</a></p>
+              <p style="font-size:12px;color:#6b7280;">Direct link (never expires): <a href="${tinyInvoiceUrl}">${tinyInvoiceUrl}</a></p>
+            </div>`
+          ).catch((e: any) => ({ error: e?.message }));
+        }
+      }
+
+      notificationResult = {
+        tinyInvoiceUrl,
+        channels: channelResults,
+      };
     }
 
     return NextResponse.json({
       success: true,
       order: newOrder,
       invoiceUrl: `/invoice/${orderId}`,
+      shortInvoiceUrl: `/i/${shortInvoiceCode}`,
+      shortInvoiceCode,
+      tinyInvoiceUrl,
+      membershipDiscountAmount,
+      membership: activeMembership
+        ? {
+            planName: activeMembership.planName,
+            cardNumber: activeMembership.cardNumber,
+            discountPercent: membershipDiscountPercent,
+          }
+        : null,
       changeDue,
       walletAmountUsed,
       payableDue: payableRemaining,

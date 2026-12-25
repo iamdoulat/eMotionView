@@ -23,7 +23,7 @@ export function TawkChat({ enabled = false, chatUrl = '' }: TawkChatProps) {
   const pathname = usePathname() || '/';
   const { user } = useAuth();
   const parsed = enabled ? parseTawkChatUrl(chatUrl) : null;
-  const isAdminRoute = pathname.startsWith('/admin');
+  const isAdminRoute = pathname.startsWith('/admin') || pathname.startsWith('/invoice');
 
   // Inject Tawk.to embed script and configure official JS API hooks
   useEffect(() => {

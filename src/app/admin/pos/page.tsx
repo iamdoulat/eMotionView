@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Crown,
   ExternalLink,
   History,
   Loader2,
@@ -197,6 +198,19 @@ export default function AdminPosPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Membership lookup & automatic extra discount
+  const [membershipMobileInput, setMembershipMobileInput] = useState("");
+  const [activeMembership, setActiveMembership] = useState<{
+    id: string;
+    planName: string;
+    tierType: "free" | "paid";
+    discountPercent: number;
+    cardNumber: string;
+    customerName: string;
+    mobileNumber: string;
+  } | null>(null);
+  const [isCheckingMembership, setIsCheckingMembership] = useState(false);
+
   // Connected data from MongoDB
   const [products, setProducts] = useState<PosProduct[]>([]);
   const [categories, setCategories] = useState<PosCategory[]>([]);
@@ -293,18 +307,29 @@ export default function AdminPosPage() {
   }, []);
 
   const loadPosWorkspace = useCallback(
-    async (manual = false) => {
+    async (manual = false, attempt = 0) => {
       if (manual) setIsRefreshing(true);
-      else setIsLoading(true);
+      else if (attempt === 0) setIsLoading(true);
       try {
         const headers = await getAuthHeaders();
         const [posRes, custRes] = await Promise.all([
-          fetch("/api/admin/pos", { headers, cache: "no-store" }),
-          fetch("/api/admin/customers", { headers, cache: "no-store" }),
+          fetch("/api/admin/pos", { headers, cache: "no-store", credentials: "same-origin" }),
+          fetch("/api/admin/customers", { headers, cache: "no-store", credentials: "same-origin" }),
         ]);
 
         if (!posRes.ok) {
-          throw new Error("Failed to load POS catalog & settings");
+          let errMsg = `Failed to load POS catalog & settings (${posRes.status})`;
+          try {
+            const errJson = await posRes.json();
+            if (errJson?.error) errMsg = errJson.error;
+          } catch {}
+
+          // Automatically retry transient initial-load failures (e.g. cold start / auth hydration)
+          if (!manual && attempt < 2) {
+            await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+            return loadPosWorkspace(false, attempt + 1);
+          }
+          throw new Error(errMsg);
         }
         const posData = await posRes.json();
         setProducts(Array.isArray(posData.products) ? posData.products : []);
@@ -335,6 +360,10 @@ export default function AdminPosPage() {
           setCustomers(Array.isArray(custData.customers) ? custData.customers : []);
         }
       } catch (err: any) {
+        if (!manual && attempt < 2) {
+          await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+          return loadPosWorkspace(false, attempt + 1);
+        }
         toast({
           variant: "destructive",
           title: "POS Load Error",
@@ -619,14 +648,24 @@ export default function AdminPosPage() {
 
   const filteredCustomers = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
+    const qDigits = q.replace(/[^0-9]/g, "");
+    const qNorm = qDigits.startsWith("880") && qDigits.length >= 13 ? `0${qDigits.slice(3)}` : qDigits;
     if (!q) return customers.slice(0, 40);
     return customers
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q) ||
-          c.mobileNumber.toLowerCase().includes(q)
-      )
+      .filter((c) => {
+        const nameMatch = (c.name || "").toLowerCase().includes(q);
+        const emailMatch = (c.email || "").toLowerCase().includes(q);
+        const rawPhone = (c.mobileNumber || "").toLowerCase();
+        const phoneDigits = rawPhone.replace(/[^0-9]/g, "");
+        const phoneNorm =
+          phoneDigits.startsWith("880") && phoneDigits.length >= 13
+            ? `0${phoneDigits.slice(3)}`
+            : phoneDigits;
+        const phoneMatch =
+          rawPhone.includes(q) ||
+          (qDigits.length >= 3 && (phoneDigits.includes(qDigits) || phoneNorm.includes(qNorm)));
+        return nameMatch || emailMatch || phoneMatch;
+      })
       .slice(0, 40);
   }, [customers, customerSearch]);
 
@@ -699,9 +738,58 @@ export default function AdminPosPage() {
     return Math.min(val, Math.max(0, subtotal - couponDiscount));
   }, [manualDiscount, subtotal, couponDiscount]);
 
+  const membershipDiscount = useMemo(() => {
+    if (!activeMembership || activeMembership.discountPercent <= 0 || subtotal <= 0) return 0;
+    const raw = Math.round(((subtotal * activeMembership.discountPercent) / 100) * 100) / 100;
+    return Math.min(raw, Math.max(0, subtotal - couponDiscount - parsedManualDiscount));
+  }, [activeMembership, subtotal, couponDiscount, parsedManualDiscount]);
+
+  // Automatic membership lookup by entered mobile number or selected customer's phone
+  useEffect(() => {
+    const phoneToLookup = (
+      membershipMobileInput.trim() ||
+      (isNewCustomerMode ? newCustomer.phone : activeCustomer?.mobileNumber || "")
+    ).trim();
+    const digits = phoneToLookup.replace(/[^0-9]/g, "");
+    if (digits.length < 7) {
+      setActiveMembership(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsCheckingMembership(true);
+      try {
+        const headers = await getAuthHeaders();
+        const res = await fetch(`/api/admin/memberships/lookup?mobile=${encodeURIComponent(phoneToLookup)}`, {
+          headers,
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled) {
+          if (data?.found && data?.active && data?.membership) {
+            setActiveMembership(data.membership);
+          } else {
+            setActiveMembership(null);
+          }
+        }
+      } catch {
+        if (!cancelled) setActiveMembership(null);
+      } finally {
+        if (!cancelled) setIsCheckingMembership(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [membershipMobileInput, isNewCustomerMode, newCustomer.phone, activeCustomer?.mobileNumber]);
+
   const netTotal = useMemo(
-    () => Math.max(0, Math.round((subtotal - couponDiscount - parsedManualDiscount) * 100) / 100),
-    [subtotal, couponDiscount, parsedManualDiscount]
+    () => Math.max(0, Math.round((subtotal - couponDiscount - parsedManualDiscount - membershipDiscount) * 100) / 100),
+    [subtotal, couponDiscount, parsedManualDiscount, membershipDiscount]
   );
 
   // Tax mirrors the server calculation in /api/admin/pos so the bill matches the receipt.
@@ -997,6 +1085,7 @@ export default function AdminPosPage() {
           gatewayReference: gatewayReference.trim(),
           couponCode: appliedCoupon?.code || "",
           manualDiscount: parsedManualDiscount,
+          membershipMobile: membershipMobileInput.trim() || (isNewCustomerMode ? newCustomer.phone : activeCustomer?.mobileNumber || ""),
           fulfillmentStatus,
           sendNotifications: isWalkInCustomer ? false : sendNotifications,
           notificationChannels: isWalkInCustomer
@@ -1193,7 +1282,7 @@ export default function AdminPosPage() {
                     data-1p-ignore="true"
                     value={customerSearch}
                     onChange={(e) => setCustomerSearch(e.target.value)}
-                    placeholder="Search..."
+                    placeholder="Name / Mobile / Email"
                     style={{ paddingLeft: "1.9rem" }}
                     className="h-7 text-[11px] rounded-lg bg-background"
                   />
@@ -1239,6 +1328,66 @@ export default function AdminPosPage() {
                   New
                 </Button>
               </div>
+
+              {/* Live Customer Suggestions Dropdown */}
+              {customerSearch.trim().length > 0 && (
+                <div className="rounded-xl border border-primary/25 bg-background shadow-lg overflow-hidden divide-y divide-border/50 max-h-52 overflow-y-auto z-30 relative">
+                  {filteredCustomers.length > 0 ? (
+                    filteredCustomers.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCustomerId(c.id);
+                          setCustomerSearch("");
+                          setUsePosWallet(false);
+                          setPosWalletInput("");
+                          if (c.mobileNumber) {
+                            setMembershipMobileInput(c.mobileNumber);
+                          }
+                        }}
+                        className="w-full px-3 py-2 text-left hover:bg-primary/8 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground truncate">{c.name}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">
+                            {[c.mobileNumber, c.email].filter(Boolean).join(" • ") || "Registered Customer"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Badge className="text-[9px] px-1.5 py-0 border-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-mono">
+                            {formatPrice(Number(c.walletBalance || 0))}
+                          </Badge>
+                          <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
+                            {Number(c.points || 0)} pts
+                          </Badge>
+                        </div>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="px-3 py-2.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span>No matching customer found</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const q = customerSearch.trim();
+                          setIsNewCustomerMode(true);
+                          setNewCustomer((p) => ({
+                            ...p,
+                            ...(q.includes("@") ? { email: q } : /^\+?[\d\s-]+$/.test(q) ? { phone: q } : { name: q }),
+                          }));
+                          setCustomerSearch("");
+                        }}
+                        className="h-6 px-2 text-[10px] rounded-md gap-1 cursor-pointer"
+                      >
+                        <UserPlus className="h-3 w-3" /> Add New
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
               {activeCustomer && (
                 <div className="flex items-center justify-between gap-2 text-[10px] px-2 py-1.5 rounded-lg bg-primary/5 border border-primary/15 flex-wrap">
                   <span className="truncate font-medium text-foreground">
@@ -1256,6 +1405,39 @@ export default function AdminPosPage() {
               )}
             </div>
           )}
+
+          {/* Membership Mobile Lookup & Auto Discount Pill */}
+          <div className="mt-1.5 space-y-1">
+            <div className="relative">
+              <Crown className="h-3 w-3 text-amber-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                value={membershipMobileInput}
+                onChange={(e) => setMembershipMobileInput(e.target.value)}
+                placeholder="Membership Mobile # (auto discount)"
+                style={{ paddingLeft: "1.8rem" }}
+                className="h-7 text-[11px] rounded-lg bg-background border-amber-500/30 focus-visible:ring-amber-500/30"
+              />
+              {isCheckingMembership && (
+                <Loader2 className="h-3 w-3 animate-spin text-amber-500 absolute right-2.5 top-1/2 -translate-y-1/2" />
+              )}
+            </div>
+            {activeMembership && (
+              <div className="flex items-center justify-between gap-2 text-[10px] px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500/15 via-violet-500/10 to-fuchsia-500/15 border border-amber-500/40">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Crown className="h-3 w-3 text-amber-500 shrink-0" />
+                  <span className="font-bold text-foreground truncate">
+                    {activeMembership.planName}
+                  </span>
+                  <span className="text-[9px] font-mono text-muted-foreground hidden sm:inline">
+                    {activeMembership.cardNumber}
+                  </span>
+                </div>
+                <Badge className="text-[9px] px-1.5 py-0 border-0 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold shrink-0">
+                  {activeMembership.discountPercent}% AUTO OFF
+                </Badge>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 2. Cart Items List */}
@@ -1648,6 +1830,14 @@ export default function AdminPosPage() {
             <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
               <span>Discount {appliedCoupon ? `(${appliedCoupon.code})` : ""}</span>
               <span>-{formatPrice(couponDiscount + parsedManualDiscount)}</span>
+            </div>
+          )}
+          {membershipDiscount > 0 && activeMembership && (
+            <div className="flex justify-between text-amber-600 dark:text-amber-400 font-semibold">
+              <span>
+                Member {activeMembership.planName} ({activeMembership.discountPercent}%)
+              </span>
+              <span>-{formatPrice(membershipDiscount)}</span>
             </div>
           )}
           {tax.applied && (

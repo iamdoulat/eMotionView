@@ -46,6 +46,7 @@ import {
   ArrowLeft,
   Store,
   Wallet,
+  Crown,
 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -104,8 +105,8 @@ const outletsNavItem: NavItem = {
 
 const audienceNavItems: NavItem[] = [
   { href: "/admin/customers", label: "Customers", icon: Users },
+  { href: "/admin/memberships", label: "Membership & Points", icon: Crown },
   { href: "/admin/wallets", label: "Customer Wallets", icon: Wallet },
-  { href: "/admin/club-points", label: "Club Points", icon: Award },
   { href: "/admin/staffs", label: "Staffs & Access", icon: UserCog },
 ];
 
@@ -213,7 +214,7 @@ export function AdminSidebar({
           active
             ? compact
               ? "bg-primary/12 text-primary font-semibold border border-primary/20 shadow-2xs"
-              : "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white font-semibold shadow-sm"
+              : "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 !text-white hover:!text-white font-semibold shadow-sm"
             : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
         )}
       >
@@ -224,11 +225,11 @@ export function AdminSidebar({
             active
               ? compact
                 ? "text-primary"
-                : "text-white"
+                : "!text-white"
               : "text-muted-foreground group-hover:text-foreground"
           )}
         />
-        <span className="truncate">{item.label}</span>
+        <span className={cn("truncate", active && !compact && "!text-white")}>{item.label}</span>
       </Link>
     );
   };

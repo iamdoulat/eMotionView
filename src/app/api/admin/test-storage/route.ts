@@ -47,14 +47,16 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const startTime = performance.now();
     if (bucket) {
       await client.send(new ListObjectsV2Command({ Bucket: bucket, MaxKeys: 1 }));
     } else {
       const { ListBucketsCommand } = await import('@aws-sdk/client-s3');
       await client.send(new ListBucketsCommand({}));
     }
+    const latency = Math.round(performance.now() - startTime);
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, latency, bucket: bucket || undefined });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Storage connection test failed.' },

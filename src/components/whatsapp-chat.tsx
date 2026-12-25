@@ -20,10 +20,10 @@ export function normalizeWhatsAppUrl(raw?: string): string {
 
 export function WhatsAppChat({ enabled = false, chatUrl = '' }: WhatsAppChatProps) {
   const pathname = usePathname() || '/';
-  const isAdminRoute = pathname.startsWith('/admin');
+  const isHiddenRoute = pathname.startsWith('/admin') || pathname.startsWith('/invoice');
   const href = normalizeWhatsAppUrl(chatUrl || process.env.NEXT_PUBLIC_WHATSAPP_CHAT_URL);
 
-  if (!enabled || !href || isAdminRoute) {
+  if (!enabled || !href || isHiddenRoute) {
     return null;
   }
 

@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Disallowed target host.' }, { status: 400 });
     }
 
+    const startTime = performance.now();
     client = new MongoClient(uri, {
       serverSelectionTimeoutMS: 5000,
       connectTimeoutMS: 5000,
@@ -46,11 +47,15 @@ export async function POST(req: NextRequest) {
     await client.connect();
     const db = client.db(dbName || 'test');
     await db.command({ ping: 1 });
+    const latency = Math.round(performance.now() - startTime);
 
-    return NextResponse.json({ success: true });
-  } catch {
+    return NextResponse.json({ success: true, latency, dbName: db.databaseName });
+  } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: 'Database connection test failed. Verify URI and network access.' },
+      {
+        success: false,
+        error: error?.message || 'Database connection test failed. Verify URI and network access.',
+      },
       { status: 500 }
     );
   } finally {

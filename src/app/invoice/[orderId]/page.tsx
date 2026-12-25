@@ -20,7 +20,6 @@ export default function StandaloneInvoicePage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (authLoading) return;
     if (!orderId) {
       setIsLoading(false);
       return;
@@ -29,15 +28,16 @@ export default function StandaloneInvoicePage() {
     const loadData = async () => {
       setIsLoading(true);
       try {
-        const [orderSnap, settingsSnap, generalSnap, homepageSnap] = await Promise.all([
-          getDoc(doc(db, 'orders', orderId)),
+        const [invoiceRes, settingsSnap, generalSnap, homepageSnap] = await Promise.all([
+          fetch(`/api/public/invoice/${encodeURIComponent(orderId)}`, { cache: 'no-store' }),
           getDoc(doc(db, 'admin_settings', 'invoice')),
           getDoc(doc(db, 'settings', 'general')),
           getDoc(doc(db, 'public_content', 'homepage')),
         ]);
 
-        if (orderSnap.exists()) {
-          setOrder({ id: orderSnap.id, ...orderSnap.data() } as Order);
+        if (invoiceRes.ok) {
+          const data = await invoiceRes.json();
+          setOrder(data?.invoice ? (data.invoice as Order) : null);
         } else {
           setOrder(null);
         }
@@ -76,7 +76,7 @@ export default function StandaloneInvoicePage() {
     };
 
     loadData();
-  }, [orderId, authLoading]);
+  }, [orderId]);
 
   if (isLoading) {
     return (

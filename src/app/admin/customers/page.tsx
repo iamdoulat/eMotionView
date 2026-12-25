@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCurrency } from "@/hooks/use-currency";
 import { useToast } from "@/hooks/use-toast";
 import { getAuthHeaders } from "@/lib/db";
@@ -39,6 +40,7 @@ import {
   Award,
   ChevronLeft,
   ChevronRight,
+  Crown,
   Edit,
   Eye,
   Heart,
@@ -74,6 +76,12 @@ interface AdminCustomerRow {
   city: string;
   points: number;
   walletBalance?: number;
+  membership?: {
+    planName: string;
+    tierType: "free" | "paid";
+    discountPercent: number;
+    cardNumber: string;
+  } | null;
   ordersCount: number;
   totalSpent: number;
   wishlistCount: number;
@@ -580,12 +588,31 @@ export default function AdminCustomersPage() {
 
                           <TableCell>
                             <div className="flex items-center gap-3">
-                              <Avatar className="h-10 w-10 border border-border">
-                                <AvatarImage src={cust.avatar} alt={cust.name} />
-                                <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs">
-                                  {getInitials(cust.name)}
-                                </AvatarFallback>
-                              </Avatar>
+                              <div className="relative shrink-0">
+                                <Avatar className="h-10 w-10 border border-border">
+                                  <AvatarImage src={cust.avatar} alt={cust.name} />
+                                  <AvatarFallback className="bg-primary/10 text-primary font-bold text-xs">
+                                    {getInitials(cust.name)}
+                                  </AvatarFallback>
+                                </Avatar>
+                                {cust.membership && (
+                                  <TooltipProvider delayDuration={100}>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <span
+                                          className="absolute -top-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-white dark:bg-card border border-amber-400 shadow-sm text-amber-500 cursor-pointer"
+                                          aria-label={cust.membership.planName}
+                                        >
+                                          <Crown className="h-3 w-3" />
+                                        </span>
+                                      </TooltipTrigger>
+                                      <TooltipContent side="top" className="text-xs font-semibold">
+                                        {cust.membership.planName} ({cust.membership.discountPercent}% OFF)
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  </TooltipProvider>
+                                )}
+                              </div>
                               <div className="min-w-0 space-y-0.5">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <p className="text-sm font-semibold text-foreground truncate max-w-[190px]">
@@ -799,12 +826,31 @@ export default function AdminCustomersPage() {
           {customerToView && (
             <div className="grid gap-4 py-2">
               <div className="flex items-center gap-4 rounded-xl border border-border bg-muted/30 p-3.5">
-                <Avatar className="h-14 w-14 border border-border">
-                  <AvatarImage src={customerToView.avatar} alt={customerToView.name} />
-                  <AvatarFallback className="bg-primary/15 text-primary font-bold">
-                    {getInitials(customerToView.name)}
-                  </AvatarFallback>
-                </Avatar>
+                <div className="relative shrink-0">
+                  <Avatar className="h-14 w-14 border border-border">
+                    <AvatarImage src={customerToView.avatar} alt={customerToView.name} />
+                    <AvatarFallback className="bg-primary/15 text-primary font-bold">
+                      {getInitials(customerToView.name)}
+                    </AvatarFallback>
+                  </Avatar>
+                  {customerToView.membership && (
+                    <TooltipProvider delayDuration={100}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span
+                            className="absolute -top-1.5 -left-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-white dark:bg-card border border-amber-400 shadow-sm text-amber-500 cursor-pointer"
+                            aria-label={customerToView.membership.planName}
+                          >
+                            <Crown className="h-3.5 w-3.5" />
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="text-xs font-semibold">
+                          {customerToView.membership.planName} ({customerToView.membership.discountPercent}% OFF)
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
+                </div>
                 <div className="min-w-0 flex-1">
                   <h3 className="font-bold text-base text-foreground truncate">
                     {customerToView.name}

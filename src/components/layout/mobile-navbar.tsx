@@ -285,6 +285,10 @@ export function MobileNavbar() {
   const ActiveIcon = activeItem.icon;
   const initialX = indexToX(visualIndex, barWidth);
 
+  if (pathname?.startsWith("/invoice")) {
+    return null;
+  }
+
   return (
     <nav
       aria-label="Mobile Bottom Navigation"

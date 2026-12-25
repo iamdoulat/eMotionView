@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { findOne, updateOne, deleteOne } from '@/lib/mongodb';
+import { findOne, updateOne, deleteOne, getMongoDb } from '@/lib/mongodb';
+import { normalizeMobileForMatch } from '@/lib/membership';
 import { getAuthenticatedUser, isAdminRole, requireAdmin } from '@/lib/server-auth';
 import { triggerSitemapRegeneration } from '@/lib/sitemap-generator';
 import { revalidatePublicCache } from '@/lib/public-data';
@@ -119,6 +120,28 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ coll
       if (collection === 'customers' && id === user.uid) {
         const existing = await findOne('customers', { _id: id } as any);
         dataToSave = sanitizeCustomerSelfUpdate(rawData, user.uid, user.email, existing);
+        if (typeof dataToSave.mobileNumber === 'string' && dataToSave.mobileNumber) {
+          const targetNorm = normalizeMobileForMatch(dataToSave.mobileNumber);
+          if (targetNorm) {
+            const dbInst = await getMongoDb();
+            const allWithPhone = await dbInst
+              .collection('customers')
+              .find({ mobileNumber: { $exists: true, $ne: '' } })
+              .project({ _id: 1, uid: 1, mobileNumber: 1 })
+              .toArray();
+            const conflict = (allWithPhone as any[]).find((c) => {
+              if (String(c._id) === id || String(c.uid || '') === user.uid) return false;
+              return normalizeMobileForMatch(c.mobileNumber) === targetNorm;
+            });
+            if (conflict) {
+              return NextResponse.json(
+                { error: 'This mobile number is already registered with another customer account.' },
+                { status: 409 }
+              );
+            }
+            dataToSave.normalizedMobile = targetNorm;
+          }
+        }
       } else if (collection === 'wishlists' && id === user.uid) {
         const productIds = Array.isArray(rawData.productIds)
           ? rawData.productIds.filter((x: any) => typeof x === 'string').slice(0, 200)
