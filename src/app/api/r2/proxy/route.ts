@@ -102,6 +102,29 @@ export async function GET(req: NextRequest) {
       headers['Content-Disposition'] = 'attachment';
     }
 
+    const requestedFormat = (req.nextUrl.searchParams.get('format') || '').toLowerCase();
+    const isConvertibleImage =
+      !isActiveContent &&
+      (contentType.startsWith('image/') || /\.(webp|avif|png|jpe?g)$/i.test(lowerKey));
+
+    if (requestedFormat === 'png' && isConvertibleImage) {
+      try {
+        const bytes = await response.Body.transformToByteArray();
+        const sharpMod = await import('sharp');
+        const sharp = sharpMod.default || sharpMod;
+        const pngBuffer = await sharp(Buffer.from(bytes))
+          .flatten({ background: '#ffffff' })
+          .png({ compressionLevel: 8 })
+          .toBuffer();
+
+        headers['Content-Type'] = 'image/png';
+        headers['Content-Length'] = String(pngBuffer.byteLength);
+        return new NextResponse(new Uint8Array(pngBuffer), { status: 200, headers });
+      } catch (convErr) {
+        console.warn('R2 proxy PNG conversion fallback:', convErr);
+      }
+    }
+
     const stream = response.Body.transformToWebStream();
     return new NextResponse(stream, { status: 200, headers });
   } catch (error) {

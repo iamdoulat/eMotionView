@@ -98,12 +98,13 @@ export async function getGeneralStoreSettings(): Promise<{ storeName: string; ph
   return fallback;
 }
 
-// Helper to fetch Google Review settings from invoice template configuration
+// Helper to fetch Google Review settings & website from invoice template configuration
 export async function getInvoiceReviewSettings(): Promise<{
   showGoogleReviewQr: boolean;
   googleReviewUrl: string;
   googleReviewQrUrl: string;
   googleReviewMessage: string;
+  companyWebsite: string;
 }> {
   const fallback = {
     showGoogleReviewQr: true,
@@ -111,6 +112,7 @@ export async function getInvoiceReviewSettings(): Promise<{
     googleReviewQrUrl: '',
     googleReviewMessage:
       'Loved our service? Please share your satisfaction review on Google My Business! Your feedback helps us improve our services.',
+    companyWebsite: '',
   };
   try {
     const db = await getMongoDb();
@@ -124,6 +126,7 @@ export async function getInvoiceReviewSettings(): Promise<{
           typeof doc.googleReviewMessage === 'string' && doc.googleReviewMessage.trim()
             ? doc.googleReviewMessage.trim()
             : fallback.googleReviewMessage,
+        companyWebsite: typeof doc.companyWebsite === 'string' ? doc.companyWebsite.trim() : '',
       };
     }
   } catch (err) {
@@ -458,7 +461,9 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
 
   const generalStoreSettings = await getGeneralStoreSettings();
   const reviewSettings = await getInvoiceReviewSettings();
-  const rootUrl = getRootSiteUrl(generalStoreSettings);
+  const rootUrl = getRootSiteUrl({
+    canonicalUrl: generalStoreSettings.canonicalUrl || reviewSettings.companyWebsite,
+  });
   let googleReviewShortUrl = reviewSettings.googleReviewUrl ? `${rootUrl}/r` : '';
   const hasActiveReview = Boolean(
     reviewSettings.showGoogleReviewQr &&
@@ -469,7 +474,7 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
     storeName: generalStoreSettings.storeName || settings.smtp?.fromName,
     phone: generalStoreSettings.phone,
     email: generalStoreSettings.email,
-    canonicalUrl: generalStoreSettings.canonicalUrl,
+    canonicalUrl: rootUrl,
     logo: generalStoreSettings.logo,
   });
 
@@ -478,9 +483,28 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
       title: `Invoice ${order.orderNumber || order.id}`,
       description: `Order invoice for ${builtVars.customerName || 'Customer'}`,
       tags: ['invoice'],
-    }).catch(() => null);
+    }).catch((err) => {
+      console.warn('Invoice short link error:', err);
+      return null;
+    });
     if (shortInv?.shortened && shortInv.shortUrl) {
       builtVars.invoiceUrl = shortInv.shortUrl;
+    } else if (shortInv?.error) {
+      console.warn(`Invoice short link skipped (${shortInv.provider}): ${shortInv.error}`);
+    }
+  }
+
+  if (builtVars.trackUrl && /^https?:\/\//i.test(builtVars.trackUrl)) {
+    const shortTrack = await shortenUrl(builtVars.trackUrl, {
+      title: `Track Order ${order.orderNumber || order.id}`,
+      description: `Live tracking for ${order.orderNumber || order.id}`,
+      tags: ['tracking', 'order'],
+    }).catch((err) => {
+      console.warn('Track URL short link error:', err);
+      return null;
+    });
+    if (shortTrack?.shortened && shortTrack.shortUrl) {
+      builtVars.trackUrl = shortTrack.shortUrl;
     }
   }
 
@@ -496,6 +520,7 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
 
   const vars: Record<string, string> = {
     ...builtVars,
+    canonicalUrl: rootUrl,
     ...(hasActiveReview
       ? {
           googleReviewUrl: reviewSettings.googleReviewUrl,

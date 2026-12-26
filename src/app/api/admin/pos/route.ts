@@ -805,13 +805,36 @@ export async function POST(req: NextRequest) {
 
     recordRecentPurchaseFromOrder(newOrder).catch(() => {});
 
+    const [storeMeta, reviewMeta] = await Promise.all([
+      getGeneralStoreSettings().catch(() => ({ storeName: 'Our Store', canonicalUrl: '' } as any)),
+      getInvoiceReviewSettings().catch(() => ({
+        showGoogleReviewQr: false,
+        googleReviewUrl: '',
+        googleReviewQrUrl: '',
+        googleReviewMessage: '',
+        companyWebsite: '',
+      })),
+    ]);
+
     const originHeader = req.headers.get('origin') || '';
-    const baseUrl =
+    const isLocalOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(originHeader);
+    const configuredSiteUrl = [
+      storeMeta?.canonicalUrl,
+      reviewMeta?.companyWebsite,
+      process.env.NEXT_PUBLIC_SITE_URL,
+      process.env.NEXT_PUBLIC_APP_URL,
+    ].find((val) => typeof val === 'string' && val.trim() && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(val.trim()));
+
+    const rawBaseUrl =
+      (configuredSiteUrl
+        ? /^https?:\/\//i.test(configuredSiteUrl.trim())
+          ? configuredSiteUrl.trim()
+          : `https://${configuredSiteUrl.trim()}`
+        : '') ||
+      (!isLocalOrigin && originHeader ? originHeader : '') ||
       originHeader ||
-      process.env.NEXT_PUBLIC_SITE_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      `http://localhost:3000`;
-    const cleanBaseUrl = baseUrl.replace(/\/+$/, '');
+      'http://localhost:3000';
+    const cleanBaseUrl = rawBaseUrl.replace(/\/+$/, '');
     const internalTinyInvoiceUrl = `${cleanBaseUrl}/i/${shortInvoiceCode}`;
     const fullInvoiceUrl = `${cleanBaseUrl}/invoice/${orderId}`;
     let tinyInvoiceUrl = internalTinyInvoiceUrl;
@@ -830,29 +853,26 @@ export async function POST(req: NextRequest) {
 
     let notificationResult: any = null;
     if (!isWalkIn && body?.sendNotifications !== false && hasAnySelectedChannel && (customerEmail || customerPhone)) {
-      const [storeMeta, reviewMeta, invoiceShortRes] = await Promise.all([
-        getGeneralStoreSettings().catch(() => ({ storeName: 'Our Store' } as any)),
-        getInvoiceReviewSettings().catch(() => ({
-          showGoogleReviewQr: false,
-          googleReviewUrl: '',
-          googleReviewQrUrl: '',
-          googleReviewMessage: '',
-        })),
-        shortenUrl(fullInvoiceUrl, {
-          title: `POS Invoice ${orderNumber}`,
-          description: `Permanent invoice for ${customerName}`,
-          tags: ['invoice', 'pos'],
-        }).catch(() => ({
+      const invoiceShortRes = await shortenUrl(fullInvoiceUrl, {
+        title: `POS Invoice ${orderNumber}`,
+        description: `Permanent invoice for ${customerName}`,
+        tags: ['invoice', 'pos'],
+      }).catch((err: any) => {
+        console.warn('POS invoice shortener error:', err?.message || err);
+        return {
           shortUrl: internalTinyInvoiceUrl,
           longUrl: fullInvoiceUrl,
           provider: 'none' as const,
           shortened: false,
-        })),
-      ]);
+          error: err?.message,
+        };
+      });
 
       if (invoiceShortRes.shortened && invoiceShortRes.shortUrl) {
         tinyInvoiceUrl = invoiceShortRes.shortUrl;
         shortenerProvider = invoiceShortRes.provider;
+      } else if (invoiceShortRes.error) {
+        console.warn(`POS invoice short link skipped (${invoiceShortRes.provider}): ${invoiceShortRes.error}`);
       }
 
       const storeName = storeMeta?.storeName || 'Our Store';
@@ -937,6 +957,7 @@ export async function POST(req: NextRequest) {
               storePhone: storeMeta?.phone || '',
               storeEmail: storeMeta?.email || '',
               storeLogo: posStoreLogo,
+              canonicalUrl: cleanBaseUrl,
               orderNumber,
               paymentMethod: String(newOrder.paymentMethod || 'cash').toUpperCase(),
               totalAmount: `${total.toFixed(2)} ${currency || 'BDT'}`,

@@ -53,6 +53,7 @@ export const AVAILABLE_TEMPLATE_TAGS = [
   { tag: '{discountCode10}', description: 'Auto-generated 10% OFF single-use coupon code' },
   { tag: '{shippingAddress}', description: 'Customer delivery address' },
   { tag: '{trackUrl}', description: 'Live order tracking URL' },
+  { tag: '{invoiceUrl}', description: 'Permanent invoice URL (shortened via configured provider)' },
   { tag: '{accountUrl}', description: 'Customer account dashboard URL' },
   { tag: '{resetUrl}', description: 'Secure password reset link' },
   { tag: '{expiryTime}', description: 'Reset link expiry period (e.g. 1 hour)' },
@@ -228,14 +229,25 @@ export interface EmailButtonToken {
 export function resolveEmailImageUrl(rawUrl: string | undefined, rootUrl: string): string {
   const trimmed = String(rawUrl || '').trim();
   if (!trimmed) return '';
-  if (/^https?:\/\//i.test(trimmed) || /^data:image\//i.test(trimmed)) {
-    return trimmed;
+  let resolved = trimmed;
+  if (!/^https?:\/\//i.test(trimmed) && !/^data:image\//i.test(trimmed)) {
+    const cleanRoot = String(rootUrl || '').replace(/\/+$/, '');
+    if (trimmed.startsWith('/')) {
+      resolved = cleanRoot ? `${cleanRoot}${trimmed}` : trimmed;
+    } else {
+      resolved = cleanRoot ? `${cleanRoot}/${trimmed.replace(/^\/+/, '')}` : trimmed;
+    }
   }
-  const cleanRoot = String(rootUrl || '').replace(/\/+$/, '');
-  if (trimmed.startsWith('/')) {
-    return cleanRoot ? `${cleanRoot}${trimmed}` : trimmed;
+  // Gmail's image proxy corrupts transparent WebP/AVIF alpha channels into black blocks.
+  // Request a white-flattened PNG from our R2 proxy for crisp rendering across all email clients.
+  if (
+    resolved.includes('/api/r2/proxy?') &&
+    !/[?&]format=/i.test(resolved) &&
+    !/\.svg(\b|%2e)/i.test(resolved)
+  ) {
+    resolved += '&format=png';
   }
-  return cleanRoot ? `${cleanRoot}/${trimmed.replace(/^\/+/, '')}` : trimmed;
+  return resolved;
 }
 
 export function renderEmailProductItemsHtml(
@@ -433,6 +445,11 @@ export function buildNotificationVariables(order: Order, storeSettings?: any): R
   const itemsCount = String(order.items?.reduce((acc, i) => acc + (i.quantity || 1), 0) || order.items?.length || 1);
   const rootUrl = getRootSiteUrl(storeSettings);
   const trackUrl = `${rootUrl}/track-order?orderId=${encodeURIComponent(orderNum)}`;
+  const invoiceUrl = order.id
+    ? `${rootUrl}/invoice/${encodeURIComponent(String(order.id))}`
+    : (order as any).shortInvoiceCode
+      ? `${rootUrl}/i/${encodeURIComponent(String((order as any).shortInvoiceCode))}`
+      : '';
   const accountUrl = `${rootUrl}/account`;
   const resetUrl = (order as any).resetUrl || `${rootUrl}/auth/reset-password?token=${encodeURIComponent((order as any).resetToken || '')}`;
   const inventoryUrl = `${rootUrl}/admin/inventory`;
@@ -460,6 +477,7 @@ export function buildNotificationVariables(order: Order, storeSettings?: any): R
     shippingAddress: fullAddress,
     customerPhone: order.shippingAddress?.phone || '',
     trackUrl,
+    invoiceUrl,
     accountUrl,
     resetUrl,
     expiryTime: (order as any).expiryTime || '1 Hour',
@@ -485,7 +503,9 @@ export function wrapEmailInBrandedTemplate(
     return bodyContent;
   }
 
-  const rootUrl = getRootSiteUrl();
+  const rootUrl = getRootSiteUrl(
+    vars.canonicalUrl ? { canonicalUrl: vars.canonicalUrl } : undefined
+  );
   const hasStructuredItems = Array.isArray(items) && items.length > 0;
   const itemsHtml = hasStructuredItems ? renderEmailProductItemsHtml(items!, rootUrl) : '';
 
@@ -567,6 +587,7 @@ export function wrapEmailInBrandedTemplate(
               <tr><td style="color: #64748b; padding-bottom: 6px;">Order Number:</td><td style="font-weight: 700; text-align: right; color: #0f172a;">#${orderNumber}</td></tr>
               <tr><td style="color: #64748b; padding-bottom: 6px;">Payment Method:</td><td style="font-weight: 700; text-align: right; color: #0f172a; text-transform: uppercase;">${paymentMethod}</td></tr>
               ${totalAmount ? `<tr><td style="color: #64748b; padding-bottom: 6px;">Total Payable:</td><td style="font-weight: 800; font-size: 15px; text-align: right; color: #7c3aed;">${totalAmount}</td></tr>` : ''}
+              ${vars.invoiceUrl ? `<tr><td style="color: #64748b; padding-top: 6px;">Invoice Link:</td><td style="font-weight: 700; text-align: right; padding-top: 6px;"><a href="${escapeHtml(vars.invoiceUrl)}" target="_blank" rel="noopener noreferrer" style="color: #4f46e5; text-decoration: underline;">${escapeHtml(vars.invoiceUrl)}</a></td></tr>` : ''}
             </table>
           </div>
           ` : ''}
