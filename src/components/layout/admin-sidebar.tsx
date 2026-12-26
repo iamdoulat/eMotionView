@@ -17,6 +17,8 @@ import {
   HelpCircle,
   Barcode,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Tag,
   Palette,
   Fingerprint,
@@ -50,6 +52,7 @@ import {
 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useEffect, useMemo, useState } from "react";
 import { auth } from "@/lib/firebase";
 import { signOut } from "firebase/auth";
@@ -131,9 +134,13 @@ const settingsNavItems: NavItem[] = [
 export function AdminSidebar({
   role,
   permissions,
+  collapsed = false,
+  onToggleCollapse,
 }: {
   role?: string;
   permissions?: string[];
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -201,18 +208,40 @@ export function AdminSidebar({
     router.refresh();
   };
 
-  const renderNavLink = (item: NavItem, onNavigate?: () => void, compact = false) => {
-    const active = isActivePath(item);
+  const withTooltip = (node: React.ReactElement, label: string, enabled: boolean) => {
+    if (!enabled) return node;
     return (
+      <Tooltip>
+        <TooltipTrigger asChild>{node}</TooltipTrigger>
+        <TooltipContent side="right" sideOffset={10} className="font-semibold text-xs">
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    );
+  };
+
+  const renderNavLink = (
+    item: NavItem,
+    onNavigate?: () => void,
+    compact = false,
+    isCollapsed = false
+  ) => {
+    const active = isActivePath(item);
+    const linkEl = (
       <Link
         key={item.href}
         href={item.href}
         onClick={onNavigate}
+        aria-label={isCollapsed ? item.label : undefined}
         className={cn(
-          "group flex items-center gap-2.5 rounded-xl text-sm font-medium transition-all duration-150 min-w-0",
-          compact ? "px-2.5 py-2 text-xs" : "px-3 py-2",
+          "group flex items-center rounded-xl text-sm font-medium transition-all duration-150 min-w-0",
+          isCollapsed
+            ? "h-9 w-9 mx-auto justify-center px-0"
+            : compact
+              ? "gap-2.5 px-2.5 py-2 text-xs"
+              : "gap-2.5 px-3 py-2",
           active
-            ? compact
+            ? compact && !isCollapsed
               ? "bg-primary/12 text-primary font-semibold border border-primary/20 shadow-2xs"
               : "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 !text-white hover:!text-white font-semibold shadow-sm"
             : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
@@ -221,42 +250,63 @@ export function AdminSidebar({
         <item.icon
           className={cn(
             "shrink-0 transition-colors",
-            compact ? "h-3.5 w-3.5" : "h-4 w-4",
+            compact && !isCollapsed ? "h-3.5 w-3.5" : "h-4 w-4",
             active
-              ? compact
+              ? compact && !isCollapsed
                 ? "text-primary"
                 : "!text-white"
               : "text-muted-foreground group-hover:text-foreground"
           )}
         />
-        <span className={cn("truncate", active && !compact && "!text-white")}>{item.label}</span>
+        {!isCollapsed && (
+          <span className={cn("truncate", active && !compact && "!text-white")}>{item.label}</span>
+        )}
       </Link>
+    );
+    return isCollapsed ? (
+      <div key={item.href} className="flex justify-center">
+        {withTooltip(linkEl, item.label, true)}
+      </div>
+    ) : (
+      linkEl
     );
   };
 
-  const renderNavSections = (onNavigate?: () => void) => (
-    <nav aria-label="Admin Navigation" className="space-y-4">
+  const renderNavSections = (onNavigate?: () => void, isCollapsed = false) => (
+    <nav aria-label="Admin Navigation" className={cn(isCollapsed ? "space-y-3" : "space-y-4")}>
       {/* Storefront quick return */}
-      <Link
-        href="/"
-        onClick={onNavigate}
-        className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/40 hover:bg-muted px-3 py-2 text-xs font-semibold text-foreground transition-colors"
-      >
-        <span className="flex items-center gap-2 truncate">
-          <Home className="h-3.5 w-3.5 text-primary shrink-0" />
-          <span className="truncate">Back to Storefront</span>
-        </span>
-        <ArrowLeft className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-      </Link>
+      {withTooltip(
+        <Link
+          href="/"
+          onClick={onNavigate}
+          aria-label={isCollapsed ? "Back to Storefront" : undefined}
+          className={cn(
+            "flex items-center rounded-xl border border-border/80 bg-muted/40 hover:bg-muted text-xs font-semibold text-foreground transition-colors",
+            isCollapsed ? "h-9 w-9 mx-auto justify-center px-0" : "justify-between gap-2 px-3 py-2"
+          )}
+        >
+          <span className="flex items-center gap-2 truncate">
+            <Home className="h-3.5 w-3.5 text-primary shrink-0" />
+            {!isCollapsed && <span className="truncate">Back to Storefront</span>}
+          </span>
+          {!isCollapsed && <ArrowLeft className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
+        </Link>,
+        "Back to Storefront",
+        isCollapsed
+      )}
 
       {/* Category 1: Overview */}
       {visibleOverviewItems.length > 0 && (
         <div className="space-y-1">
-          <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-            Overview
-          </p>
+          {isCollapsed ? (
+            <div className="mx-2 border-t border-border/60 mb-1.5" />
+          ) : (
+            <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+              Overview
+            </p>
+          )}
           <div className="space-y-0.5">
-            {visibleOverviewItems.map((item) => renderNavLink(item, onNavigate))}
+            {visibleOverviewItems.map((item) => renderNavLink(item, onNavigate, false, isCollapsed))}
           </div>
         </div>
       )}
@@ -264,11 +314,15 @@ export function AdminSidebar({
       {/* Category 2: Sales & Fulfillment */}
       {visibleSalesItems.length > 0 && (
         <div className="space-y-1">
-          <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-            Sales &amp; Orders
-          </p>
+          {isCollapsed ? (
+            <div className="mx-2 border-t border-border/60 mb-1.5" />
+          ) : (
+            <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+              Sales &amp; Orders
+            </p>
+          )}
           <div className="space-y-0.5">
-            {visibleSalesItems.map((item) => renderNavLink(item, onNavigate))}
+            {visibleSalesItems.map((item) => renderNavLink(item, onNavigate, false, isCollapsed))}
           </div>
         </div>
       )}
@@ -276,47 +330,80 @@ export function AdminSidebar({
       {/* Category 3: Catalog & Inventory */}
       {(visibleProductItems.length > 0 || canViewInventory) && (
         <div className="space-y-1">
-          <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-            Catalog &amp; Stock
-          </p>
+          {isCollapsed ? (
+            <div className="mx-2 border-t border-border/60 mb-1.5" />
+          ) : (
+            <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+              Catalog &amp; Stock
+            </p>
+          )}
           <div className="space-y-1">
-            {visibleProductItems.length > 0 && (
-              <Collapsible open={isProductsOpen} onOpenChange={setIsProductsOpen} className="w-full">
-                <CollapsibleTrigger asChild>
-                  <button
-                    type="button"
-                    className={cn(
-                      "w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
-                      pathname.startsWith("/admin/products")
-                        ? "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white font-semibold shadow-sm"
-                        : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
-                    )}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
+            {visibleProductItems.length > 0 &&
+              (isCollapsed ? (
+                <div className="flex justify-center">
+                  {withTooltip(
+                    <button
+                      type="button"
+                      aria-label="Products"
+                      onClick={() => {
+                        setIsProductsOpen(true);
+                        onToggleCollapse?.();
+                      }}
+                      className={cn(
+                        "h-9 w-9 mx-auto flex items-center justify-center rounded-xl transition-all duration-150 cursor-pointer",
+                        pathname.startsWith("/admin/products")
+                          ? "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white shadow-sm"
+                          : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
+                      )}
+                    >
                       <Package
                         className={cn(
                           "h-4 w-4 shrink-0",
                           pathname.startsWith("/admin/products") ? "text-white" : "text-muted-foreground"
                         )}
                       />
-                      <span className="truncate">Products</span>
-                    </span>
-                    <ChevronDown
+                    </button>,
+                    "Products",
+                    true
+                  )}
+                </div>
+              ) : (
+                <Collapsible open={isProductsOpen} onOpenChange={setIsProductsOpen} className="w-full">
+                  <CollapsibleTrigger asChild>
+                    <button
+                      type="button"
                       className={cn(
-                        "h-4 w-4 shrink-0 transition-transform duration-200",
-                        isProductsOpen && "rotate-180"
+                        "w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
+                        pathname.startsWith("/admin/products")
+                          ? "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white font-semibold shadow-sm"
+                          : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
                       )}
-                    />
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="pt-1 pl-3 ml-3 border-l border-border/70 space-y-0.5">
-                  {visibleProductItems.map((item) => renderNavLink(item, onNavigate, true))}
-                </CollapsibleContent>
-              </Collapsible>
-            )}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Package
+                          className={cn(
+                            "h-4 w-4 shrink-0",
+                            pathname.startsWith("/admin/products") ? "text-white" : "text-muted-foreground"
+                          )}
+                        />
+                        <span className="truncate">Products</span>
+                      </span>
+                      <ChevronDown
+                        className={cn(
+                          "h-4 w-4 shrink-0 transition-transform duration-200",
+                          isProductsOpen && "rotate-180"
+                        )}
+                      />
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pt-1 pl-3 ml-3 border-l border-border/70 space-y-0.5">
+                    {visibleProductItems.map((item) => renderNavLink(item, onNavigate, true, false))}
+                  </CollapsibleContent>
+                </Collapsible>
+              ))}
 
-            {canViewInventory && renderNavLink(inventoryNavItem, onNavigate)}
-            {canViewOutlets && renderNavLink(outletsNavItem, onNavigate)}
+            {canViewInventory && renderNavLink(inventoryNavItem, onNavigate, false, isCollapsed)}
+            {canViewOutlets && renderNavLink(outletsNavItem, onNavigate, false, isCollapsed)}
           </div>
         </div>
       )}
@@ -324,11 +411,15 @@ export function AdminSidebar({
       {/* Category 4: Customers & Team */}
       {visibleAudienceItems.length > 0 && (
         <div className="space-y-1">
-          <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-            Customers &amp; Team
-          </p>
+          {isCollapsed ? (
+            <div className="mx-2 border-t border-border/60 mb-1.5" />
+          ) : (
+            <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+              Customers &amp; Team
+            </p>
+          )}
           <div className="space-y-0.5">
-            {visibleAudienceItems.map((item) => renderNavLink(item, onNavigate))}
+            {visibleAudienceItems.map((item) => renderNavLink(item, onNavigate, false, isCollapsed))}
           </div>
         </div>
       )}
@@ -336,41 +427,75 @@ export function AdminSidebar({
       {/* Category 5: Storefront & Settings */}
       {visibleSettingsItems.length > 0 && (
         <div className="space-y-1">
-          <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-            Configuration
-          </p>
-          <Collapsible open={isSettingsOpen} onOpenChange={setIsSettingsOpen} className="w-full">
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className={cn(
-                  "w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
-                  pathname.startsWith("/admin/settings")
-                    ? "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white font-semibold shadow-sm"
-                    : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
-                )}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
+          {isCollapsed ? (
+            <div className="mx-2 border-t border-border/60 mb-1.5" />
+          ) : (
+            <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+              Configuration
+            </p>
+          )}
+          {isCollapsed ? (
+            <div className="flex justify-center">
+              {withTooltip(
+                <button
+                  type="button"
+                  aria-label="Settings"
+                  onClick={() => {
+                    setIsSettingsOpen(true);
+                    onToggleCollapse?.();
+                  }}
+                  className={cn(
+                    "h-9 w-9 mx-auto flex items-center justify-center rounded-xl transition-all duration-150 cursor-pointer",
+                    pathname.startsWith("/admin/settings")
+                      ? "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white shadow-sm"
+                      : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
+                  )}
+                >
                   <Settings
                     className={cn(
                       "h-4 w-4 shrink-0",
                       pathname.startsWith("/admin/settings") ? "text-white" : "text-muted-foreground"
                     )}
                   />
-                  <span className="truncate">Settings</span>
-                </span>
-                <ChevronDown
+                </button>,
+                "Settings",
+                true
+              )}
+            </div>
+          ) : (
+            <Collapsible open={isSettingsOpen} onOpenChange={setIsSettingsOpen} className="w-full">
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
                   className={cn(
-                    "h-4 w-4 shrink-0 transition-transform duration-200",
-                    isSettingsOpen && "rotate-180"
+                    "w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
+                    pathname.startsWith("/admin/settings")
+                      ? "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white font-semibold shadow-sm"
+                      : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
                   )}
-                />
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="pt-1 pl-3 ml-3 border-l border-border/70 space-y-0.5">
-              {visibleSettingsItems.map((item) => renderNavLink(item, onNavigate, true))}
-            </CollapsibleContent>
-          </Collapsible>
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Settings
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        pathname.startsWith("/admin/settings") ? "text-white" : "text-muted-foreground"
+                      )}
+                    />
+                    <span className="truncate">Settings</span>
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 shrink-0 transition-transform duration-200",
+                      isSettingsOpen && "rotate-180"
+                    )}
+                  />
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-1 pl-3 ml-3 border-l border-border/70 space-y-0.5">
+                {visibleSettingsItems.map((item) => renderNavLink(item, onNavigate, true, false))}
+              </CollapsibleContent>
+            </Collapsible>
+          )}
         </div>
       )}
     </nav>
@@ -438,42 +563,94 @@ export function AdminSidebar({
 
       {/* Desktop Sticky Categorized Sidebar (>= lg) */}
       <aside className="hidden lg:block sticky top-20">
-        <div className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col h-[calc(100vh-6rem)]">
-          {/* Pinned Header */}
-          <div className="flex items-center justify-between gap-2 px-4 py-3.5 border-b border-border/70 bg-gradient-to-r from-violet-500/10 via-primary/5 to-fuchsia-500/10 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="h-7 w-7 rounded-lg bg-gradient-to-br from-violet-600 via-primary to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <ShieldCheck className="h-3.5 w-3.5" />
-              </span>
-              <span className="font-headline text-base font-bold tracking-tight text-foreground truncate">
-                Admin Panel
-              </span>
-            </div>
-            {role && (
-              <Badge className="h-5 px-2 text-[10px] font-bold uppercase tracking-wider bg-gradient-to-r from-primary to-fuchsia-600 text-white border-0 shadow-xs shrink-0">
-                {role}
-              </Badge>
-            )}
-          </div>
-
-          {/* Independently Scrollable Navigation Body */}
-          <div className="flex-1 overflow-y-auto px-3 py-3.5">
-            {renderNavSections()}
-          </div>
-
-          {/* Pinned Sign Out Footer */}
-          <div className="sticky bottom-0 z-10 border-t border-border/70 p-2.5 bg-card/95 backdrop-blur-sm shrink-0">
-            <Button
-              type="button"
-              onClick={() => void handleSignOut()}
-              variant="ghost"
-              className="w-full justify-start rounded-xl text-destructive hover:text-destructive hover:bg-destructive/10 dark:hover:bg-destructive/20 transition-colors font-medium text-sm h-9"
+        <TooltipProvider delayDuration={100}>
+          <div className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden flex flex-col h-[calc(100vh-6rem)]">
+            {/* Pinned Header */}
+            <div
+              className={cn(
+                "flex items-center border-b border-border/70 bg-gradient-to-r from-violet-500/10 via-primary/5 to-fuchsia-500/10 shrink-0",
+                collapsed ? "justify-center px-2 py-3.5" : "justify-between gap-2 px-4 py-3.5"
+              )}
             >
-              <LogOut className="mr-2.5 h-4 w-4 shrink-0" />
-              <span>Sign Out</span>
-            </Button>
+              {collapsed ? (
+                withTooltip(
+                  <span className="h-7 w-7 rounded-lg bg-gradient-to-br from-violet-600 via-primary to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                  </span>,
+                  `Admin Panel${role ? ` (${role.toUpperCase()})` : ""}`,
+                  true
+                )
+              ) : (
+                <>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="h-7 w-7 rounded-lg bg-gradient-to-br from-violet-600 via-primary to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="font-headline text-base font-bold tracking-tight text-foreground truncate">
+                      Admin Panel
+                    </span>
+                  </div>
+                  {role && (
+                    <Badge className="h-5 px-2 text-[10px] font-bold uppercase tracking-wider bg-gradient-to-r from-primary to-fuchsia-600 text-white border-0 shadow-xs shrink-0">
+                      {role}
+                    </Badge>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Independently Scrollable Navigation Body */}
+            <div className={cn("flex-1 overflow-y-auto py-3.5", collapsed ? "px-1.5" : "px-3")}>
+              {renderNavSections(undefined, collapsed)}
+            </div>
+
+            {/* Pinned Sign Out & Collapse Toggle Footer */}
+            <div
+              className={cn(
+                "sticky bottom-0 z-10 border-t border-border/70 bg-card/95 backdrop-blur-sm shrink-0",
+                collapsed ? "p-2 flex flex-col items-center gap-1.5" : "p-2.5 flex items-center gap-1.5"
+              )}
+            >
+              {withTooltip(
+                <Button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  variant="ghost"
+                  aria-label="Sign Out"
+                  className={cn(
+                    "rounded-xl text-destructive hover:text-destructive hover:bg-destructive/10 dark:hover:bg-destructive/20 transition-colors font-medium text-sm h-9",
+                    collapsed ? "w-9 px-0 justify-center" : "flex-1 justify-start"
+                  )}
+                >
+                  <LogOut className={cn("h-4 w-4 shrink-0", !collapsed && "mr-2.5")} />
+                  {!collapsed && <span>Sign Out</span>}
+                </Button>,
+                "Sign Out",
+                collapsed
+              )}
+
+              {onToggleCollapse &&
+                withTooltip(
+                  <Button
+                    type="button"
+                    onClick={onToggleCollapse}
+                    variant="outline"
+                    size="icon"
+                    aria-label={collapsed ? "Expand sidebar" : "Minimize sidebar"}
+                    className="h-9 w-9 shrink-0 rounded-xl border-border/80 bg-muted/40 hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-colors"
+                  >
+                    {collapsed ? (
+                      <ChevronRight className="h-4 w-4" />
+                    ) : (
+                      <ChevronLeft className="h-4 w-4" />
+                    )}
+                  </Button>,
+                  collapsed ? "Expand Sidebar" : "Minimize Sidebar",
+                  true
+                )}
+            </div>
           </div>
-        </div>
+        </TooltipProvider>
       </aside>
     </>
   );

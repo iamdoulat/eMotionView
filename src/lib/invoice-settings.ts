@@ -1,4 +1,27 @@
 export type InvoiceTemplateStyle = 'modern' | 'classic' | 'minimal' | 'thermal';
+export type LinkShortenerProvider = 'switchy' | 'tinyurl' | 'bitly' | 'none';
+
+export type SwitchyPixelPlatform =
+  | 'facebook'
+  | 'google_ads'
+  | 'google_analytics'
+  | 'google_tag_manager'
+  | 'tiktok'
+  | 'linkedin'
+  | 'twitter'
+  | 'pinterest'
+  | 'snapchat'
+  | 'quora'
+  | 'bing'
+  | 'adroll';
+
+export interface SwitchyPixelEntry {
+  id: string;
+  platform: SwitchyPixelPlatform | string;
+  title?: string;
+  value: string;
+  workspaceId?: number;
+}
 
 export interface InvoiceTemplateSettings {
   templateStyle: InvoiceTemplateStyle;
@@ -23,6 +46,21 @@ export interface InvoiceTemplateSettings {
   googleReviewQrUrl?: string;
   showGoogleReviewQr?: boolean;
   googleReviewMessage?: string;
+  // Link shortener configuration (Switchy.io is default)
+  linkShortenerEnabled?: boolean;
+  linkShortenerProvider?: LinkShortenerProvider;
+  switchyApiKey?: string;
+  switchyDomain?: string;
+  switchyTags?: string;
+  switchyFolderId?: string;
+  switchyPixels?: SwitchyPixelEntry[];
+  switchyDomains?: { id: string | number; name: string }[];
+  switchyFolders?: { id: string | number; name: string }[];
+  tinyurlApiKey?: string;
+  tinyurlDomain?: string;
+  bitlyApiKey?: string;
+  bitlyDomain?: string;
+  bitlyGroupGuid?: string;
   updatedAt?: string;
 }
 
@@ -49,4 +87,18 @@ export const defaultInvoiceSettings: InvoiceTemplateSettings = {
   googleReviewQrUrl: '',
   showGoogleReviewQr: true,
   googleReviewMessage: 'Loved our service? Please share your satisfaction review on Google My Business! Your feedback helps us improve our services.',
+  linkShortenerEnabled: true,
+  linkShortenerProvider: 'switchy',
+  switchyApiKey: '',
+  switchyDomain: '',
+  switchyTags: 'invoice',
+  switchyFolderId: '',
+  switchyPixels: [],
+  switchyDomains: [],
+  switchyFolders: [],
+  tinyurlApiKey: '',
+  tinyurlDomain: 'tinyurl.com',
+  bitlyApiKey: '',
+  bitlyDomain: 'bit.ly',
+  bitlyGroupGuid: '',
 };

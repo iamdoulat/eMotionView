@@ -18,6 +18,7 @@ import {
   getRootSiteUrl,
 } from '@/lib/notification-templates';
 import { type Order } from '@/lib/placeholder-data';
+import { shortenUrl } from '@/lib/link-shortener';
 
 export type NotificationEventType = 
   | 'order_placed'
@@ -458,20 +459,43 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
   const generalStoreSettings = await getGeneralStoreSettings();
   const reviewSettings = await getInvoiceReviewSettings();
   const rootUrl = getRootSiteUrl(generalStoreSettings);
-  const googleReviewShortUrl = reviewSettings.googleReviewUrl ? `${rootUrl}/r` : '';
+  let googleReviewShortUrl = reviewSettings.googleReviewUrl ? `${rootUrl}/r` : '';
   const hasActiveReview = Boolean(
     reviewSettings.showGoogleReviewQr &&
       (reviewSettings.googleReviewUrl || reviewSettings.googleReviewQrUrl)
   );
 
+  const builtVars = buildNotificationVariables(order, {
+    storeName: generalStoreSettings.storeName || settings.smtp?.fromName,
+    phone: generalStoreSettings.phone,
+    email: generalStoreSettings.email,
+    canonicalUrl: generalStoreSettings.canonicalUrl,
+    logo: generalStoreSettings.logo,
+  });
+
+  if (builtVars.invoiceUrl && /^https?:\/\//i.test(builtVars.invoiceUrl)) {
+    const shortInv = await shortenUrl(builtVars.invoiceUrl, {
+      title: `Invoice ${order.orderNumber || order.id}`,
+      description: `Order invoice for ${builtVars.customerName || 'Customer'}`,
+      tags: ['invoice'],
+    }).catch(() => null);
+    if (shortInv?.shortened && shortInv.shortUrl) {
+      builtVars.invoiceUrl = shortInv.shortUrl;
+    }
+  }
+
+  if (hasActiveReview && reviewSettings.googleReviewUrl) {
+    const shortRev = await shortenUrl(reviewSettings.googleReviewUrl, {
+      title: `Review ${generalStoreSettings.storeName || 'Store'} on Google`,
+      tags: ['review', 'google'],
+    }).catch(() => null);
+    if (shortRev?.shortened && shortRev.shortUrl) {
+      googleReviewShortUrl = shortRev.shortUrl;
+    }
+  }
+
   const vars: Record<string, string> = {
-    ...buildNotificationVariables(order, {
-      storeName: generalStoreSettings.storeName || settings.smtp?.fromName,
-      phone: generalStoreSettings.phone,
-      email: generalStoreSettings.email,
-      canonicalUrl: generalStoreSettings.canonicalUrl,
-      logo: generalStoreSettings.logo,
-    }),
+    ...builtVars,
     ...(hasActiveReview
       ? {
           googleReviewUrl: reviewSettings.googleReviewUrl,

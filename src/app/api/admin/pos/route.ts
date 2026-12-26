@@ -24,6 +24,8 @@ import {
   normalizeMobileForMatch,
 } from '@/lib/membership';
 import { recordRecentPurchaseFromOrder } from '@/lib/recent-purchase-server';
+import { shortenUrl } from '@/lib/link-shortener';
+import { wrapEmailInBrandedTemplate, EMAIL_ITEMS_PLACEHOLDER } from '@/lib/notification-templates';
 import { revalidatePublicCache } from '@/lib/public-data';
 import { getTaxSettings } from '@/lib/tax-server';
 import { computeTax, computeTaxedTotal } from '@/lib/tax';
@@ -809,7 +811,11 @@ export async function POST(req: NextRequest) {
       process.env.NEXT_PUBLIC_SITE_URL ||
       process.env.NEXT_PUBLIC_APP_URL ||
       `http://localhost:3000`;
-    const tinyInvoiceUrl = `${baseUrl.replace(/\/+$/, '')}/i/${shortInvoiceCode}`;
+    const cleanBaseUrl = baseUrl.replace(/\/+$/, '');
+    const internalTinyInvoiceUrl = `${cleanBaseUrl}/i/${shortInvoiceCode}`;
+    const fullInvoiceUrl = `${cleanBaseUrl}/invoice/${orderId}`;
+    let tinyInvoiceUrl = internalTinyInvoiceUrl;
+    let shortenerProvider: string = 'internal';
 
     const reqChannels =
       body?.notificationChannels && typeof body.notificationChannels === 'object'
@@ -824,7 +830,7 @@ export async function POST(req: NextRequest) {
 
     let notificationResult: any = null;
     if (!isWalkIn && body?.sendNotifications !== false && hasAnySelectedChannel && (customerEmail || customerPhone)) {
-      const [storeMeta, reviewMeta] = await Promise.all([
+      const [storeMeta, reviewMeta, invoiceShortRes] = await Promise.all([
         getGeneralStoreSettings().catch(() => ({ storeName: 'Our Store' } as any)),
         getInvoiceReviewSettings().catch(() => ({
           showGoogleReviewQr: false,
@@ -832,16 +838,42 @@ export async function POST(req: NextRequest) {
           googleReviewQrUrl: '',
           googleReviewMessage: '',
         })),
+        shortenUrl(fullInvoiceUrl, {
+          title: `POS Invoice ${orderNumber}`,
+          description: `Permanent invoice for ${customerName}`,
+          tags: ['invoice', 'pos'],
+        }).catch(() => ({
+          shortUrl: internalTinyInvoiceUrl,
+          longUrl: fullInvoiceUrl,
+          provider: 'none' as const,
+          shortened: false,
+        })),
       ]);
+
+      if (invoiceShortRes.shortened && invoiceShortRes.shortUrl) {
+        tinyInvoiceUrl = invoiceShortRes.shortUrl;
+        shortenerProvider = invoiceShortRes.provider;
+      }
+
       const storeName = storeMeta?.storeName || 'Our Store';
       const hasReview = Boolean(
         reviewMeta.showGoogleReviewQr && (reviewMeta.googleReviewUrl || reviewMeta.googleReviewQrUrl)
       );
-      const tinyReviewUrl = reviewMeta.googleReviewUrl ? `${baseUrl.replace(/\/+$/, '')}/r` : '';
+      let tinyReviewUrl = reviewMeta.googleReviewUrl ? `${cleanBaseUrl}/r` : '';
+      if (hasReview && reviewMeta.googleReviewUrl) {
+        const reviewShortRes = await shortenUrl(reviewMeta.googleReviewUrl, {
+          title: `Review ${storeName} on Google`,
+          description: `Google review link sent with ${orderNumber}`,
+          tags: ['review', 'google'],
+        }).catch(() => null);
+        if (reviewShortRes?.shortened && reviewShortRes.shortUrl) {
+          tinyReviewUrl = reviewShortRes.shortUrl;
+        }
+      }
       const reviewQrFull = reviewMeta.googleReviewQrUrl
         ? /^https?:\/\//i.test(reviewMeta.googleReviewQrUrl)
           ? reviewMeta.googleReviewQrUrl
-          : `${baseUrl.replace(/\/+$/, '')}${reviewMeta.googleReviewQrUrl.startsWith('/') ? '' : '/'}${reviewMeta.googleReviewQrUrl}`
+          : `${cleanBaseUrl}${reviewMeta.googleReviewQrUrl.startsWith('/') ? '' : '/'}${reviewMeta.googleReviewQrUrl}`
         : '';
 
       const welcomeText = `Welcome to ${storeName}, ${customerName}! Thank you for your purchase (${orderNumber}). Total: ${total.toFixed(2)} ${currency || 'BDT'}${activeMembership ? ` (Member ${activeMembership.discountPercent}% saved!)` : ''}. View your permanent invoice here: ${tinyInvoiceUrl}${hasReview && tinyReviewUrl ? ` | Share your review on Google: ${tinyReviewUrl}` : ''}`;
@@ -864,30 +896,71 @@ export async function POST(req: NextRequest) {
           ).catch((e: any) => ({ error: e?.message }));
         }
         if ((!reqChannels || reqChannels.email) && customerEmail) {
+          const posEmailSubject = `Welcome & Your POS Invoice ${orderNumber} - ${storeName}`;
+          const posItems = (Array.isArray(newOrder.items) ? newOrder.items : []).map((item: any) => ({
+            name: String(item.name || 'Product'),
+            quantity: Math.max(1, Number(item.quantity || 1)),
+            price: Number(item.price || 0),
+            image: item.image
+              ? /^https?:\/\//i.test(String(item.image))
+                ? String(item.image)
+                : `${cleanBaseUrl}${String(item.image).startsWith('/') ? '' : '/'}${String(item.image)}`
+              : '',
+          }));
+          const posBodyLines = [
+            `Hi ${customerName},`,
+            '',
+            `Thank you for shopping at ${storeName}! Below is your permanent POS purchase summary:`,
+            ...(posItems.length > 0 ? [EMAIL_ITEMS_PLACEHOLDER] : []),
+            ...(activeMembership
+              ? [
+                  `Membership Savings: ${activeMembership.planName} (${activeMembership.discountPercent}% OFF) — Saved ${membershipDiscountAmount.toFixed(2)} ${currency || 'BDT'}`,
+                ]
+              : []),
+            '',
+            `[button:View Permanent Invoice|${tinyInvoiceUrl}]`,
+            '',
+            `Direct link (never expires): ${tinyInvoiceUrl}`,
+          ].join('\n');
+
+          const posStoreLogo = storeMeta?.logo
+            ? /^https?:\/\//i.test(String(storeMeta.logo))
+              ? String(storeMeta.logo)
+              : `${cleanBaseUrl}${String(storeMeta.logo).startsWith('/') ? '' : '/'}${String(storeMeta.logo)}`
+            : '';
+
+          const posEmailHtml = wrapEmailInBrandedTemplate(
+            posEmailSubject,
+            posBodyLines,
+            {
+              storeName,
+              storePhone: storeMeta?.phone || '',
+              storeEmail: storeMeta?.email || '',
+              storeLogo: posStoreLogo,
+              orderNumber,
+              paymentMethod: String(newOrder.paymentMethod || 'cash').toUpperCase(),
+              totalAmount: `${total.toFixed(2)} ${currency || 'BDT'}`,
+              customerName,
+              invoiceUrl: tinyInvoiceUrl,
+              googleReviewUrl: hasReview ? reviewMeta.googleReviewUrl || '' : '',
+              googleReviewQrUrl: hasReview ? reviewQrFull : '',
+              googleReviewMessage: hasReview ? reviewMeta.googleReviewMessage || '' : '',
+            },
+            posItems
+          );
+
           channelResults.email = await sendSMTPEmail(
             notifSettings.smtp,
             customerEmail,
-            `Welcome & Your POS Invoice ${orderNumber} - ${storeName}`,
-            `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:20px;border:1px solid #e5e7eb;border-radius:12px;">
-              <h2 style="margin:0 0 8px;color:#4f46e5;">Welcome to ${storeName}!</h2>
-              <p style="color:#374151;font-size:14px;">Hi <strong>${customerName}</strong>, thank you for shopping at our store counter.</p>
-              <p style="color:#374151;font-size:14px;"><strong>Invoice:</strong> ${orderNumber}<br/><strong>Total:</strong> ${total.toFixed(2)} ${currency || 'BDT'}</p>
-              ${activeMembership ? `<p style="color:#059669;font-size:13px;"><strong>Membership Savings:</strong> ${activeMembership.planName} (${activeMembership.discountPercent}% OFF) — Saved ${membershipDiscountAmount.toFixed(2)}</p>` : ''}
-              <p style="margin:20px 0;"><a href="${tinyInvoiceUrl}" style="background:#4f46e5;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;">View Permanent Invoice</a></p>
-              <p style="font-size:12px;color:#6b7280;">Direct link (never expires): <a href="${tinyInvoiceUrl}">${tinyInvoiceUrl}</a></p>
-              ${hasReview ? `<div style="margin-top:20px;padding:16px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;text-align:center;">
-                <p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#92400e;">&#11088; Rate Your Experience on Google</p>
-                <p style="margin:0 0 10px;font-size:12px;color:#78350f;">${reviewMeta.googleReviewMessage}</p>
-                ${reviewQrFull ? `<div style="margin:0 auto 10px;"><a href="${reviewMeta.googleReviewUrl || '#'}" target="_blank" rel="noopener noreferrer"><img src="${reviewQrFull}" alt="Google Reviews QR" width="104" height="104" style="display:inline-block;width:104px;height:104px;object-fit:contain;border-radius:8px;border:1px solid #fcd34d;background:#fff;padding:4px;" /></a></div>` : ''}
-                ${reviewMeta.googleReviewUrl ? `<a href="${reviewMeta.googleReviewUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#f59e0b;color:#fff;padding:8px 16px;border-radius:8px;text-decoration:none;font-size:12px;font-weight:bold;">Leave a Google Review</a>` : ''}
-              </div>` : ''}
-            </div>`
+            posEmailSubject,
+            posEmailHtml
           ).catch((e: any) => ({ error: e?.message }));
         }
       }
 
       notificationResult = {
         tinyInvoiceUrl,
+        shortenerProvider,
         channels: channelResults,
       };
     }
@@ -899,6 +972,7 @@ export async function POST(req: NextRequest) {
       shortInvoiceUrl: `/i/${shortInvoiceCode}`,
       shortInvoiceCode,
       tinyInvoiceUrl,
+      shortenerProvider,
       membershipDiscountAmount,
       membership: activeMembership
         ? {

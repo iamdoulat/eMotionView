@@ -24,6 +24,15 @@ import {
   ExternalLink,
   Loader2,
   Copy,
+  Link2,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  AlertCircle,
+  Folder,
+  Target,
+  Plus,
+  RefreshCw,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,6 +45,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { 
   type InvoiceTemplateSettings, 
   type InvoiceTemplateStyle, 
+  type LinkShortenerProvider,
+  type SwitchyPixelEntry,
   defaultInvoiceSettings 
 } from '@/lib/invoice-settings';
 import { StoreInvoice } from '@/components/invoice/store-invoice';
@@ -124,7 +135,170 @@ export default function AdminInvoiceSettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingQr, setIsUploadingQr] = useState(false);
   const [previewMode, setPreviewMode] = useState<'commercial' | 'pos'>('commercial');
+  const [showShortenerKey, setShowShortenerKey] = useState(false);
+  const [isTestingShortener, setIsTestingShortener] = useState(false);
+  const [isSyncingSwitchyMeta, setIsSyncingSwitchyMeta] = useState(false);
+  const [shortenerTestResult, setShortenerTestResult] = useState<{
+    success: boolean;
+    shortUrl?: string;
+    error?: string;
+    provider?: string;
+  } | null>(null);
   const { toast } = useToast();
+
+  const handleSyncSwitchyMeta = async () => {
+    if (!settings.switchyApiKey?.trim()) {
+      toast({
+        variant: 'destructive',
+        title: 'API Key Required',
+        description: 'Enter your Switchy.io workspace API key first.',
+      });
+      return;
+    }
+    setIsSyncingSwitchyMeta(true);
+    try {
+      const res = await fetch('/api/admin/settings/invoice/switchy-meta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: settings.switchyApiKey.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        toast({
+          variant: 'destructive',
+          title: 'Switchy Sync Failed',
+          description: data.error || 'Could not load folders & pixels from Switchy.io.',
+        });
+        return;
+      }
+      const domains = Array.isArray(data.domains) ? data.domains : [];
+      const folders = Array.isArray(data.folders) ? data.folders : [];
+      const fetchedPixels: SwitchyPixelEntry[] = Array.isArray(data.pixels) ? data.pixels : [];
+
+      setSettings((prev) => {
+        const existing = Array.isArray(prev.switchyPixels) ? prev.switchyPixels : [];
+        const byKey = new Set(existing.map((p) => `${p.platform}:${p.value}`));
+        const merged = [...existing];
+        for (const px of fetchedPixels) {
+          const key = `${px.platform}:${px.value}`;
+          if (!byKey.has(key)) {
+            merged.push(px);
+            byKey.add(key);
+          }
+        }
+        return {
+          ...prev,
+          switchyDomains: domains,
+          switchyFolders: folders,
+          switchyDomain: prev.switchyDomain?.trim() || (domains[0]?.name ?? ""),
+          switchyPixels: merged,
+        };
+      });
+
+      toast({
+        title: 'Synced from Switchy.io',
+        description: `Loaded ${domains.length} domain(s), ${folders.length} folder(s), and ${fetchedPixels.length} pixel(s). Click Save to persist.`,
+      });
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Sync Error',
+        description: err?.message || 'Could not connect to Switchy.io.',
+      });
+    } finally {
+      setIsSyncingSwitchyMeta(false);
+    }
+  };
+
+  const handleAddSwitchyPixel = () => {
+    setSettings((prev) => ({
+      ...prev,
+      switchyPixels: [
+        ...(Array.isArray(prev.switchyPixels) ? prev.switchyPixels : []),
+        { id: `px-${Date.now()}`, platform: 'facebook', title: '', value: '' },
+      ],
+    }));
+  };
+
+  const handleUpdateSwitchyPixel = (index: number, patch: Partial<SwitchyPixelEntry>) => {
+    setSettings((prev) => {
+      const list = Array.isArray(prev.switchyPixels) ? [...prev.switchyPixels] : [];
+      if (!list[index]) return prev;
+      list[index] = { ...list[index], ...patch };
+      return { ...prev, switchyPixels: list };
+    });
+  };
+
+  const handleRemoveSwitchyPixel = (index: number) => {
+    setSettings((prev) => {
+      const list = Array.isArray(prev.switchyPixels) ? [...prev.switchyPixels] : [];
+      list.splice(index, 1);
+      return { ...prev, switchyPixels: list };
+    });
+  };
+
+  const handleTestShortener = async () => {
+    setIsTestingShortener(true);
+    setShortenerTestResult(null);
+    try {
+      const sampleUrl =
+        settings.googleReviewUrl?.trim() ||
+        (typeof window !== 'undefined' ? `${window.location.origin}/invoice/sample-test` : 'https://example.com/invoice/sample-test');
+      const res = await fetch('/api/admin/settings/invoice/test-shortener', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: sampleUrl,
+          provider: settings.linkShortenerProvider || 'switchy',
+          switchyApiKey: settings.switchyApiKey || '',
+          switchyDomain: settings.switchyDomain || '',
+          switchyTags: settings.switchyTags || '',
+          switchyFolderId: settings.switchyFolderId || '',
+          switchyPixels: settings.switchyPixels || [],
+          tinyurlApiKey: settings.tinyurlApiKey || '',
+          tinyurlDomain: settings.tinyurlDomain || 'tinyurl.com',
+          bitlyApiKey: settings.bitlyApiKey || '',
+          bitlyDomain: settings.bitlyDomain || 'bit.ly',
+          bitlyGroupGuid: settings.bitlyGroupGuid || '',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setShortenerTestResult({
+          success: false,
+          error: data.error || 'Shortener test failed.',
+          provider: data.provider || settings.linkShortenerProvider,
+        });
+        toast({
+          variant: 'destructive',
+          title: 'Link Shortener Test Failed',
+          description: data.error || 'Check your API key and workspace settings.',
+        });
+      } else {
+        setShortenerTestResult({
+          success: true,
+          shortUrl: data.shortUrl,
+          provider: data.provider,
+        });
+        toast({
+          title: 'Short Link Created!',
+          description: `${data.shortUrl}`,
+        });
+      }
+    } catch (err: any) {
+      setShortenerTestResult({
+        success: false,
+        error: err?.message || 'Network error testing shortener.',
+      });
+      toast({
+        variant: 'destructive',
+        title: 'Test Error',
+        description: err?.message || 'Could not reach test endpoint.',
+      });
+    } finally {
+      setIsTestingShortener(false);
+    }
+  };
 
   const handleUploadReviewQr = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -671,6 +845,503 @@ export default function AdminInvoiceSettingsPage() {
               </div>
             </CardContent>
           </Card>
+
+          {/* Link Shortener Provider Card */}
+          <Card className="rounded-2xl border-indigo-200/80 bg-gradient-to-br from-indigo-50/40 via-card to-sky-50/25 dark:from-indigo-950/25 dark:to-card shadow-2xs">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-bold flex items-center gap-2">
+                    <Link2 className="h-4 w-4 text-indigo-600" />
+                    Link Shortener Provider
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">
+                    Shorten invoice &amp; review links sent via SMS, WhatsApp, and Email. Switchy.io is the default provider.
+                  </CardDescription>
+                </div>
+                <Switch
+                  checked={settings.linkShortenerEnabled !== false}
+                  onCheckedChange={(val) => setSettings({ ...settings, linkShortenerEnabled: val })}
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: "switchy", label: "Switchy.io", badge: "Default", desc: "Workspace API Key" },
+                    { id: "tinyurl", label: "TinyURL", badge: "", desc: "API v2 Bearer" },
+                    { id: "bitly", label: "Bitly", badge: "", desc: "API v4 Token" },
+                    { id: "none", label: "Internal (/i/)", badge: "Fallback", desc: "No external API" },
+                  ] as { id: LinkShortenerProvider; label: string; badge: string; desc: string }[]
+                ).map((item) => {
+                  const isActive = (settings.linkShortenerProvider || "switchy") === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setSettings({ ...settings, linkShortenerProvider: item.id });
+                        setShortenerTestResult(null);
+                      }}
+                      className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
+                        isActive
+                          ? "border-indigo-600 bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-sm"
+                          : "border-border bg-background hover:border-indigo-300"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold text-xs">{item.label}</span>
+                        {item.badge && (
+                          <span
+                            className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full ${
+                              isActive
+                                ? "bg-white/20 text-white"
+                                : "bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <p className={`text-[10px] mt-0.5 ${isActive ? "text-white/80" : "text-muted-foreground"}`}>
+                        {item.desc}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(settings.linkShortenerProvider || "switchy") === "switchy" && (
+                <div className="space-y-3 rounded-xl border border-indigo-200/70 bg-background/80 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                      Switchy.io Workspace Configuration
+                    </span>
+                    <a
+                      href="https://developers.switchy.io/docs/overview/index"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 hover:underline"
+                    >
+                      API Docs <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold">API Key (Api-Authorization Token)</Label>
+                    <div className="relative">
+                      <Input
+                        type={showShortenerKey ? "text" : "password"}
+                        value={settings.switchyApiKey || ""}
+                        onChange={(e) => setSettings({ ...settings, switchyApiKey: e.target.value })}
+                        className="h-9 pr-9 text-xs rounded-lg font-mono"
+                        placeholder="Paste token from Switchy Workspace → Settings → Integrations"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowShortenerKey((prev) => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                        title={showShortenerKey ? "Hide API key" : "Show API key"}
+                      >
+                        {showShortenerKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">
+                      Each Switchy token is automatically bound to its specific Switchy.io workspace.
+                    </p>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label className="text-[11px] font-bold">Choose Domain</Label>
+                        <a
+                          href="https://help.switchy.io/en/articles/2920831-custom-your-own-subdomain-recommended"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 text-[10px] text-indigo-600 hover:underline shrink-0"
+                        >
+                          Domain Guide <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      </div>
+                      <select
+                        value={settings.switchyDomain || ""}
+                        onChange={(e) => setSettings({ ...settings, switchyDomain: e.target.value })}
+                        className="w-full h-9 rounded-lg border border-input bg-background px-2.5 text-[11px] font-mono"
+                      >
+                        <option value="">
+                          {(settings.switchyDomains || []).length > 0
+                            ? "-- Select a Switchy domain --"
+                            : "-- Click Sync from Switchy to load domains --"}
+                        </option>
+                        {(settings.switchyDomains || []).map((dom) => (
+                          <option key={String(dom.id)} value={dom.name}>
+                            {dom.name}
+                          </option>
+                        ))}
+                        {settings.switchyDomain &&
+                          !(settings.switchyDomains || []).some((d) => d.name === settings.switchyDomain) && (
+                            <option value={settings.switchyDomain}>{settings.switchyDomain}</option>
+                          )}
+                      </select>
+                      <Input
+                        value={settings.switchyDomain || ""}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            switchyDomain: e.target.value.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, ""),
+                          })
+                        }
+                        className="h-8 text-[11px] rounded-lg font-mono"
+                        placeholder="Or type custom domain (e.g. hi.switchy.io)"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-bold">Link Tags (Optional)</Label>
+                      <Input
+                        value={settings.switchyTags ?? "invoice"}
+                        onChange={(e) => setSettings({ ...settings, switchyTags: e.target.value })}
+                        className="h-8 text-[11px] rounded-lg"
+                        placeholder="invoice, pos"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Sync Workspace Folders & Pixels */}
+                  <div className="pt-2 border-t border-indigo-200/50 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
+                        <Folder className="h-3.5 w-3.5 shrink-0" />
+                        Domains, Folders &amp; Pixels
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSyncSwitchyMeta}
+                        disabled={isSyncingSwitchyMeta}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50/80 hover:bg-indigo-100 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 cursor-pointer disabled:opacity-60 shrink-0 whitespace-nowrap"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${isSyncingSwitchyMeta ? "animate-spin" : ""}`} />
+                        {isSyncingSwitchyMeta ? "Syncing..." : "Sync from Switchy"}
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label className="text-[11px] font-bold">Folder ID (Optional)</Label>
+                        <a
+                          href="https://intercom.help/switchy/en/articles/3306800-folders"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 text-[10px] text-indigo-600 hover:underline shrink-0"
+                        >
+                          Folders Guide <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      </div>
+                      <select
+                        value={settings.switchyFolderId || ""}
+                        onChange={(e) => setSettings({ ...settings, switchyFolderId: e.target.value })}
+                        className="w-full h-9 rounded-lg border border-input bg-background px-2.5 text-[11px]"
+                      >
+                        <option value="">
+                          {(settings.switchyFolders || []).length > 0
+                            ? "-- Select a Switchy folder --"
+                            : "-- Click Sync from Switchy to load folders --"}
+                        </option>
+                        {(settings.switchyFolders || []).map((folder) => (
+                          <option key={String(folder.id)} value={String(folder.id)}>
+                            {folder.name} (#{folder.id})
+                          </option>
+                        ))}
+                        {settings.switchyFolderId &&
+                          !(settings.switchyFolders || []).some(
+                            (f) => String(f.id) === String(settings.switchyFolderId)
+                          ) && (
+                            <option value={settings.switchyFolderId}>
+                              Folder #{settings.switchyFolderId}
+                            </option>
+                          )}
+                      </select>
+                      <Input
+                        value={settings.switchyFolderId || ""}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const urlMatch = raw.match(/switchy\.io\/(?:folders?\/)?(\d+)/i);
+                          const cleaned = urlMatch ? urlMatch[1] : raw.replace(/[^\d]/g, "");
+                          setSettings({ ...settings, switchyFolderId: cleaned });
+                        }}
+                        className="h-8 text-[11px] rounded-lg font-mono"
+                        placeholder="e.g. 31576 or paste https://www.switchy.io/31576"
+                      />
+                      <p className="text-[10px] text-muted-foreground">
+                        Paste a folder URL (e.g. <code className="font-mono">https://www.switchy.io/31576</code>) and the ID (<code className="font-mono">31576</code>) is extracted automatically.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label className="text-[11px] font-bold flex items-center gap-1">
+                          <Target className="h-3 w-3 text-indigo-600" />
+                          Retargeting Pixels ({(settings.switchyPixels || []).length})
+                        </Label>
+                        <a
+                          href="https://intercom.help/switchy/en/collections/1703866-find-add-retargeting-pixels-id"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 text-[10px] text-indigo-600 hover:underline"
+                        >
+                          Find Pixel ID <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      </div>
+
+                      {(settings.switchyPixels || []).length === 0 ? (
+                        <p className="text-[10px] text-muted-foreground italic">
+                          No pixels attached yet. Add a pixel manually or click Sync from Switchy.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {(settings.switchyPixels || []).map((px, idx) => (
+                            <div
+                              key={px.id || idx}
+                              className="rounded-lg border border-border/80 bg-card/80 p-2 space-y-1.5"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  value={px.platform || "facebook"}
+                                  onChange={(e) =>
+                                    handleUpdateSwitchyPixel(idx, { platform: e.target.value })
+                                  }
+                                  className="h-7 rounded-md border border-input bg-background px-1.5 text-[11px] shrink-0"
+                                >
+                                  <option value="facebook">Facebook / Meta</option>
+                                  <option value="google_ads">Google Ads</option>
+                                  <option value="google_analytics">Google Analytics</option>
+                                  <option value="google_tag_manager">GTM</option>
+                                  <option value="tiktok">TikTok</option>
+                                  <option value="linkedin">LinkedIn</option>
+                                  <option value="twitter">Twitter / X</option>
+                                  <option value="pinterest">Pinterest</option>
+                                  <option value="snapchat">Snapchat</option>
+                                  <option value="quora">Quora</option>
+                                  <option value="bing">Bing</option>
+                                  <option value="adroll">AdRoll</option>
+                                </select>
+                                <Input
+                                  value={px.title || ""}
+                                  onChange={(e) =>
+                                    handleUpdateSwitchyPixel(idx, { title: e.target.value })
+                                  }
+                                  className="h-7 text-[11px] rounded-md flex-1 min-w-0"
+                                  placeholder="Label (e.g. Main Meta Pixel)"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSwitchyPixel(idx)}
+                                  className="h-7 w-7 rounded-md text-destructive hover:bg-destructive/10 flex items-center justify-center shrink-0 cursor-pointer"
+                                  title="Remove pixel"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                              <Input
+                                value={px.value || ""}
+                                onChange={(e) =>
+                                  handleUpdateSwitchyPixel(idx, { value: e.target.value })
+                                }
+                                className="h-7 text-[11px] rounded-md font-mono"
+                                placeholder="Pixel ID (e.g. 123456789012345 or AW-XXXX)"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleAddSwitchyPixel}
+                        className="h-7 text-[11px] rounded-lg px-2.5 border-dashed border-indigo-300 text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300"
+                      >
+                        <Plus className="h-3 w-3 mr-1" />
+                        Add Pixel ID
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {settings.linkShortenerProvider === "tinyurl" && (
+                <div className="space-y-3 rounded-xl border border-indigo-200/70 bg-background/80 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                      TinyURL API v2 Configuration
+                    </span>
+                    <a
+                      href="https://tinyurl.com/app/dev"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 hover:underline"
+                    >
+                      Get Token <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold">API Token (Bearer)</Label>
+                    <div className="relative">
+                      <Input
+                        type={showShortenerKey ? "text" : "password"}
+                        value={settings.tinyurlApiKey || ""}
+                        onChange={(e) => setSettings({ ...settings, tinyurlApiKey: e.target.value })}
+                        className="h-9 pr-9 text-xs rounded-lg font-mono"
+                        placeholder="Paste TinyURL API token"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowShortenerKey((prev) => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        {showShortenerKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold">Domain</Label>
+                    <Input
+                      value={settings.tinyurlDomain || "tinyurl.com"}
+                      onChange={(e) => setSettings({ ...settings, tinyurlDomain: e.target.value })}
+                      className="h-8 text-[11px] rounded-lg font-mono"
+                      placeholder="tinyurl.com"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {settings.linkShortenerProvider === "bitly" && (
+                <div className="space-y-3 rounded-xl border border-indigo-200/70 bg-background/80 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                      Bitly API v4 Configuration
+                    </span>
+                    <a
+                      href="https://dev.bitly.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 hover:underline"
+                    >
+                      Bitly Dev <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-bold">Access Token (Bearer)</Label>
+                    <div className="relative">
+                      <Input
+                        type={showShortenerKey ? "text" : "password"}
+                        value={settings.bitlyApiKey || ""}
+                        onChange={(e) => setSettings({ ...settings, bitlyApiKey: e.target.value })}
+                        className="h-9 pr-9 text-xs rounded-lg font-mono"
+                        placeholder="Paste Bitly generic access token"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowShortenerKey((prev) => !prev)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        {showShortenerKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-bold">Domain</Label>
+                      <Input
+                        value={settings.bitlyDomain || "bit.ly"}
+                        onChange={(e) => setSettings({ ...settings, bitlyDomain: e.target.value })}
+                        className="h-8 text-[11px] rounded-lg font-mono"
+                        placeholder="bit.ly"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-bold">Group GUID (Optional)</Label>
+                      <Input
+                        value={settings.bitlyGroupGuid || ""}
+                        onChange={(e) => setSettings({ ...settings, bitlyGroupGuid: e.target.value })}
+                        className="h-8 text-[11px] rounded-lg font-mono"
+                        placeholder="Ba1bc23dE4F"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {(settings.linkShortenerProvider || "switchy") !== "none" && (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleTestShortener}
+                    disabled={isTestingShortener}
+                    className="w-full h-8 text-xs font-semibold rounded-xl border-indigo-300 text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+                  >
+                    {isTestingShortener ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                        Testing {settings.linkShortenerProvider || "switchy"}...
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="h-3.5 w-3.5 mr-1.5" />
+                        Test Shortener Connection
+                      </>
+                    )}
+                  </Button>
+                  {shortenerTestResult && (
+                    <div
+                      className={`rounded-xl border px-3 py-2 text-[11px] flex items-start gap-2 ${
+                        shortenerTestResult.success
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+                          : "border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/30 dark:text-rose-200"
+                      }`}
+                    >
+                      {shortenerTestResult.success ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        {shortenerTestResult.success ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <a
+                              href={shortenerTestResult.shortUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-mono font-bold underline truncate"
+                            >
+                              {shortenerTestResult.shortUrl}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (shortenerTestResult.shortUrl) {
+                                  navigator.clipboard.writeText(shortenerTestResult.shortUrl);
+                                  toast({ title: "Copied!", description: shortenerTestResult.shortUrl });
+                                }
+                              }}
+                              className="shrink-0 cursor-pointer"
+                              title="Copy short link"
+                            >
+                              <Copy className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span>{shortenerTestResult.error}</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         {/* Right Column: Live Interactive Preview (7 cols) */}
@@ -713,6 +1384,34 @@ export default function AdminInvoiceSettingsPage() {
               previewType={previewMode}
             />
           </div>
+        </div>
+      </div>
+
+      {/* Bottom Save Bar */}
+      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card/95 backdrop-blur-md px-5 py-3.5 shadow-lg shadow-purple-950/5">
+        <p className="text-xs text-muted-foreground font-medium">
+          Remember to save your invoice template, Google Reviews, and link shortener changes.
+        </p>
+        <div className="flex items-center gap-2.5 ml-auto">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleReset}
+            className="rounded-xl h-10 text-xs font-semibold"
+          >
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Reset
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSave}
+            disabled={isSaving}
+            className="rounded-xl h-10 px-5 text-xs font-bold gap-2 bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-700 hover:from-purple-700 hover:to-indigo-700 text-white shadow-md shadow-purple-600/20"
+          >
+            <Save className="h-4 w-4" />
+            {isSaving ? "Saving..." : "Save Invoice Settings"}
+          </Button>
         </div>
       </div>
     </div>

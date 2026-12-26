@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AdminSidebar } from "@/components/layout/admin-sidebar";
 import { useAuth } from "@/hooks/use-auth";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ShieldAlert, ArrowRight } from "lucide-react";
 import { StoreLoadingSpinner } from "@/components/store-loading-spinner";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,25 @@ export function AdminShell({
   const { user, role, permissions, isLoading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("admin_sidebar_collapsed") === "true") {
+        setSidebarCollapsed(true);
+      }
+    } catch {}
+  }, []);
+
+  const toggleSidebarCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("admin_sidebar_collapsed", String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const effectiveRole = role || initialRole;
   const effectivePermissions = permissions ?? initialPermissions;
@@ -50,8 +69,17 @@ export function AdminShell({
   return (
     <div className="container mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-6 lg:py-8">
       <div className="flex flex-col lg:flex-row lg:items-start gap-5 lg:gap-6 xl:gap-8">
-        <div className="w-full lg:w-[248px] xl:w-[268px] shrink-0 lg:sticky lg:top-20">
-          <AdminSidebar role={effectiveRole} permissions={effectivePermissions} />
+        <div
+          className={`w-full shrink-0 lg:sticky lg:top-20 transition-[width] duration-200 ease-in-out ${
+            sidebarCollapsed ? "lg:w-[68px]" : "lg:w-[248px] xl:w-[268px]"
+          }`}
+        >
+          <AdminSidebar
+            role={effectiveRole}
+            permissions={effectivePermissions}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={toggleSidebarCollapse}
+          />
         </div>
         <div className="flex-1 min-w-0 w-full">
           {hasRouteAccess ? (

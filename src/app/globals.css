@@ -75,9 +75,29 @@
     }
   }
   body {
-    @apply bg-background text-foreground selection:bg-primary/15 selection:text-primary;
+    @apply bg-background text-foreground;
     overflow-x: clip;
     width: 100%;
+  }
+  ::selection {
+    background-color: hsl(var(--primary) / 0.22);
+    color: inherit;
+  }
+  .text-white::selection,
+  .text-white *::selection,
+  .text-primary-foreground::selection,
+  .text-primary-foreground *::selection,
+  [data-state="active"][class*="text-white"]::selection,
+  [data-state="active"][class*="text-white"] *::selection,
+  [aria-current="page"]::selection,
+  [aria-current="page"] *::selection {
+    background-color: rgba(255, 255, 255, 0.28);
+    color: inherit;
+  }
+  .dark .text-primary-foreground::selection,
+  .dark .text-primary-foreground *::selection {
+    background-color: hsl(var(--primary-foreground) / 0.28);
+    color: inherit;
   }
   /* Keep sticky header pinned when Radix RemoveScroll locks scroll on Select/Dropdown open */
   html body[data-scroll-locked] {
