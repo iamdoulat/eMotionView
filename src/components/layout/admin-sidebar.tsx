@@ -49,6 +49,8 @@ import {
   Store,
   Wallet,
   Crown,
+  BarChart3,
+  AlertTriangle,
 } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -70,6 +72,16 @@ interface NavItem {
 const overviewNavItems: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/analytics", label: "Analytics", icon: LineChart },
+];
+
+const reportsNavItems: NavItem[] = [
+  { href: "/admin/reports", label: "Reports Overview", icon: BarChart3, exact: true },
+  { href: "/admin/reports/sales", label: "Sales Report", icon: LineChart },
+  { href: "/admin/reports/orders", label: "Orders Report", icon: ShoppingCart },
+  { href: "/admin/reports/expenses", label: "Expense Report", icon: Wallet },
+  { href: "/admin/reports/damages", label: "Damage Report", icon: AlertTriangle },
+  { href: "/admin/reports/suppliers", label: "Supplier Report", icon: Building },
+  { href: "/admin/reports/customers", label: "Customer Report", icon: Users },
 ];
 
 const salesNavItems: NavItem[] = [
@@ -146,6 +158,7 @@ export function AdminSidebar({
   const router = useRouter();
   const [isProductsOpen, setIsProductsOpen] = useState(() => pathname.startsWith("/admin/products"));
   const [isSettingsOpen, setIsSettingsOpen] = useState(() => pathname.startsWith("/admin/settings"));
+  const [isReportsOpen, setIsReportsOpen] = useState(() => pathname.startsWith("/admin/reports"));
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Sync collapsible expansion when route changes across sections
@@ -155,6 +168,9 @@ export function AdminSidebar({
     } else if (pathname.startsWith("/admin/settings")) {
       setIsSettingsOpen(true);
     }
+    if (pathname.startsWith("/admin/reports")) {
+      setIsReportsOpen(true);
+    }
   }, [pathname]);
 
   const filterAllowed = (items: NavItem[]) =>
@@ -162,6 +178,10 @@ export function AdminSidebar({
 
   const visibleOverviewItems = useMemo(
     () => filterAllowed(overviewNavItems),
+    [role, permissions]
+  );
+  const visibleReportsItems = useMemo(
+    () => filterAllowed(reportsNavItems),
     [role, permissions]
   );
   const visibleSalesItems = useMemo(
@@ -308,6 +328,81 @@ export function AdminSidebar({
           <div className="space-y-0.5">
             {visibleOverviewItems.map((item) => renderNavLink(item, onNavigate, false, isCollapsed))}
           </div>
+        </div>
+      )}
+
+      {/* Category 1b: Reports */}
+      {visibleReportsItems.length > 0 && (
+        <div className="space-y-1">
+          {isCollapsed ? (
+            <div className="mx-2 border-t border-border/60 mb-1.5" />
+          ) : (
+            <p className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+              Reports
+            </p>
+          )}
+          {isCollapsed ? (
+            <div className="flex justify-center">
+              {withTooltip(
+                <button
+                  type="button"
+                  aria-label="Reports"
+                  onClick={() => {
+                    setIsReportsOpen(true);
+                    onToggleCollapse?.();
+                  }}
+                  className={cn(
+                    "h-9 w-9 mx-auto flex items-center justify-center rounded-xl transition-all duration-150 cursor-pointer",
+                    pathname.startsWith("/admin/reports")
+                      ? "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white shadow-sm"
+                      : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
+                  )}
+                >
+                  <BarChart3
+                    className={cn(
+                      "h-4 w-4 shrink-0",
+                      pathname.startsWith("/admin/reports") ? "text-white" : "text-muted-foreground"
+                    )}
+                  />
+                </button>,
+                "Reports",
+                true
+              )}
+            </div>
+          ) : (
+            <Collapsible open={isReportsOpen} onOpenChange={setIsReportsOpen} className="w-full">
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(
+                    "w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
+                    pathname.startsWith("/admin/reports")
+                      ? "bg-gradient-to-r from-violet-600 via-primary to-indigo-600 text-white font-semibold shadow-sm"
+                      : "text-foreground/80 hover:text-foreground hover:bg-muted/70"
+                  )}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <BarChart3
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        pathname.startsWith("/admin/reports") ? "text-white" : "text-muted-foreground"
+                      )}
+                    />
+                    <span className="truncate">Reports</span>
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 shrink-0 transition-transform duration-200",
+                      isReportsOpen && "rotate-180"
+                    )}
+                  />
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-1 pl-3 ml-3 border-l border-border/70 space-y-0.5">
+                {visibleReportsItems.map((item) => renderNavLink(item, onNavigate, true, false))}
+              </CollapsibleContent>
+            </Collapsible>
+          )}
         </div>
       )}
 

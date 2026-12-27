@@ -338,7 +338,7 @@ function SignInForm() {
                   <FormItem>
                     <FormLabel className="text-xs font-bold">Email</FormLabel>
                     <FormControl>
-                      <div className="relative">
+                      <div className="relative" suppressHydrationWarning>
                         <Mail className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                         <Input
                           type="email"
@@ -374,7 +374,7 @@ function SignInForm() {
                       </button>
                     </div>
                     <FormControl>
-                      <div className="relative">
+                      <div className="relative" suppressHydrationWarning>
                         <Lock className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                         <Input
                           type={showPassword ? 'text' : 'password'}
@@ -497,7 +497,7 @@ function SignInForm() {
             </div>
           ) : (
             <form onSubmit={handleSendPasswordReset} className="space-y-4 py-2">
-              <div className="space-y-2">
+              <div className="space-y-2" suppressHydrationWarning>
                 <label htmlFor="reset-email" className="text-xs font-semibold text-foreground/80">
                   Email Address
                 </label>

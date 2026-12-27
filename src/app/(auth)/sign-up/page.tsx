@@ -270,7 +270,7 @@ function SignUpForm() {
                 <FormItem>
                   <FormLabel className="text-xs font-bold">Full Name</FormLabel>
                   <FormControl>
-                    <div className="relative">
+                    <div className="relative" suppressHydrationWarning>
                       <UserIcon className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                       <Input
                         type="text"
@@ -292,7 +292,7 @@ function SignUpForm() {
                 <FormItem>
                   <FormLabel className="text-xs font-bold">Email</FormLabel>
                   <FormControl>
-                    <div className="relative">
+                    <div className="relative" suppressHydrationWarning>
                       <Mail className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                       <Input
                         type="email"
@@ -314,7 +314,7 @@ function SignUpForm() {
                 <FormItem>
                   <FormLabel className="text-xs font-bold">Password</FormLabel>
                   <FormControl>
-                    <div className="relative">
+                    <div className="relative" suppressHydrationWarning>
                       <Lock className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                       <Input
                         type={showPassword ? 'text' : 'password'}

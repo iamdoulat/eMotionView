@@ -817,13 +817,20 @@ export async function POST(req: NextRequest) {
     ]);
 
     const originHeader = req.headers.get('origin') || '';
-    const isLocalOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(originHeader);
+    const forwardedHost = req.headers.get('x-forwarded-host') || req.headers.get('host') || '';
+    const forwardedProto = (req.headers.get('x-forwarded-proto') || 'https').split(',')[0].trim();
+    const requestHostOrigin = forwardedHost ? `${forwardedProto}://${forwardedHost.split(',')[0].trim()}` : '';
+    const isLocalUrl = (val: string) => /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?(\/|$)/i.test(val.trim());
+
     const configuredSiteUrl = [
       storeMeta?.canonicalUrl,
       reviewMeta?.companyWebsite,
       process.env.NEXT_PUBLIC_SITE_URL,
       process.env.NEXT_PUBLIC_APP_URL,
-    ].find((val) => typeof val === 'string' && val.trim() && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(val.trim()));
+      process.env.APP_URL,
+      originHeader,
+      requestHostOrigin,
+    ].find((val) => typeof val === 'string' && val.trim() && !isLocalUrl(val));
 
     const rawBaseUrl =
       (configuredSiteUrl
@@ -831,8 +838,8 @@ export async function POST(req: NextRequest) {
           ? configuredSiteUrl.trim()
           : `https://${configuredSiteUrl.trim()}`
         : '') ||
-      (!isLocalOrigin && originHeader ? originHeader : '') ||
       originHeader ||
+      requestHostOrigin ||
       'http://localhost:3000';
     const cleanBaseUrl = rawBaseUrl.replace(/\/+$/, '');
     const internalTinyInvoiceUrl = `${cleanBaseUrl}/i/${shortInvoiceCode}`;
@@ -853,42 +860,52 @@ export async function POST(req: NextRequest) {
 
     let notificationResult: any = null;
     if (!isWalkIn && body?.sendNotifications !== false && hasAnySelectedChannel && (customerEmail || customerPhone)) {
-      const invoiceShortRes = await shortenUrl(fullInvoiceUrl, {
-        title: `POS Invoice ${orderNumber}`,
-        description: `Permanent invoice for ${customerName}`,
-        tags: ['invoice', 'pos'],
-      }).catch((err: any) => {
-        console.warn('POS invoice shortener error:', err?.message || err);
-        return {
-          shortUrl: internalTinyInvoiceUrl,
-          longUrl: fullInvoiceUrl,
-          provider: 'none' as const,
-          shortened: false,
-          error: err?.message,
-        };
-      });
-
-      if (invoiceShortRes.shortened && invoiceShortRes.shortUrl) {
-        tinyInvoiceUrl = invoiceShortRes.shortUrl;
-        shortenerProvider = invoiceShortRes.provider;
-      } else if (invoiceShortRes.error) {
-        console.warn(`POS invoice short link skipped (${invoiceShortRes.provider}): ${invoiceShortRes.error}`);
-      }
-
       const storeName = storeMeta?.storeName || 'Our Store';
       const hasReview = Boolean(
         reviewMeta.showGoogleReviewQr && (reviewMeta.googleReviewUrl || reviewMeta.googleReviewQrUrl)
       );
+
+      // Run invoice & Google review link shortening in parallel so checkout stays fast
+      const [invoiceShortRes, reviewShortRes] = await Promise.all([
+        shortenUrl(fullInvoiceUrl, {
+          title: `POS Invoice ${orderNumber}`,
+          description: `Permanent invoice for ${customerName}`,
+          tags: ['invoice', 'pos'],
+        }).catch((err: any) => {
+          console.warn('POS invoice shortener error:', err?.message || err);
+          return {
+            shortUrl: internalTinyInvoiceUrl,
+            longUrl: fullInvoiceUrl,
+            provider: 'none' as const,
+            shortened: false,
+            error: err?.message,
+          };
+        }),
+        hasReview && reviewMeta.googleReviewUrl
+          ? shortenUrl(reviewMeta.googleReviewUrl, {
+              title: `Review ${storeName} on Google`,
+              description: `Google review link sent with ${orderNumber}`,
+              tags: ['review', 'google'],
+            }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      if (invoiceShortRes.shortened && invoiceShortRes.shortUrl) {
+        tinyInvoiceUrl = invoiceShortRes.shortUrl;
+        shortenerProvider = invoiceShortRes.provider;
+        db.collection('orders')
+          .updateOne(
+            { _id: orderId as any },
+            { $set: { shortInvoiceLink: tinyInvoiceUrl, shortenerProvider } }
+          )
+          .catch(() => {});
+      } else if (invoiceShortRes.error) {
+        console.warn(`POS invoice short link skipped (${invoiceShortRes.provider}): ${invoiceShortRes.error}`);
+      }
+
       let tinyReviewUrl = reviewMeta.googleReviewUrl ? `${cleanBaseUrl}/r` : '';
-      if (hasReview && reviewMeta.googleReviewUrl) {
-        const reviewShortRes = await shortenUrl(reviewMeta.googleReviewUrl, {
-          title: `Review ${storeName} on Google`,
-          description: `Google review link sent with ${orderNumber}`,
-          tags: ['review', 'google'],
-        }).catch(() => null);
-        if (reviewShortRes?.shortened && reviewShortRes.shortUrl) {
-          tinyReviewUrl = reviewShortRes.shortUrl;
-        }
+      if (reviewShortRes?.shortened && reviewShortRes.shortUrl) {
+        tinyReviewUrl = reviewShortRes.shortUrl;
       }
       const reviewQrFull = reviewMeta.googleReviewQrUrl
         ? /^https?:\/\//i.test(reviewMeta.googleReviewQrUrl)
@@ -939,8 +956,6 @@ export async function POST(req: NextRequest) {
               : []),
             '',
             `[button:View Permanent Invoice|${tinyInvoiceUrl}]`,
-            '',
-            `Direct link (never expires): ${tinyInvoiceUrl}`,
           ].join('\n');
 
           const posStoreLogo = storeMeta?.logo
@@ -963,7 +978,8 @@ export async function POST(req: NextRequest) {
               totalAmount: `${total.toFixed(2)} ${currency || 'BDT'}`,
               customerName,
               invoiceUrl: tinyInvoiceUrl,
-              googleReviewUrl: hasReview ? reviewMeta.googleReviewUrl || '' : '',
+              googleReviewUrl: hasReview ? (tinyReviewUrl || reviewMeta.googleReviewUrl || '') : '',
+              googleReviewShortUrl: hasReview ? (tinyReviewUrl || '') : '',
               googleReviewQrUrl: hasReview ? reviewQrFull : '',
               googleReviewMessage: hasReview ? reviewMeta.googleReviewMessage || '' : '',
             },

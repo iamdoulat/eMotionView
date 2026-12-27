@@ -55,7 +55,8 @@ export interface ShortenUrlResult {
   error?: string;
 }
 
-const REQUEST_TIMEOUT_MS = 6000;
+const REQUEST_TIMEOUT_MS = 25000;
+const RETRY_DELAY_MS = 600;
 
 function ensureHttpsPrefix(value: string): string {
   const trimmed = String(value || '').trim();
@@ -415,6 +416,28 @@ async function createBitlyLink(
   };
 }
 
+async function runProviderShorten(
+  longUrl: string,
+  config: LinkShortenerConfig,
+  options?: ShortenUrlOptions
+): Promise<ShortenUrlResult> {
+  switch (config.provider) {
+    case 'switchy':
+      return createSwitchyLink(longUrl, config, options);
+    case 'tinyurl':
+      return createTinyUrlLink(longUrl, config);
+    case 'bitly':
+      return createBitlyLink(longUrl, config);
+    default:
+      return { shortUrl: longUrl, longUrl, provider: 'none', shortened: false };
+  }
+}
+
+function isRetryableShortenerError(error?: string): boolean {
+  if (!error) return false;
+  return /timed out|timeout|HTTP 5\d\d|HTTP 429|fetch failed|ECONNRESET|ETIMEDOUT|network/i.test(error);
+}
+
 export async function shortenUrlWithConfig(
   rawUrl: string,
   config: LinkShortenerConfig,
@@ -468,30 +491,35 @@ export async function shortenUrlWithConfig(
 
   let result: ShortenUrlResult;
   try {
-    switch (config.provider) {
-      case 'switchy':
-        result = await createSwitchyLink(longUrl, config, options);
-        break;
-      case 'tinyurl':
-        result = await createTinyUrlLink(longUrl, config);
-        break;
-      case 'bitly':
-        result = await createBitlyLink(longUrl, config);
-        break;
-      default:
-        result = { shortUrl: longUrl, longUrl, provider: 'none', shortened: false };
+    result = await runProviderShorten(longUrl, config, options);
+    if (!result.shortened && isRetryableShortenerError(result.error)) {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+      result = await runProviderShorten(longUrl, config, options);
     }
   } catch (err: any) {
     const isAbort = err?.name === 'AbortError';
-    result = {
-      shortUrl: longUrl,
-      longUrl,
-      provider: config.provider,
-      shortened: false,
-      error: isAbort
-        ? `${config.provider} request timed out.`
-        : err?.message || `Failed to shorten URL with ${config.provider}.`,
-    };
+    const firstError = isAbort
+      ? `${config.provider} request timed out.`
+      : err?.message || `Failed to shorten URL with ${config.provider}.`;
+    try {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+      result = await runProviderShorten(longUrl, config, options);
+    } catch (retryErr: any) {
+      const retryAbort = retryErr?.name === 'AbortError';
+      result = {
+        shortUrl: longUrl,
+        longUrl,
+        provider: config.provider,
+        shortened: false,
+        error: retryAbort
+          ? `${config.provider} request timed out (after retry).`
+          : retryErr?.message || firstError,
+      };
+    }
+  }
+
+  if (!result.shortened && result.error) {
+    console.warn(`[link-shortener] Failed via ${config.provider} for ${longUrl}: ${result.error}`);
   }
 
   if (result.shortened && !options?.skipCache) {

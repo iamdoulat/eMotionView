@@ -62,6 +62,7 @@ interface InventoryProduct {
   categories: string[];
   brand: string;
   supplier: string;
+  shelfNo: string;
 }
 
 function resolveStatus(product: InventoryProduct): {
@@ -99,6 +100,7 @@ export default function AdminInventoryPage() {
   const [editingProduct, setEditingProduct] = useState<InventoryProduct | null>(null);
   const [editStockInput, setEditStockInput] = useState("");
   const [editManageStock, setEditManageStock] = useState(true);
+  const [editShelfNo, setEditShelfNo] = useState("");
 
   const loadInventory = useCallback(
     async (manual = false) => {
@@ -120,6 +122,7 @@ export default function AdminInventoryPage() {
           categories: Array.isArray(p.categories) ? p.categories.map((c: any) => String(c)) : [],
           brand: String(p.brand || ""),
           supplier: String(p.supplier || ""),
+          shelfNo: String(p.shelfNo || p.shelf || ""),
         }));
         setProducts(normalized);
       } catch (err: any) {
@@ -183,7 +186,8 @@ export default function AdminInventoryPage() {
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.brand.toLowerCase().includes(q) ||
-        p.supplier.toLowerCase().includes(q)
+        p.supplier.toLowerCase().includes(q) ||
+        p.shelfNo.toLowerCase().includes(q)
       );
     });
 
@@ -223,24 +227,29 @@ export default function AdminInventoryPage() {
   const handleSaveStock = async (
     product: InventoryProduct,
     nextStock: number,
-    nextManageStock = product.manageStock
+    nextManageStock = product.manageStock,
+    nextShelfNo = product.shelfNo
   ) => {
     const cleanStock = Math.max(0, Math.floor(Number(nextStock) || 0));
+    const cleanShelfNo = String(nextShelfNo || "").trim();
     setSavingId(product.id);
     try {
       await updateDoc(doc(db, "products", product.id), {
         stock: cleanStock,
         manageStock: nextManageStock,
+        shelfNo: cleanShelfNo,
         updatedAt: new Date().toISOString(),
       });
       setProducts((prev) =>
         prev.map((p) =>
-          p.id === product.id ? { ...p, stock: cleanStock, manageStock: nextManageStock } : p
+          p.id === product.id
+            ? { ...p, stock: cleanStock, manageStock: nextManageStock, shelfNo: cleanShelfNo }
+            : p
         )
       );
       toast({
         title: "Stock Updated",
-        description: `${product.name}: ${nextManageStock ? `${cleanStock} unit(s)` : "Unlimited stock"}`,
+        description: `${product.name}: ${nextManageStock ? `${cleanStock} unit(s)` : "Unlimited stock"}${cleanShelfNo ? ` • Shelf ${cleanShelfNo}` : ""}`,
       });
     } catch (err: any) {
       toast({
@@ -257,11 +266,17 @@ export default function AdminInventoryPage() {
     setEditingProduct(product);
     setEditStockInput(String(product.stock));
     setEditManageStock(product.manageStock);
+    setEditShelfNo(product.shelfNo || "");
   };
 
   const submitEditDialog = async () => {
     if (!editingProduct) return;
-    await handleSaveStock(editingProduct, Number(editStockInput || 0), editManageStock);
+    await handleSaveStock(
+      editingProduct,
+      Number(editStockInput || 0),
+      editManageStock,
+      editShelfNo
+    );
     setEditingProduct(null);
   };
 
@@ -458,7 +473,7 @@ export default function AdminInventoryPage() {
             <Input
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search name, SKU, brand..."
+              placeholder="Search name, SKU, brand, shelf..."
               style={{ paddingLeft: "2.25rem" }}
               className="h-9 rounded-xl text-xs bg-card"
             />
@@ -498,7 +513,7 @@ export default function AdminInventoryPage() {
               Warehouse &amp; Catalog Stock Ledger
             </CardTitle>
             <CardDescription className="text-xs">
-              Adjust quantities inline (-1 / +1 / +5) or click Edit for exact stock overrides.
+              Adjust quantities inline (-1 / +1) or click Edit for exact stock overrides.
             </CardDescription>
           </div>
           <Badge variant="outline" className="font-mono text-xs">
@@ -528,6 +543,7 @@ export default function AdminInventoryPage() {
                   <TableHead className="w-12 text-center">#</TableHead>
                   <TableHead className="min-w-[240px]">Product</TableHead>
                   <TableHead>SKU &amp; Supplier</TableHead>
+                  <TableHead className="text-center whitespace-nowrap">Shelf No</TableHead>
                   <TableHead className="text-right">Price / Value</TableHead>
                   <TableHead className="text-center">Status</TableHead>
                   <TableHead className="text-center min-w-[210px]">Quick Stock Adjust</TableHead>
@@ -587,6 +603,22 @@ export default function AdminInventoryPage() {
                             {product.supplier || "Direct Inventory"}
                           </p>
                         </div>
+                      </TableCell>
+
+                      <TableCell className="text-center">
+                        <button
+                          type="button"
+                          onClick={() => openEditDialog(product)}
+                          title={product.shelfNo ? `Shelf ${product.shelfNo} (click to edit)` : "Click to assign shelf location"}
+                          className={cn(
+                            "inline-flex items-center justify-center min-w-[54px] px-2 py-0.5 rounded-md font-mono text-[11px] font-bold transition-colors cursor-pointer",
+                            product.shelfNo
+                              ? "bg-indigo-500/12 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25 hover:bg-indigo-500/20"
+                              : "bg-muted/60 text-muted-foreground/70 border border-dashed border-border hover:text-foreground hover:border-primary/40"
+                          )}
+                        >
+                          {product.shelfNo || "—"}
+                        </button>
                       </TableCell>
 
                       <TableCell className="text-right">
@@ -658,16 +690,6 @@ export default function AdminInventoryPage() {
                                 className="h-7 w-7 rounded-lg"
                               >
                                 <Plus className="h-3 w-3" />
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                disabled={isBusy}
-                                onClick={() => void handleSaveStock(product, product.stock + 5)}
-                                title="Quick Restock +5"
-                                className="h-7 px-2 rounded-lg text-[10px] font-bold bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0"
-                              >
-                                +5
                               </Button>
                             </>
                           ) : (
@@ -791,6 +813,16 @@ export default function AdminInventoryPage() {
                 </div>
               </div>
             )}
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Shelf No / Stock Location</Label>
+              <Input
+                value={editShelfNo}
+                onChange={(e) => setEditShelfNo(e.target.value)}
+                placeholder="e.g. A-01, Rack 2-B, Counter"
+                className="h-10 rounded-xl font-mono text-sm"
+              />
+            </div>
           </div>
 
           <DialogFooter className="gap-2">

@@ -269,6 +269,15 @@ export function renderEmailProductItemsHtml(
   return `<div style="margin: 18px 0; text-align: center;">${rows.join('')}</div>`;
 }
 
+function linkifyEscapedText(raw: string): string {
+  const escaped = escapeHtml(raw);
+  return escaped.replace(
+    /(https?:\/\/[^\s<>"')]+)/gi,
+    (url) =>
+      `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color: #4f46e5; text-decoration: underline; word-break: break-all;">${url}</a>`
+  );
+}
+
 export function sanitizeEmailButtonUrl(rawUrl: string): string {
   const trimmed = String(rawUrl || '').trim();
   if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) {
@@ -445,11 +454,14 @@ export function buildNotificationVariables(order: Order, storeSettings?: any): R
   const itemsCount = String(order.items?.reduce((acc, i) => acc + (i.quantity || 1), 0) || order.items?.length || 1);
   const rootUrl = getRootSiteUrl(storeSettings);
   const trackUrl = `${rootUrl}/track-order?orderId=${encodeURIComponent(orderNum)}`;
-  const invoiceUrl = order.id
-    ? `${rootUrl}/invoice/${encodeURIComponent(String(order.id))}`
-    : (order as any).shortInvoiceCode
-      ? `${rootUrl}/i/${encodeURIComponent(String((order as any).shortInvoiceCode))}`
-      : '';
+  const existingShortInvoice = String((order as any).shortInvoiceLink || '').trim();
+  const invoiceUrl = /^https?:\/\//i.test(existingShortInvoice)
+    ? existingShortInvoice
+    : order.id
+      ? `${rootUrl}/invoice/${encodeURIComponent(String(order.id))}`
+      : (order as any).shortInvoiceCode
+        ? `${rootUrl}/i/${encodeURIComponent(String((order as any).shortInvoiceCode))}`
+        : '';
   const accountUrl = `${rootUrl}/account`;
   const resetUrl = (order as any).resetUrl || `${rootUrl}/auth/reset-password?token=${encodeURIComponent((order as any).resetToken || '')}`;
   const inventoryUrl = `${rootUrl}/admin/inventory`;
@@ -532,7 +544,7 @@ export function wrapEmailInBrandedTemplate(
       } else if (entry.text.trim() === '') {
         htmlChunks.push('<div style="height: 8px;"></div>');
       } else {
-        htmlChunks.push(`<p style="margin: 0 0 10px; line-height: 1.6;">${escapeHtml(entry.text)}</p>`);
+        htmlChunks.push(`<p style="margin: 0 0 10px; line-height: 1.6;">${linkifyEscapedText(entry.text)}</p>`);
       }
     }
     formattedBody = htmlChunks.join('');
@@ -548,7 +560,7 @@ export function wrapEmailInBrandedTemplate(
   const orderNumber = escapeHtml(vars.orderNumber || '');
   const totalAmount = escapeHtml(vars.totalAmount || '');
   const paymentMethod = escapeHtml(vars.paymentMethod || 'COD');
-  const googleReviewUrl = String(vars.googleReviewUrl || '').trim();
+  const googleReviewUrl = String(vars.googleReviewShortUrl || vars.googleReviewUrl || '').trim();
   const googleReviewQrUrl = resolveEmailImageUrl(vars.googleReviewQrUrl || '', rootUrl);
   const googleReviewMessage = String(
     vars.googleReviewMessage ||

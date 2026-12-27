@@ -232,31 +232,74 @@ export default function AdminAnalyticsPage() {
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-3">
+        <Card className="lg:col-span-3 min-w-0 overflow-hidden">
           <CardHeader>
             <CardTitle>Category Breakdown</CardTitle>
             <CardDescription>{validOrders.length > 0 ? 'Units sold by category' : 'Catalog distribution by category'}</CardDescription>
           </CardHeader>
-          <CardContent>
-            <ResponsiveContainer width="100%" height={350}>
-              <PieChart>
-                <Pie
-                  data={categoryData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  outerRadius={110}
-                  fill="#8884d8"
-                  dataKey="value"
-                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                >
-                  {categoryData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+          <CardContent className="min-w-0 overflow-hidden">
+            {categoryData.length === 0 ? (
+              <div className="h-[280px] flex items-center justify-center text-sm text-muted-foreground">
+                No category data available
+              </div>
+            ) : (
+              <>
+                <div className="w-full min-w-0">
+                  <ResponsiveContainer width="100%" height={220}>
+                    <PieChart>
+                      <Pie
+                        data={categoryData}
+                        cx="50%"
+                        cy="50%"
+                        labelLine={false}
+                        outerRadius={85}
+                        innerRadius={45}
+                        paddingAngle={2}
+                        fill="#8884d8"
+                        dataKey="value"
+                      >
+                        {categoryData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(value: number, name: string) => [value, name]}
+                        contentStyle={{ borderRadius: 12, fontSize: 12 }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                {(() => {
+                  const total = categoryData.reduce((sum, item) => sum + item.value, 0) || 1;
+                  return (
+                    <div className="mt-2 max-h-[110px] overflow-y-auto space-y-1.5 pr-1">
+                      {categoryData.map((entry, index) => {
+                        const pct = (entry.value / total) * 100;
+                        return (
+                          <div
+                            key={`${entry.name}-${index}`}
+                            className="flex items-center justify-between gap-2 text-xs min-w-0"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                              />
+                              <span className="truncate text-muted-foreground" title={entry.name}>
+                                {entry.name}
+                              </span>
+                            </div>
+                            <span className="font-mono font-semibold text-foreground whitespace-nowrap shrink-0">
+                              {entry.value} ({pct.toFixed(0)}%)
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </>
+            )}
           </CardContent>
         </Card>
       </div>

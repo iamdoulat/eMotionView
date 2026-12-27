@@ -478,44 +478,48 @@ export async function dispatchOrderNotifications(payload: SendNotificationPayloa
     logo: generalStoreSettings.logo,
   });
 
-  if (builtVars.invoiceUrl && /^https?:\/\//i.test(builtVars.invoiceUrl)) {
-    const shortInv = await shortenUrl(builtVars.invoiceUrl, {
-      title: `Invoice ${order.orderNumber || order.id}`,
-      description: `Order invoice for ${builtVars.customerName || 'Customer'}`,
-      tags: ['invoice'],
-    }).catch((err) => {
-      console.warn('Invoice short link error:', err);
-      return null;
-    });
-    if (shortInv?.shortened && shortInv.shortUrl) {
-      builtVars.invoiceUrl = shortInv.shortUrl;
-    } else if (shortInv?.error) {
-      console.warn(`Invoice short link skipped (${shortInv.provider}): ${shortInv.error}`);
-    }
+  const existingShortInvoice = String((order as any).shortInvoiceLink || '').trim();
+  const [shortInv, shortTrack, shortRev] = await Promise.all([
+    !existingShortInvoice && builtVars.invoiceUrl && /^https?:\/\//i.test(builtVars.invoiceUrl)
+      ? shortenUrl(builtVars.invoiceUrl, {
+          title: `Invoice ${order.orderNumber || order.id}`,
+          description: `Order invoice for ${builtVars.customerName || 'Customer'}`,
+          tags: ['invoice'],
+        }).catch((err) => {
+          console.warn('Invoice short link error:', err);
+          return null;
+        })
+      : Promise.resolve(null),
+    builtVars.trackUrl && /^https?:\/\//i.test(builtVars.trackUrl)
+      ? shortenUrl(builtVars.trackUrl, {
+          title: `Track Order ${order.orderNumber || order.id}`,
+          description: `Live tracking for ${order.orderNumber || order.id}`,
+          tags: ['tracking', 'order'],
+        }).catch((err) => {
+          console.warn('Track URL short link error:', err);
+          return null;
+        })
+      : Promise.resolve(null),
+    hasActiveReview && reviewSettings.googleReviewUrl
+      ? shortenUrl(reviewSettings.googleReviewUrl, {
+          title: `Review ${generalStoreSettings.storeName || 'Store'} on Google`,
+          tags: ['review', 'google'],
+        }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  if (shortInv?.shortened && shortInv.shortUrl) {
+    builtVars.invoiceUrl = shortInv.shortUrl;
+  } else if (shortInv?.error) {
+    console.warn(`Invoice short link skipped (${shortInv.provider}): ${shortInv.error}`);
   }
 
-  if (builtVars.trackUrl && /^https?:\/\//i.test(builtVars.trackUrl)) {
-    const shortTrack = await shortenUrl(builtVars.trackUrl, {
-      title: `Track Order ${order.orderNumber || order.id}`,
-      description: `Live tracking for ${order.orderNumber || order.id}`,
-      tags: ['tracking', 'order'],
-    }).catch((err) => {
-      console.warn('Track URL short link error:', err);
-      return null;
-    });
-    if (shortTrack?.shortened && shortTrack.shortUrl) {
-      builtVars.trackUrl = shortTrack.shortUrl;
-    }
+  if (shortTrack?.shortened && shortTrack.shortUrl) {
+    builtVars.trackUrl = shortTrack.shortUrl;
   }
 
-  if (hasActiveReview && reviewSettings.googleReviewUrl) {
-    const shortRev = await shortenUrl(reviewSettings.googleReviewUrl, {
-      title: `Review ${generalStoreSettings.storeName || 'Store'} on Google`,
-      tags: ['review', 'google'],
-    }).catch(() => null);
-    if (shortRev?.shortened && shortRev.shortUrl) {
-      googleReviewShortUrl = shortRev.shortUrl;
-    }
+  if (shortRev?.shortened && shortRev.shortUrl) {
+    googleReviewShortUrl = shortRev.shortUrl;
   }
 
   const vars: Record<string, string> = {
