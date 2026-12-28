@@ -86,6 +86,33 @@ const PUBLIC_GENERAL_FIELDS = new Set([
   'defaultTheme',
 ]);
 
+const PUBLIC_INVOICE_FIELDS = new Set([
+  '_id',
+  'id',
+  'templateStyle',
+  'posTemplateStyle',
+  'storeName',
+  'storeLogoUrl',
+  'companyAddress',
+  'companyPhone',
+  'companyEmail',
+  'companyWebsite',
+  'taxOrBinNumber',
+  'invoicePrefix',
+  'accentColor',
+  'showQrCode',
+  'showCustomerPhone',
+  'showProductThumbnails',
+  'showAuthorizedSignature',
+  'authorizedSignatureTitle',
+  'footerNotes',
+  'termsAndConditions',
+  'googleReviewUrl',
+  'googleReviewQrUrl',
+  'showGoogleReviewQr',
+  'googleReviewMessage',
+]);
+
 export function rewriteR2Value(item: any): any {
   if (typeof item === 'string' && item.includes('.r2.cloudflarestorage.com')) {
     try {
@@ -178,7 +205,13 @@ export function sanitizeDocForResponse(collection: string, rawDoc: any, isAdmin:
       };
     }
     if (docId === 'invoice') {
-      return doc;
+      const clean: Record<string, any> = {};
+      for (const k of Object.keys(doc)) {
+        if (PUBLIC_INVOICE_FIELDS.has(k)) {
+          clean[k] = doc[k];
+        }
+      }
+      return clean;
     }
     return null;
   }

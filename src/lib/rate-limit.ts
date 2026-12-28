@@ -51,11 +51,20 @@ export function checkRateLimit(
   const store = getStore();
   const now = Date.now();
 
-  // Periodic cleanup to prevent unbounded Map growth under DDoS
+  // Periodic cleanup + hard cap to prevent unbounded Map growth under DDoS
   if (now - store.lastCleanup > 60_000 || store.buckets.size > 15_000) {
     for (const [k, entry] of store.buckets.entries()) {
       if (entry.resetAt <= now) {
         store.buckets.delete(k);
+      }
+    }
+    if (store.buckets.size > 20_000) {
+      const overflow = store.buckets.size - 18_000;
+      let removed = 0;
+      for (const k of store.buckets.keys()) {
+        store.buckets.delete(k);
+        removed += 1;
+        if (removed >= overflow) break;
       }
     }
     store.lastCleanup = now;

@@ -282,13 +282,43 @@ export async function finalizeAndPersistOrder(params: {
     }
   }
 
-  // Atomically decrement stock for stock-managed products
+  // Atomically decrement stock for stock-managed products with rollback if any item runs out concurrently
+  const decremented: Array<{ filter: any; quantity: number }> = [];
   for (const item of computed.orderItems) {
-    const filter = normalizeMongoFilter({ _id: item.productId } as any);
-    await db.collection('products').updateOne(
-      { ...filter, manageStock: { $ne: false }, stock: { $gte: item.quantity } } as any,
+    const baseFilter = normalizeMongoFilter({ _id: item.productId } as any);
+    const prodMeta = await db.collection('products').findOne(baseFilter, { projection: { manageStock: 1, name: 1 } });
+    if (prodMeta && prodMeta.manageStock === false) continue;
+
+    const decRes = await db.collection('products').updateOne(
+      { ...baseFilter, manageStock: { $ne: false }, stock: { $gte: item.quantity } } as any,
       { $inc: { stock: -item.quantity } }
     );
+    if (decRes.matchedCount === 0) {
+      // Roll back already decremented items and coupon usage
+      for (const prev of decremented) {
+        await db.collection('products').updateOne(prev.filter, { $inc: { stock: prev.quantity } }).catch(() => {});
+      }
+      if (computed.couponId) {
+        await db.collection('coupons').updateOne({ _id: computed.couponId } as any, { $inc: { usedCount: -1 } }).catch(() => {});
+      }
+      if (cleanWalletUsed > 0) {
+        await applyWalletTransaction({
+          customerIdentifier: {
+            uid: user.uid,
+            email: user.email || '',
+            phone: shippingAddress?.phone,
+            name: customerName,
+          },
+          type: 'refund',
+          amount: cleanWalletUsed,
+          description: `Auto-refund: stock unavailable for Order ${orderNumber}`,
+          referenceId: orderId,
+          createdBy: 'system',
+        }).catch(() => {});
+      }
+      throw new Error(`"${item.name}" just sold out while completing your order.`);
+    }
+    decremented.push({ filter: baseFilter, quantity: item.quantity });
   }
   revalidatePublicCache('products');
 

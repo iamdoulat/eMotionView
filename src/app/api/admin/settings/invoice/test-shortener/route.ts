@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { isMaskedSecret } from '@/lib/crypto';
 import {
   getLinkShortenerConfig,
   shortenUrlWithConfig,
@@ -10,9 +12,21 @@ import type { LinkShortenerProvider } from '@/lib/invoice-settings';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function resolveKey(incoming: unknown, savedValue: string): string {
+  if (incoming === undefined) return savedValue;
+  const trimmed = String(incoming).trim();
+  if (!trimmed || isMaskedSecret(trimmed)) return savedValue;
+  return trimmed;
+}
+
 export async function POST(req: NextRequest) {
-  const adminCheck = await requireAdmin(req);
-  if (adminCheck instanceof NextResponse) return adminCheck;
+  const limited = enforceRateLimit(req, 'admin:test-shortener', 15, 60_000);
+  if (limited) return limited;
+
+  const admin = await requireAdmin(req);
+  if (!admin) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -35,8 +49,7 @@ export async function POST(req: NextRequest) {
     const config: LinkShortenerConfig = {
       enabled: true,
       provider,
-      switchyApiKey:
-        body.switchyApiKey !== undefined ? String(body.switchyApiKey).trim() : saved.switchyApiKey,
+      switchyApiKey: resolveKey(body.switchyApiKey, saved.switchyApiKey),
       switchyDomain:
         body.switchyDomain !== undefined ? String(body.switchyDomain).trim() : saved.switchyDomain,
       switchyTags:
@@ -54,12 +67,10 @@ export async function POST(req: NextRequest) {
               ...(p.workspaceId ? { workspaceId: Number(p.workspaceId) } : {}),
             }))
         : saved.switchyPixels,
-      tinyurlApiKey:
-        body.tinyurlApiKey !== undefined ? String(body.tinyurlApiKey).trim() : saved.tinyurlApiKey,
+      tinyurlApiKey: resolveKey(body.tinyurlApiKey, saved.tinyurlApiKey),
       tinyurlDomain:
         body.tinyurlDomain !== undefined ? String(body.tinyurlDomain).trim() : saved.tinyurlDomain,
-      bitlyApiKey:
-        body.bitlyApiKey !== undefined ? String(body.bitlyApiKey).trim() : saved.bitlyApiKey,
+      bitlyApiKey: resolveKey(body.bitlyApiKey, saved.bitlyApiKey),
       bitlyDomain:
         body.bitlyDomain !== undefined ? String(body.bitlyDomain).trim() : saved.bitlyDomain,
       bitlyGroupGuid:

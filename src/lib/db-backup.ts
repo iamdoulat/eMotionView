@@ -74,8 +74,18 @@ async function ensureBackupDir(): Promise<void> {
   await fs.mkdir(BACKUP_DIR, { recursive: true });
 }
 
+const MAX_UNCOMPRESSED_BACKUP_BYTES = 150 * 1024 * 1024; // 150 MB safety cap against gzip bombs
+const VALID_COLLECTION_RE = /^[a-zA-Z0-9_-]{2,64}$/;
+const BLOCKED_COLLECTION_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function isExcludedCollection(name: string): boolean {
-  return !name || name.startsWith('system.') || EXCLUDED_COLLECTIONS.has(name);
+  return (
+    !name ||
+    name.startsWith('system.') ||
+    BLOCKED_COLLECTION_KEYS.has(name) ||
+    !VALID_COLLECTION_RE.test(name) ||
+    EXCLUDED_COLLECTIONS.has(name)
+  );
 }
 
 export async function getDatabaseOverview(): Promise<DatabaseOverview> {
@@ -314,7 +324,12 @@ function parseBackupBuffer(
     filenameHint.toLowerCase().endsWith('.gz') ||
     (buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b);
 
-  const jsonBuffer = isGzip ? gunzipSync(buffer) : buffer;
+  const jsonBuffer = isGzip
+    ? gunzipSync(buffer, { maxOutputLength: MAX_UNCOMPRESSED_BACKUP_BYTES })
+    : buffer;
+  if (jsonBuffer.byteLength > MAX_UNCOMPRESSED_BACKUP_BYTES) {
+    throw new Error('Backup payload exceeds maximum allowed size (150 MB).');
+  }
   const text = jsonBuffer.toString('utf-8');
   const parsed = EJSON.parse(text, { relaxed: false }) as any;
 

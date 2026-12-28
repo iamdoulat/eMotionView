@@ -123,7 +123,15 @@ export async function GET(
       items: safeItems,
     };
 
-    return NextResponse.json({ invoice: publicInvoice });
+    return NextResponse.json(
+      { invoice: publicInvoice },
+      {
+        headers: {
+          'Cache-Control': 'private, no-store, max-age=0',
+          'X-Robots-Tag': 'noindex, nofollow',
+        },
+      }
+    );
   } catch (err: any) {
     console.error('Public invoice GET error:', err);
     return NextResponse.json({ error: 'Failed to load invoice' }, { status: 500 });

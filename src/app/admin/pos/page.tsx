@@ -423,6 +423,7 @@ export default function AdminPosPage() {
       });
       return;
     }
+    try { printWin.opener = null; } catch {}
 
     const itemsRows = (Array.isArray(order.items) ? order.items : [])
       .map(

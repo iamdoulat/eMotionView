@@ -1,4 +1,5 @@
 import { getMongoDb } from '@/lib/mongodb';
+import { decryptSecret } from '@/lib/crypto';
 import {
   defaultInvoiceSettings,
   type LinkShortenerProvider,
@@ -120,14 +121,14 @@ export async function getLinkShortenerConfig(): Promise<LinkShortenerConfig> {
     return {
       enabled: data.linkShortenerEnabled !== false,
       provider,
-      switchyApiKey: String(data.switchyApiKey || '').trim(),
+      switchyApiKey: decryptSecret(data.switchyApiKey).trim(),
       switchyDomain: normalizeDomain(String(data.switchyDomain || '')),
       switchyTags: String(data.switchyTags ?? defaultInvoiceSettings.switchyTags ?? 'invoice').trim(),
       switchyFolderId: String(data.switchyFolderId || '').trim(),
       switchyPixels,
-      tinyurlApiKey: String(data.tinyurlApiKey || '').trim(),
+      tinyurlApiKey: decryptSecret(data.tinyurlApiKey).trim(),
       tinyurlDomain: normalizeDomain(String(data.tinyurlDomain || 'tinyurl.com')) || 'tinyurl.com',
-      bitlyApiKey: String(data.bitlyApiKey || '').trim(),
+      bitlyApiKey: decryptSecret(data.bitlyApiKey).trim(),
       bitlyDomain: normalizeDomain(String(data.bitlyDomain || 'bit.ly')) || 'bit.ly',
       bitlyGroupGuid: String(data.bitlyGroupGuid || '').trim(),
     };

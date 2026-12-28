@@ -227,7 +227,7 @@ export default function ContactPage() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/20 py-8 lg:py-12">
+    <div className="min-h-dvh bg-muted/20 py-8 lg:py-12">
       <div className="container mx-auto px-4 max-w-7xl">
         {/* Breadcrumb & Hero Header */}
         <div className="text-center max-w-3xl mx-auto mb-10 space-y-3">

@@ -1,19 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/server-auth';
+import { enforceRateLimit } from '@/lib/rate-limit';
+import { isMaskedSecret } from '@/lib/crypto';
 import { fetchSwitchyWorkspaceMeta, getLinkShortenerConfig } from '@/lib/link-shortener';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  const adminCheck = await requireAdmin(req);
-  if (adminCheck instanceof NextResponse) return adminCheck;
+  const limited = enforceRateLimit(req, 'admin:switchy-meta', 20, 60_000);
+  if (limited) return limited;
+
+  const admin = await requireAdmin(req);
+  if (!admin) {
+    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  }
 
   try {
     const body = await req.json().catch(() => ({}));
     const saved = await getLinkShortenerConfig();
-    const apiKey =
-      body.apiKey !== undefined ? String(body.apiKey).trim() : saved.switchyApiKey;
+    const incomingKey = body.apiKey !== undefined ? String(body.apiKey).trim() : '';
+    const apiKey = !incomingKey || isMaskedSecret(incomingKey) ? saved.switchyApiKey : incomingKey;
 
     if (!apiKey) {
       return NextResponse.json(

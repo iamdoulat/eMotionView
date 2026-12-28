@@ -770,14 +770,26 @@ export async function dispatchSingleWorkflowNode(params: {
   };
 }
 
+const STALE_LOCK_MS = 5 * 60 * 1000; // Reclaim jobs stuck in "processing" > 5 min
+const MAX_JOB_ATTEMPTS = 3;
+
 export async function processDueAutomationJobs(maxBatch = 30): Promise<{
   processed: number;
   sent: number;
   cancelled: number;
   failed: number;
+  retried: number;
 }> {
   const db = await getMongoDb();
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const staleCutoffIso = new Date(nowMs - STALE_LOCK_MS).toISOString();
+
+  // Recover orphaned jobs whose worker process crashed or timed out
+  await db.collection(JOBS_COLLECTION).updateMany(
+    { status: 'processing', lockedAt: { $lte: staleCutoffIso } },
+    { $set: { status: 'pending', runAt: nowIso }, $unset: { lockedAt: '' } }
+  ).catch(() => {});
 
   const dueJobs = await db
     .collection(JOBS_COLLECTION)
@@ -789,14 +801,16 @@ export async function processDueAutomationJobs(maxBatch = 30): Promise<{
   let sent = 0;
   let cancelled = 0;
   let failed = 0;
+  let retried = 0;
 
   for (const job of dueJobs) {
-    // Claim job atomically to avoid double-execution across concurrent requests
+    // Claim job atomically with lock timestamp to prevent double-execution across concurrent requests
     const claim = await db.collection(JOBS_COLLECTION).findOneAndUpdate(
       { _id: (job as any)._id, status: 'pending' },
-      { $set: { status: 'processing' } }
+      { $set: { status: 'processing', lockedAt: nowIso }, $inc: { attempts: 1 } }
     );
     if (!claim) continue;
+    const attempts = Number((job as any).attempts || 0) + 1;
 
     const validity = await isTriggerStillValidBeforeDispatch(job);
     if (!validity.valid) {
@@ -873,23 +887,56 @@ export async function processDueAutomationJobs(maxBatch = 30): Promise<{
       numberVerification: effectiveVerifyCfg || null,
     });
 
-    await db.collection(JOBS_COLLECTION).updateOne(
-      { _id: (job as any)._id },
-      {
-        $set: {
-          status: res.success ? 'sent' : 'failed',
-          ...(res.generatedCouponCode ? { generatedCouponCode: res.generatedCouponCode } : {}),
-          ...(typeof res.discountPercent === 'number'
-            ? { discountPercent: res.discountPercent }
-            : {}),
-          ...(res.message && !res.success ? { errorMessage: res.message } : {}),
-          executedAt: new Date().toISOString(),
-        },
-      }
-    );
+    const isPermanentBlock =
+      typeof res.message === 'string' &&
+      /Blocked by Number Verification|email missing|invalid|unavailable/i.test(res.message);
 
-    if (res.success) sent += 1;
-    else failed += 1;
+    if (res.success) {
+      await db.collection(JOBS_COLLECTION).updateOne(
+        { _id: (job as any)._id },
+        {
+          $set: {
+            status: 'sent',
+            ...(res.generatedCouponCode ? { generatedCouponCode: res.generatedCouponCode } : {}),
+            ...(typeof res.discountPercent === 'number'
+              ? { discountPercent: res.discountPercent }
+              : {}),
+            executedAt: new Date().toISOString(),
+          },
+          $unset: { lockedAt: '' },
+        }
+      );
+      sent += 1;
+    } else if (!isPermanentBlock && attempts < MAX_JOB_ATTEMPTS) {
+      // Exponential backoff retry (2m, 8m) for transient SMTP/SMS/WhatsApp network failures
+      const backoffMs = Math.pow(2, attempts) * 60_000;
+      const nextRunIso = new Date(Date.now() + backoffMs).toISOString();
+      await db.collection(JOBS_COLLECTION).updateOne(
+        { _id: (job as any)._id },
+        {
+          $set: {
+            status: 'pending',
+            runAt: nextRunIso,
+            errorMessage: `Attempt ${attempts}/${MAX_JOB_ATTEMPTS} failed: ${res.message || 'transient error'}. Retrying at ${nextRunIso}`,
+          },
+          $unset: { lockedAt: '' },
+        }
+      );
+      retried += 1;
+    } else {
+      await db.collection(JOBS_COLLECTION).updateOne(
+        { _id: (job as any)._id },
+        {
+          $set: {
+            status: 'failed',
+            ...(res.message ? { errorMessage: res.message } : {}),
+            executedAt: new Date().toISOString(),
+          },
+          $unset: { lockedAt: '' },
+        }
+      );
+      failed += 1;
+    }
   }
 
   return {
@@ -897,6 +944,7 @@ export async function processDueAutomationJobs(maxBatch = 30): Promise<{
     sent,
     cancelled,
     failed,
+    retried,
   };
 }
 

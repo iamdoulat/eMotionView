@@ -68,6 +68,8 @@
   html {
     overflow-x: clip;
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
   @media (prefers-reduced-motion: reduce) {
     html {
@@ -78,6 +80,22 @@
     @apply bg-background text-foreground;
     overflow-x: clip;
     width: 100%;
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  button,
+  a,
+  [role="button"],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+  img,
+  video,
+  canvas,
+  svg {
+    max-width: 100%;
   }
   ::selection {
     background-color: hsl(var(--primary) / 0.22);

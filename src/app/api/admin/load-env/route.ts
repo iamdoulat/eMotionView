@@ -54,8 +54,8 @@ export async function GET(req: NextRequest) {
   if (limited) return limited;
 
   const adminUser = await requireAdmin(req);
-  if (!adminUser) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  if (!adminUser || adminUser.role !== 'Admin') {
+    return NextResponse.json({ success: false, error: 'Forbidden: Super Admin access required' }, { status: adminUser ? 403 : 401 });
   }
 
   const rawVars: Record<string, string> = {};

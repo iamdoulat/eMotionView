@@ -14,6 +14,28 @@ if (process.env.NEXT_PUBLIC_BASE_URL) {
   ALLOWED_ORIGINS.add(process.env.NEXT_PUBLIC_BASE_URL.replace(/\/+$/, ''));
 }
 
+const MAX_PNG_CONVERT_BYTES = 8 * 1024 * 1024; // 8 MB safety cap against CPU/memory DoS
+const MAX_PNG_CACHE_ENTRIES = 80;
+const pngCache = new Map<string, Buffer>();
+
+function getCachedPng(key: string): Buffer | undefined {
+  const hit = pngCache.get(key);
+  if (!hit) return undefined;
+  // Refresh LRU recency
+  pngCache.delete(key);
+  pngCache.set(key, hit);
+  return hit;
+}
+
+function setCachedPng(key: string, buf: Buffer): void {
+  if (buf.byteLength > 2 * 1024 * 1024) return;
+  if (pngCache.size >= MAX_PNG_CACHE_ENTRIES) {
+    const oldest = pngCache.keys().next().value;
+    if (oldest !== undefined) pngCache.delete(oldest);
+  }
+  pngCache.set(key, buf);
+}
+
 const RESTRICTED_PREFIXES = ['private/', 'backups/', 'secrets/', 'invoices/'];
 
 const ACTIVE_SCRIPT_TYPES = [
@@ -108,18 +130,30 @@ export async function GET(req: NextRequest) {
       (contentType.startsWith('image/') || /\.(webp|avif|png|jpe?g)$/i.test(lowerKey));
 
     if (requestedFormat === 'png' && isConvertibleImage) {
-      try {
-        const bytes = await response.Body.transformToByteArray();
-        const sharpMod = await import('sharp');
-        const sharp = sharpMod.default || sharpMod;
-        const pngBuffer = await sharp(Buffer.from(bytes))
-          .flatten({ background: '#ffffff' })
-          .png({ compressionLevel: 8 })
-          .toBuffer();
-
+      const cachedPng = getCachedPng(safeKey);
+      if (cachedPng) {
         headers['Content-Type'] = 'image/png';
-        headers['Content-Length'] = String(pngBuffer.byteLength);
-        return new NextResponse(new Uint8Array(pngBuffer), { status: 200, headers });
+        headers['Content-Length'] = String(cachedPng.byteLength);
+        return new NextResponse(new Uint8Array(cachedPng), { status: 200, headers });
+      }
+      try {
+        const declaredLen = Number(response.ContentLength || 0);
+        if (declaredLen <= MAX_PNG_CONVERT_BYTES) {
+          const bytes = await response.Body.transformToByteArray();
+          if (bytes.byteLength <= MAX_PNG_CONVERT_BYTES) {
+            const sharpMod = await import('sharp');
+            const sharp = sharpMod.default || sharpMod;
+            const pngBuffer = await sharp(Buffer.from(bytes))
+              .flatten({ background: '#ffffff' })
+              .png({ compressionLevel: 8 })
+              .toBuffer();
+
+            setCachedPng(safeKey, pngBuffer);
+            headers['Content-Type'] = 'image/png';
+            headers['Content-Length'] = String(pngBuffer.byteLength);
+            return new NextResponse(new Uint8Array(pngBuffer), { status: 200, headers });
+          }
+        }
       } catch (convErr) {
         console.warn('R2 proxy PNG conversion fallback:', convErr);
       }

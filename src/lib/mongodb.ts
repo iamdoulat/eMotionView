@@ -18,19 +18,57 @@ let indexesEnsured = false;
 async function ensureIndexes(db: Db): Promise<void> {
   if (indexesEnsured) return;
   indexesEnsured = true;
+  const safeIdx = (collection: string, spec: Record<string, 1 | -1>, opts?: Record<string, any>) =>
+    db.collection(collection).createIndex(spec, { background: true, ...(opts || {}) }).catch(() => {});
+
   try {
     await Promise.all([
-      db.collection('products').createIndex({ permalink: 1 }),
-      db.collection('products').createIndex({ categories: 1 }),
-      db.collection('products').createIndex({ brand: 1 }),
-      db.collection('products').createIndex({ supplier: 1 }),
-      db.collection('products').createIndex({ createdAt: -1 }),
-      db.collection('categories').createIndex({ permalink: 1 }),
-      db.collection('brands').createIndex({ permalink: 1 }),
-      db.collection('suppliers').createIndex({ permalink: 1 }),
-      db.collection('orders').createIndex({ userId: 1 }),
-      db.collection('orders').createIndex({ orderNumber: 1 }),
-      db.collection('reviews').createIndex({ productId: 1, status: 1 }),
+      // Catalog & storefront reads (hot paths for 500–1000 concurrent visitors)
+      safeIdx('products', { permalink: 1 }),
+      safeIdx('products', { categories: 1 }),
+      safeIdx('products', { brand: 1 }),
+      safeIdx('products', { supplier: 1 }),
+      safeIdx('products', { sku: 1 }),
+      safeIdx('products', { price: 1 }),
+      safeIdx('products', { stock: 1 }),
+      safeIdx('products', { createdAt: -1 }),
+      safeIdx('products', { externalSyncEnabled: 1, externalSyncLastRunAt: 1 }),
+      safeIdx('categories', { permalink: 1 }),
+      safeIdx('brands', { permalink: 1 }),
+      safeIdx('suppliers', { permalink: 1 }),
+      safeIdx('pages', { slug: 1 }),
+      safeIdx('reviews', { productId: 1, status: 1 }),
+      safeIdx('product_questions', { productId: 1, date: -1 }),
+
+      // Orders & POS lookups
+      safeIdx('orders', { userId: 1, date: -1 }),
+      safeIdx('orders', { orderNumber: 1 }),
+      safeIdx('orders', { shortInvoiceCode: 1 }),
+      safeIdx('orders', { status: 1, date: -1 }),
+      safeIdx('orders', { date: -1 }),
+      safeIdx('orders', { customerEmail: 1 }),
+
+      // Customers, Staff, Memberships & Wallets
+      safeIdx('customers', { uid: 1 }),
+      safeIdx('customers', { email: 1 }),
+      safeIdx('customers', { normalizedMobile: 1 }),
+      safeIdx('staffs', { uid: 1 }),
+      safeIdx('staffs', { email: 1 }),
+      safeIdx('memberships', { normalizedMobile: 1 }),
+      safeIdx('memberships', { customerId: 1 }),
+      safeIdx('memberships', { email: 1 }),
+      safeIdx('wallet_transactions', { customerId: 1, createdAt: -1 }),
+      safeIdx('wallet_vouchers', { code: 1 }),
+      safeIdx('coupons', { code: 1 }),
+
+      // Queues, automations, short links & audit logs
+      safeIdx('automation_jobs', { status: 1, runAt: 1 }),
+      safeIdx('automation_jobs', { status: 1, lockedAt: 1 }),
+      safeIdx('automation_jobs', { userId: 1, trigger: 1, status: 1 }),
+      safeIdx('short_links', { provider: 1, longUrl: 1 }),
+      safeIdx('notification_logs', { timestamp: -1 }),
+      safeIdx('api_keys', { keyHash: 1 }),
+      safeIdx('api_audit_logs', { timestamp: -1 }),
     ]);
   } catch (err) {
     console.warn('Could not ensure MongoDB indexes:', err);
@@ -92,9 +130,13 @@ export async function getMongoClient(): Promise<MongoClient> {
     cachedClientPromise = (async () => {
       const initialConfig = getEnvConfig();
       const client = new MongoClient(initialConfig.uri, {
-        serverSelectionTimeoutMS: 2000,
-        maxPoolSize: 20,
-        minPoolSize: 2,
+        serverSelectionTimeoutMS: 5000,
+        socketTimeoutMS: 45000,
+        maxPoolSize: 60,
+        minPoolSize: 5,
+        maxIdleTimeMS: 60000,
+        retryWrites: true,
+        retryReads: true,
       });
       await client.connect();
       cachedClient = client;
@@ -105,9 +147,13 @@ export async function getMongoClient(): Promise<MongoClient> {
         await client.close();
         cachedClient = null;
         const newClient = new MongoClient(dbConfig.uri, {
-          serverSelectionTimeoutMS: 2000,
-          maxPoolSize: 20,
-          minPoolSize: 2,
+          serverSelectionTimeoutMS: 5000,
+          socketTimeoutMS: 45000,
+          maxPoolSize: 60,
+          minPoolSize: 5,
+          maxIdleTimeMS: 60000,
+          retryWrites: true,
+          retryReads: true,
         });
         await newClient.connect();
         cachedClient = newClient;

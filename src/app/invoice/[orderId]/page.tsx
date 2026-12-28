@@ -106,7 +106,7 @@ export default function StandaloneInvoicePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100/60 dark:bg-slate-950/40 py-6 sm:py-10 print:bg-white print:p-0">
+    <div className="min-h-dvh bg-slate-100/60 dark:bg-slate-950/40 py-6 sm:py-10 print:bg-white print:p-0">
       <div className="container mx-auto px-4">
         <StoreInvoice order={order} settings={settings} showActions={true} />
       </div>

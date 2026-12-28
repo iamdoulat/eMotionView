@@ -210,6 +210,13 @@ export function encryptSettingsPayload(
     return out;
   }
 
+  if (collection === 'admin_settings' && docId === 'invoice') {
+    out.switchyApiKey = resolveAndEncryptSecret(out.switchyApiKey, prev.switchyApiKey);
+    out.tinyurlApiKey = resolveAndEncryptSecret(out.tinyurlApiKey, prev.tinyurlApiKey);
+    out.bitlyApiKey = resolveAndEncryptSecret(out.bitlyApiKey, prev.bitlyApiKey);
+    return out;
+  }
+
   if (collection === 'admin_settings' && docId.endsWith('_payment')) {
     for (const field of ['appKey', 'appSecret', 'username', 'password', 'storeId', 'storePassword', 'secretKey', 'secret']) {
       if (out[field] !== undefined || prev[field] !== undefined) {
@@ -265,6 +272,13 @@ export function maskAdminSettingsDoc(collection: string, docId: string, doc: Rec
     if (out.whatsapp?.apiKey) out.whatsapp.apiKey = maskSecret(out.whatsapp.apiKey);
     if (out.whatsapp?.accountSid) out.whatsapp.accountSid = maskSecret(out.whatsapp.accountSid);
     if (out.sms?.apiKey) out.sms.apiKey = maskSecret(out.sms.apiKey);
+    return out;
+  }
+
+  if (collection === 'admin_settings' && docId === 'invoice') {
+    if (out.switchyApiKey) out.switchyApiKey = maskSecret(out.switchyApiKey);
+    if (out.tinyurlApiKey) out.tinyurlApiKey = maskSecret(out.tinyurlApiKey);
+    if (out.bitlyApiKey) out.bitlyApiKey = maskSecret(out.bitlyApiKey);
     return out;
   }
 

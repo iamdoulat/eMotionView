@@ -226,7 +226,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                                 <TableCell className="font-semibold text-xs sm:text-sm text-foreground w-1/3 py-3 px-6 border-r border-border/40">
                                   {key}
                                 </TableCell>
-                                <TableCell className="text-xs sm:text-sm text-muted-foreground py-3 px-6" dangerouslySetInnerHTML={{ __html: sanitizeServerHtml(String(value ?? '')) }} />
+                                <TableCell className="text-xs sm:text-sm text-muted-foreground py-3 px-4 sm:px-6 break-words" dangerouslySetInnerHTML={{ __html: sanitizeServerHtml(String(value ?? '')) }} />
                               </TableRow>
                             ))}
                           </TableBody>

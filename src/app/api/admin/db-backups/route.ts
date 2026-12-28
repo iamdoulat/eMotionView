@@ -12,8 +12,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const admin = await requireAdmin(req);
-  if (!admin) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  if (!admin || admin.role !== 'Admin') {
+    return NextResponse.json({ success: false, error: 'Forbidden: Super Admin access required' }, { status: admin ? 403 : 401 });
   }
 
   try {
@@ -36,8 +36,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const admin = await requireAdmin(req);
-  if (!admin) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  if (!admin || admin.role !== 'Admin') {
+    return NextResponse.json({ success: false, error: 'Forbidden: Super Admin access required' }, { status: admin ? 403 : 401 });
   }
 
   try {
@@ -63,8 +63,8 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const admin = await requireAdmin(req);
-  if (!admin) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  if (!admin || admin.role !== 'Admin') {
+    return NextResponse.json({ success: false, error: 'Forbidden: Super Admin access required' }, { status: admin ? 403 : 401 });
   }
 
   try {

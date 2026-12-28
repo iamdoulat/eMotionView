@@ -290,6 +290,7 @@ export function printBarcodeSheet(options: BarcodePrintOptions): boolean {
   if (typeof window === "undefined") return false;
   const win = window.open("", "_blank", "width=900,height=1000");
   if (!win) return false;
+  try { win.opener = null; } catch {}
   win.document.open();
   win.document.write(buildBarcodeSheetHtml(options));
   win.document.close();

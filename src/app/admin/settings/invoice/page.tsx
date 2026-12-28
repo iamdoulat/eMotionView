@@ -1388,11 +1388,11 @@ export default function AdminInvoiceSettingsPage() {
       </div>
 
       {/* Bottom Save Bar */}
-      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card/95 backdrop-blur-md px-5 py-3.5 shadow-lg shadow-purple-950/5">
+      <div className="sticky bottom-3 z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border/80 bg-card/95 backdrop-blur-md px-4 sm:px-5 py-3.5 shadow-lg shadow-purple-950/5">
         <p className="text-xs text-muted-foreground font-medium">
           Remember to save your invoice template, Google Reviews, and link shortener changes.
         </p>
-        <div className="flex items-center gap-2.5 ml-auto">
+        <div className="flex items-center gap-2.5 sm:ml-auto w-full sm:w-auto justify-end">
           <Button
             type="button"
             variant="outline"

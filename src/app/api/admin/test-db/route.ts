@@ -6,8 +6,8 @@ import { getMongoDb } from '@/lib/mongodb';
 
 export async function POST(req: NextRequest) {
   const adminUser = await requireAdmin(req);
-  if (!adminUser) {
-    return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+  if (!adminUser || adminUser.role !== 'Admin') {
+    return NextResponse.json({ success: false, error: 'Forbidden: Super Admin access required' }, { status: adminUser ? 403 : 401 });
   }
 
   let client: MongoClient | null = null;
